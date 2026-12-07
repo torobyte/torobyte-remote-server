@@ -23,6 +23,8 @@
 #include <websocketpp/http/constants.hpp>
 #include <websocketpp/server.hpp>
 
+#include "account_controller.h"
+#include "account_store.h"
 #include "admin_auth.h"
 #include "admin_controller.h"
 #include "bounded_executor.h"
@@ -124,7 +126,7 @@ class SignalServer {
                                       std::string source);
   static void SetAdminResponse(server::connection_ptr con,
                                const AdminHttpResponse& response);
-  enum class HttpRoute { PublicStats, SharedAdmin, DedicatedAdmin };
+  enum class HttpRoute { PublicStats, SharedAdmin, DedicatedAdmin, Account };
   bool SubmitHttp(AdminHttpRequest request, HttpRoute route,
                   std::function<bool()> alive,
                   std::function<void(AdminHttpResponse)> complete);
@@ -296,6 +298,8 @@ class SignalServer {
   std::unique_ptr<DeviceDBManager> public_stats_db_;
   std::unique_ptr<AdminController> public_stats_controller_;
   std::unique_ptr<BoundedExecutor> public_stats_worker_;
+  std::unique_ptr<AccountStore> account_store_;
+  std::unique_ptr<AccountController> account_controller_;
 };
 
 #endif

@@ -346,6 +346,7 @@
       renderDataPreview();
       renderAnnouncements();
       renderRisk();
+      renderAccounts();
     }
 
     function updateRefreshTime() {
@@ -371,7 +372,7 @@
 
     const pagePath = window.location.pathname.replace(/\/$/, '');
     const pageLabels = {overview: 'Overview', resources: 'Server resources', data: 'Data management',
-      risk: 'Risk controls', announcements: 'Announcements', settings: 'Settings', about: 'About'};
+      risk: 'Risk controls', announcements: 'Announcements', accounts: 'Technician accounts', settings: 'Settings', about: 'About'};
     const currentPage = Array.from(dashboardNav.querySelectorAll('[data-page-link]'))
       .find(link => link.pathname === pagePath)?.dataset.pageLink || 'overview';
 
@@ -511,6 +512,7 @@
       loadRuntimeSettings();
       if (currentPage === 'about') loadUpdate();
       if (currentPage === 'announcements') loadAnnouncements();
+      if (currentPage === 'accounts') loadAccounts();
       if (currentPage === 'risk') { loadRisk(); if (!listTimer) listTimer = setInterval(loadRisk, 5000); }
       if ((currentPage === 'resources' || currentPage === 'settings') && !currentResources) refreshResources();
       if (currentPage === 'overview') refreshLists();
@@ -2563,6 +2565,178 @@
       form.addEventListener('submit', event => { event.preventDefault(); submit(false); });
       reset.addEventListener('click', () => submit(true));
     }
+
+    Object.assign(spanish, {
+      'Technician accounts': 'Cuentas de técnicos',
+      'Create and manage technician accounts for the synchronized address book in Torobyte Remote.': 'Crea y administra cuentas de técnicos para la libreta sincronizada de Torobyte Remote.',
+      'New technician account': 'Nueva cuenta de técnico',
+      'Display name': 'Nombre visible',
+      'Create account': 'Crear cuenta',
+      'Edit account': 'Editar cuenta',
+      'New password (optional)': 'Nueva contraseña (opcional)',
+      'Disabled': 'Deshabilitada',
+      'Registered accounts': 'Cuentas registradas',
+      'Companies / Folders': 'Empresas / Carpetas',
+      'Saved devices': 'Equipos guardados',
+      'No technician accounts created yet.': 'Todavía no hay cuentas de técnicos creadas.',
+      'Account created.': 'Cuenta creada correctamente.',
+      'Account updated.': 'Cuenta actualizada correctamente.',
+      'Account deleted.': 'Cuenta eliminada.',
+      'Edit': 'Editar',
+      'Delete': 'Eliminar',
+      'Delete account "{username}" and all of their owned folders/devices? This cannot be undone.': '¿Eliminar la cuenta «{username}» junto con todas sus carpetas y equipos propios? Esta acción no se puede deshacer.',
+      'That username already exists.': 'Ese nombre de usuario ya existe.',
+      'Username must be 3–48 characters (letters, numbers, ., _, -, @).': 'El usuario debe tener entre 3 y 48 caracteres (letras, números, ., _, -, @).',
+      'Password must be 6–64 characters.': 'La contraseña debe tener entre 6 y 64 caracteres.',
+      'Unable to load or update accounts. Refresh and retry.': 'No se pudieron cargar o actualizar las cuentas. Actualiza e intenta nuevamente.'
+    });
+
+    let accountsList = [];
+    let accountsBusy = false;
+    const accEl = id => document.getElementById(`account-${id}`);
+    const accsEl = id => document.getElementById(`accounts-${id}`);
+
+    function accountErrorMessage(code) {
+      const map = {
+        username_exists: 'That username already exists.',
+        invalid_username: 'Username must be 3–48 characters (letters, numbers, ., _, -, @).',
+        invalid_password: 'Password must be 6–64 characters.',
+        invalid_display_name: 'Display name is invalid.'
+      };
+      return map[code] || 'Unable to load or update accounts. Refresh and retry.';
+    }
+
+    async function accountRequest(url, options = {}) {
+      const response = await fetch(url, {...options, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(12000)});
+      if (response.status === 401) { showLogin(''); throw new Error('unauthorized'); }
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'accounts_unavailable');
+      return result;
+    }
+
+    function closeAccountEdit() {
+      accEl('edit-panel').classList.add('hidden');
+      accEl('edit-form').reset();
+    }
+
+    function openAccountEdit(account) {
+      accEl('edit-id').value = String(account.id);
+      accEl('edit-username').value = account.username;
+      accEl('edit-display').value = account.display_name;
+      accEl('edit-password').value = '';
+      accEl('edit-active').value = account.active ? '1' : '0';
+      accEl('edit-panel').classList.remove('hidden');
+      accEl('edit-display').focus();
+    }
+
+    function renderAccounts() {
+      const tbody = accsEl('rows');
+      tbody.replaceChildren();
+      if (!accountsList.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 6;
+        cell.className = 'muted';
+        cell.textContent = t('No technician accounts created yet.');
+        row.append(cell);
+        tbody.append(row);
+        return;
+      }
+      for (const account of accountsList) {
+        const row = document.createElement('tr');
+        const userCell = document.createElement('td');
+        userCell.textContent = account.username;
+        const nameCell = document.createElement('td');
+        nameCell.textContent = account.display_name;
+        const statusCell = document.createElement('td');
+        const badge = document.createElement('span');
+        badge.className = account.active ? 'badge online' : 'badge offline';
+        badge.textContent = t(account.active ? 'Active' : 'Disabled');
+        statusCell.append(badge);
+        const foldersCell = document.createElement('td');
+        foldersCell.textContent = String(account.folder_count ?? 0);
+        const devicesCell = document.createElement('td');
+        devicesCell.textContent = String(account.device_count ?? 0);
+        const actionsCell = document.createElement('td');
+        actionsCell.style.display = 'flex';
+        actionsCell.style.gap = '6px';
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.textContent = t('Edit');
+        editBtn.disabled = accountsBusy;
+        editBtn.addEventListener('click', () => openAccountEdit(account));
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'danger';
+        delBtn.textContent = t('Delete');
+        delBtn.disabled = accountsBusy;
+        delBtn.addEventListener('click', async () => {
+          if (!window.confirm(t('Delete account "{username}" and all of their owned folders/devices? This cannot be undone.', {username: account.username}))) return;
+          await mutateAccount(`/api/admin/accounts/${account.id}/delete`, {}, 'Account deleted.');
+        });
+        actionsCell.append(editBtn, delBtn);
+        row.append(userCell, nameCell, statusCell, foldersCell, devicesCell, actionsCell);
+        tbody.append(row);
+      }
+    }
+
+    async function loadAccounts() {
+      if (currentPage !== 'accounts' || !loginView.classList.contains('hidden')) return;
+      try {
+        const data = await accountRequest('/api/admin/accounts');
+        accountsList = data.accounts || [];
+        setMessage('accounts-error', '');
+        renderAccounts();
+      } catch (error) {
+        if (loginView.classList.contains('hidden')) setMessage('accounts-error', accountErrorMessage(error.message));
+      }
+    }
+
+    async function mutateAccount(url, body, successMsg, onSuccess) {
+      if (accountsBusy) return;
+      accountsBusy = true;
+      setMessage('accounts-error', '');
+      setMessage('accounts-status', '');
+      renderAccounts();
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        await accountRequest(url, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify(body)
+        });
+        if (onSuccess) onSuccess();
+        setMessage('accounts-status', successMsg);
+        await loadAccounts();
+      } catch (error) {
+        if (loginView.classList.contains('hidden')) setMessage('accounts-error', accountErrorMessage(error.message));
+      } finally {
+        accountsBusy = false;
+        renderAccounts();
+      }
+    }
+
+    accEl('create-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      await mutateAccount('/api/admin/accounts', {
+        username: accEl('new-username').value.trim(),
+        display_name: accEl('new-display').value.trim(),
+        password: accEl('new-password').value
+      }, 'Account created.', () => accEl('create-form').reset());
+    });
+
+    accEl('edit-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const id = accEl('edit-id').value;
+      await mutateAccount(`/api/admin/accounts/${id}/update`, {
+        display_name: accEl('edit-display').value.trim(),
+        active: accEl('edit-active').value === '1',
+        password: accEl('edit-password').value
+      }, 'Account updated.', closeAccountEdit);
+    });
+
+    accEl('edit-cancel').addEventListener('click', closeAccountEdit);
+    accsEl('refresh').addEventListener('click', loadAccounts);
 
     translatePage();
     updateRefreshTime();

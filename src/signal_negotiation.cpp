@@ -1132,9 +1132,9 @@ bool SignalNegotiation::change_password(websocketpp::connection_hdl hdl,
   } else if (user_id.rfind("C-", 0) == 0 || IsTemporaryControllerId(user_id)) {
     message["reason"] = "Password changes are not allowed for this identity";
   } else if (!GetStringField(j, "new_password", new_password) ||
-             new_password.size() != 6 ||
+             new_password.size() < 6 || new_password.size() > 32 ||
              !DevicePassword::ValidInput(new_password)) {
-    message["reason"] = "Password must contain exactly 6 characters";
+    message["reason"] = "Password must contain between 6 and 32 characters";
   } else {
     const auto cache_key = user_id + "\n" + request_id;
     const auto fingerprint = PasswordFingerprint(new_password);

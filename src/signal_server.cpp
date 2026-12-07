@@ -221,6 +221,9 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
       [this](const std::string& id, json msg) {
         SendMsg(transmission_manager_->GetWsHandle(id), msg);
       });
+  account_store_ = std::make_unique<AccountStore>(db_path);
+  account_controller_ = std::make_unique<AccountController>(
+      account_store_.get(), presence_manager_.get());
   admin_auth_ = std::make_unique<AdminAuth>();
   admin_controller_ = std::make_unique<AdminController>(
       admin_auth_.get(), presence_manager_.get(), transmission_manager_,
@@ -244,6 +247,8 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
   admin_read_controller_->SetAuthLimiter(signal_negotiation_->AuthLimiter());
   admin_controller_->SetSessionRecovery(session_recovery_.get());
   admin_read_controller_->SetSessionRecovery(session_recovery_.get());
+  admin_controller_->SetAccountStore(account_store_.get());
+  admin_read_controller_->SetAccountStore(account_store_.get());
   admin_read_controller_->SetResourceSampler([this] { return resource_monitor_.Sample(); });
   admin_controller_->SetConnectionLimitHandler([this](int limit) {
     server_.get_io_service().post([this, limit] { ApplyConnectionLimit(limit); });
@@ -286,7 +291,7 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
     credential_workers_.push_back(
         std::make_unique<BoundedExecutor>(1, 0, on_error));
   server_.set_max_message_size(64 * 1024);
-  server_.set_max_http_body_size(16 * 1024);
+  server_.set_max_http_body_size(64 * 1024);
   server_.set_open_handshake_timeout(10000);
   server_.set_close_handshake_timeout(3000);
 }
@@ -1038,7 +1043,8 @@ AdminHttpRequest SignalServer::HttpRequest(const server::connection_ptr& con,
           con->get_request_header("X-CrossDesk-CSRF"),
           con->get_request_header("Content-Type"),
           std::move(source),
-          {}};
+          {},
+          con->get_request_header("Authorization")};
 }
 
 AdminConnectionCapacity SignalServer::ConnectionCapacity() const {
@@ -1065,9 +1071,10 @@ void SignalServer::OnHttp(websocketpp::connection_hdl hdl) {
   if (it == connections_.end()) return;
   CompleteHandshake(it->second, true);
   const auto resource = con->get_resource();
-  const bool admin = AdminController::IsAdminRoute(resource);
+  const bool account = AccountController::IsAccountRoute(resource);
+  const bool admin = !account && AdminController::IsAdminRoute(resource);
   if ((admin && admin_listener_) ||
-      (!admin && resource != "/stats" && resource != "/api/stats")) {
+      (!admin && !account && resource != "/stats" && resource != "/api/stats")) {
     SetJsonResponse(con, websocketpp::http::status_code::not_found,
                     {{"error", "not_found"}});
     return;
@@ -1080,8 +1087,11 @@ void SignalServer::OnHttp(websocketpp::connection_hdl hdl) {
   con->defer_http_response();
   state->pending_http = con;
   state->accepted = Clock::now();
+  const HttpRoute route = account ? HttpRoute::Account
+                        : admin   ? HttpRoute::SharedAdmin
+                                  : HttpRoute::PublicStats;
   if (!SubmitHttp(
-          std::move(request), admin ? HttpRoute::SharedAdmin : HttpRoute::PublicStats,
+          std::move(request), route,
           [state] { return state->alive.load(); },
           [this, hdl](AdminHttpResponse response) {
             server_.get_io_service().post(
@@ -1099,6 +1109,23 @@ void SignalServer::OnHttp(websocketpp::connection_hdl hdl) {
 bool SignalServer::SubmitHttp(AdminHttpRequest request, HttpRoute route,
                               std::function<bool()> alive,
                               std::function<void(AdminHttpResponse)> complete) {
+  if (route == HttpRoute::Account) {
+    auto job = [this, request = std::move(request), alive = std::move(alive),
+                complete = std::move(complete)] {
+      if (!alive()) return;
+      AdminHttpResponse response;
+      try {
+        response = account_controller_->Handle(request);
+      } catch (const std::bad_alloc&) {
+        throw;
+      } catch (...) {
+        response = {
+            500, "application/json", {}, "{\"error\":\"internal_error\"}"};
+      }
+      complete(std::move(response));
+    };
+    return admin_worker_->Submit(std::move(job));
+  }
   const bool admin = route != HttpRoute::PublicStats;
   const bool dedicated = route == HttpRoute::DedicatedAdmin;
   const auto path = request.resource.substr(0, request.resource.find('?'));

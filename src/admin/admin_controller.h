@@ -17,6 +17,7 @@
 
 class NotificationService;
 class SessionRecovery;
+class AccountStore;
 
 struct AdminConnectionCapacity {
   size_t connections = 0;
@@ -38,6 +39,7 @@ struct AdminHttpRequest {
   std::string content_type;
   std::string source_address;  // Trusted TCP peer IP, without its source port.
   AdminConnectionCapacity capacity;  // Captured together on the network thread.
+  std::string authorization;
 };
 
 struct AdminHttpResponse {
@@ -83,6 +85,7 @@ class AdminController {
   nlohmann::json GetPublicStats() const { return BuildStats(); }
   void SetSessionRecovery(SessionRecovery* recovery) { recovery_ = recovery; }
   void SetAuthLimiter(std::shared_ptr<DeviceAuthLimiter> limiter) { auth_limiter_ = std::move(limiter); }
+  void SetAccountStore(AccountStore* accounts) { accounts_ = accounts; }
 
  private:
   AdminHttpResponse HandleAdminPage();
@@ -97,6 +100,7 @@ class AdminController {
   AdminHttpResponse HandleRuntimeSettings(const AdminHttpRequest& request, bool preview);
   AdminHttpResponse HandleCapacity(const AdminHttpRequest& request);
   AdminHttpResponse HandleRiskControl(const AdminHttpRequest& request);
+  AdminHttpResponse HandleAccounts(const AdminHttpRequest& request);
 
   bool IsAuthorized(const AdminHttpRequest& request);
   nlohmann::json BuildStats() const;
@@ -124,6 +128,7 @@ class AdminController {
   NotificationService* notifications_ = nullptr;
   SessionRecovery* recovery_ = nullptr;
   std::shared_ptr<DeviceAuthLimiter> auth_limiter_;
+  AccountStore* accounts_ = nullptr;
 };
 
 #endif  // _ADMIN_CONTROLLER_H_

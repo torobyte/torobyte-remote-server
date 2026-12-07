@@ -1,0 +1,135 @@
+#ifndef _TOROBYTE_ACCOUNT_STORE_H_
+#define _TOROBYTE_ACCOUNT_STORE_H_
+
+#include <cstdint>
+#include <mutex>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <sqlite3.h>
+#include <string>
+#include <vector>
+
+struct AccountUser {
+  int64_t id = 0;
+  std::string username;
+  std::string display_name;
+  bool active = true;
+  int64_t created_at = 0;
+  int64_t updated_at = 0;
+  int64_t folder_count = 0;
+  int64_t device_count = 0;
+};
+
+struct AccountFolderShare {
+  int64_t user_id = 0;
+  std::string username;
+  std::string display_name;
+  std::string permission;  // "view" or "edit"
+};
+
+struct AccountSavedDevice {
+  int64_t id = 0;
+  int64_t folder_id = 0;
+  std::string name;
+  std::string device_id;
+  std::string password;
+  std::string notes;
+  int64_t created_at = 0;
+  int64_t updated_at = 0;
+};
+
+struct AccountFolder {
+  int64_t id = 0;
+  int64_t owner_user_id = 0;
+  std::string owner_username;
+  std::string owner_display_name;
+  std::string name;
+  bool owned = false;
+  std::string permission;  // "owner", "edit", or "view"
+  std::vector<AccountFolderShare> shares;
+  std::vector<AccountSavedDevice> devices;
+};
+
+class AccountStore {
+ public:
+  explicit AccountStore(const std::string& main_db_path);
+  ~AccountStore();
+
+  AccountStore(const AccountStore&) = delete;
+  AccountStore& operator=(const AccountStore&) = delete;
+
+  // Admin account management
+  std::vector<AccountUser> ListAccounts() const;
+  std::optional<AccountUser> CreateAccount(const std::string& username,
+                                           const std::string& display_name,
+                                           const std::string& password,
+                                           std::string* error);
+  bool UpdateAccount(int64_t user_id, const std::string& display_name,
+                     bool active, const std::optional<std::string>& new_password,
+                     std::string* error);
+  bool DeleteAccount(int64_t user_id, std::string* error);
+
+  // Technician auth & sessions
+  struct LoginResult {
+    std::string token;
+    AccountUser user;
+  };
+  std::optional<LoginResult> Login(const std::string& username,
+                                   const std::string& password,
+                                   std::string* error);
+  bool Logout(const std::string& token);
+  std::optional<AccountUser> Authenticate(const std::string& token);
+
+  // Active users list (for folder sharing selector)
+  std::vector<AccountUser> ListActiveTechnicians(int64_t exclude_user_id) const;
+
+  // Address book (owned + shared folders with decrypted passwords)
+  std::vector<AccountFolder> GetAddressBook(int64_t user_id) const;
+
+  // Folders (companies)
+  std::optional<int64_t> CreateFolder(int64_t owner_user_id,
+                                      const std::string& name,
+                                      std::string* error);
+  bool RenameFolder(int64_t user_id, int64_t folder_id,
+                    const std::string& name, std::string* error);
+  bool DeleteFolder(int64_t user_id, int64_t folder_id, std::string* error);
+
+  // Folder sharing (owner only)
+  bool ShareFolder(int64_t owner_user_id, int64_t folder_id,
+                   const std::string& target_username,
+                   const std::string& permission, std::string* error);
+  bool UnshareFolder(int64_t owner_user_id, int64_t folder_id,
+                     int64_t target_user_id, std::string* error);
+
+  // Saved devices inside folders (owner or edit permission)
+  std::optional<int64_t> CreateDevice(int64_t user_id, int64_t folder_id,
+                                      const std::string& name,
+                                      const std::string& device_id,
+                                      const std::string& password,
+                                      const std::string& notes,
+                                      std::string* error);
+  bool UpdateDevice(int64_t user_id, int64_t device_row_id, int64_t folder_id,
+                    const std::string& name, const std::string& device_id,
+                    const std::string& password, bool keep_password,
+                    const std::string& notes, std::string* error);
+  bool DeleteDevice(int64_t user_id, int64_t device_row_id, std::string* error);
+
+  static std::string NormalizeUsername(const std::string& raw);
+  static bool ValidUsername(const std::string& normalized);
+  static std::string NormalizeDeviceId(const std::string& raw);
+
+ private:
+  void InitSchema();
+  void LoadOrCreateVaultKey(const std::string& key_path);
+  std::string EncryptSecret(const std::string& plaintext) const;
+  std::string DecryptSecret(const std::string& ciphertext_hex) const;
+  bool CanEditFolderLocked(int64_t user_id, int64_t folder_id) const;
+  bool IsFolderOwnerLocked(int64_t user_id, int64_t folder_id) const;
+  void PurgeExpiredSessionsLocked();
+
+  sqlite3* db_ = nullptr;
+  mutable std::mutex mutex_;
+  unsigned char vault_key_[32]{};
+};
+
+#endif  // _TOROBYTE_ACCOUNT_STORE_H_

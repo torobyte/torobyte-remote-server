@@ -1,4 +1,5 @@
 #include "admin_controller.h"
+#include "account_store.h"
 #include "session_recovery.h"
 #include "notification_service.h"
 #include "log.h"
@@ -58,7 +59,8 @@ bool IsAdminPagePath(std::string path) {
   return path == "/admin" || path == "/admin/overview" ||
          path == "/admin/resources" || path == "/admin/data" ||
          path == "/admin/settings" || path == "/admin/about" ||
-         path == "/admin/announcements" || path == "/admin/risk";
+         path == "/admin/announcements" || path == "/admin/risk" ||
+         path == "/admin/accounts";
 }
 
 int HexValue(char ch) {
@@ -396,6 +398,10 @@ AdminHttpResponse AdminController::Handle(const AdminHttpRequest& request) {
     return HandleRuntimeSettings(request, path == "/api/admin/settings/retention-preview");
   if (path == "/api/admin/capacity") return HandleCapacity(request);
   if (path == "/api/admin/risk") return HandleRiskControl(request);
+  if (path == "/api/admin/accounts" ||
+      path.rfind("/api/admin/accounts/", 0) == 0) {
+    return HandleAccounts(request);
+  }
 
   if (NotificationService::IsAdminRoute(path)) {
     if (!notifications_) return ErrorResponse(503, "notifications_unavailable");
@@ -1065,6 +1071,107 @@ nlohmann::json AdminController::BuildStats() const {
         ? active_connection_count - pending : 0;
   }
   return stats_cache_;
+}
+
+AdminHttpResponse AdminController::HandleAccounts(
+    const AdminHttpRequest& request) {
+  if (!accounts_) return ErrorResponse(503, "accounts_unavailable");
+  const std::string path = ResourcePath(request.resource);
+
+  if (path == "/api/admin/accounts" && request.method == "GET") {
+    nlohmann::json list = nlohmann::json::array();
+    for (const auto& u : accounts_->ListAccounts()) {
+      list.push_back({{"id", u.id},
+                      {"username", u.username},
+                      {"display_name", u.display_name},
+                      {"active", u.active},
+                      {"folder_count", u.folder_count},
+                      {"device_count", u.device_count},
+                      {"created_at", u.created_at},
+                      {"updated_at", u.updated_at}});
+    }
+    return JsonResponse(200, {{"ok", true}, {"accounts", list}});
+  }
+
+  if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+  const auto token =
+      AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+  if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+    return ErrorResponse(403, "invalid_csrf");
+  }
+  if (request.content_type != "application/json" &&
+      request.content_type != "application/json; charset=utf-8") {
+    return ErrorResponse(415, "json_required");
+  }
+
+  auto body = nlohmann::json::parse(request.body, nullptr, false);
+  if (body.is_discarded() || !body.is_object()) {
+    return ErrorResponse(400, "invalid_json");
+  }
+
+  auto get_str = [&](const char* key) -> std::string {
+    auto it = body.find(key);
+    return (it != body.end() && it->is_string()) ? it->get<std::string>() : "";
+  };
+
+  if (path == "/api/admin/accounts") {
+    std::string err;
+    auto created = accounts_->CreateAccount(
+        get_str("username"), get_str("display_name"), get_str("password"), &err);
+    if (!created) {
+      int status = err == "username_exists" ? 409 : 400;
+      return ErrorResponse(status, err.empty() ? "create_failed" : err);
+    }
+    return JsonResponse(201, {{"ok", true},
+                              {"account",
+                               {{"id", created->id},
+                                {"username", created->username},
+                                {"display_name", created->display_name},
+                                {"active", created->active},
+                                {"folder_count", 0},
+                                {"device_count", 0},
+                                {"created_at", created->created_at},
+                                {"updated_at", created->updated_at}}}});
+  }
+
+  const std::string prefix = "/api/admin/accounts/";
+  if (path.rfind(prefix, 0) == 0) {
+    std::string tail = path.substr(prefix.size());
+    size_t slash = tail.find('/');
+    if (slash == std::string::npos) return ErrorResponse(404, "not_found");
+    std::string id_str = tail.substr(0, slash);
+    std::string action = tail.substr(slash + 1);
+    size_t parsed_id = 0;
+    if (!ParseSize(id_str, &parsed_id) || parsed_id == 0) {
+      return ErrorResponse(400, "invalid_id");
+    }
+    const int64_t user_id = static_cast<int64_t>(parsed_id);
+
+    if (action == "update") {
+      const bool active = body.value("active", true);
+      std::optional<std::string> new_pw;
+      std::string pw_str = get_str("password");
+      if (!pw_str.empty()) new_pw = pw_str;
+      std::string err;
+      if (!accounts_->UpdateAccount(user_id, get_str("display_name"), active,
+                                    new_pw, &err)) {
+        int status = err == "not_found" ? 404 : 400;
+        return ErrorResponse(status, err.empty() ? "update_failed" : err);
+      }
+      return JsonResponse(200, {{"ok", true}});
+    }
+
+    if (action == "delete") {
+      std::string err;
+      if (!accounts_->DeleteAccount(user_id, &err)) {
+        int status = err == "not_found" ? 404 : 400;
+        return ErrorResponse(status, err.empty() ? "delete_failed" : err);
+      }
+      return JsonResponse(200, {{"ok", true}});
+    }
+  }
+
+  return ErrorResponse(404, "not_found");
 }
 
 AdminHttpResponse AdminController::JsonResponse(
