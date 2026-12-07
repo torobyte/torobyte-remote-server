@@ -55,6 +55,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Cache de dependencias Xmake
+        uses: actions/cache@v5
+        with:
+          path: /data/.xmake/packages
+          key: "linux-${{ matrix.arch }}-xmake-${{ hashFiles('xmake.lua') }}"
+          restore-keys: |
+            linux-${{ matrix.arch }}-xmake-
+
       - name: Instalar dependencias de compilación
         shell: bash
         run: |
