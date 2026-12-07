@@ -1,147 +1,120 @@
-# CrossDesk Server
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/branding/torobyte-banner-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/branding/torobyte-banner-light.png" />
+    <img src="docs/branding/torobyte-banner-light.png" width="460" alt="Torobyte — Servicios Informáticos" />
+  </picture>
 
-为 [CrossDesk](https://github.com/kunkundi/crossdesk) 提供设备注册、在线状态、远程会话信令与临时 TURN 凭据，内置 Web 管理后台。信令使用 WSS，设备资料、在线状态与活动会话使用 SQLite 持久化。
+  <h1>Torobyte Remote Server</h1>
+  <p><strong>Servidor propio de señalización WSS, panel de administración y relay TURN (Coturn) para <a href="https://github.com/torobyte/torobyte-remote">Torobyte Remote</a>.</strong></p>
 
-[English](README_EN.md) · [下载发布包](https://github.com/kunkundi/crossdesk-server/releases) · [Docker 镜像](https://hub.docker.com/r/crossdesk/crossdesk-server/tags) · [客户端](https://github.com/kunkundi/crossdesk) · [Web 客户端](https://github.com/kunkundi/crossdesk-web-client)
+  <p>
+    <a href="#despliegue-rápido-con-docker">Despliegue rápido</a> ·
+    <a href="#puertos-necesarios">Puertos</a> ·
+    <a href="#certificado-tls-y-dominio">Certificado TLS</a> ·
+    <a href="#panel-de-administración">Panel Admin</a> ·
+    <a href="https://github.com/torobyte/torobyte-remote">Cliente Torobyte Remote</a>
+  </p>
 
-[![Build](https://github.com/kunkundi/crossdesk-server/actions/workflows/build.yml/badge.svg)](https://github.com/kunkundi/crossdesk-server/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/kunkundi/crossdesk-server)](https://github.com/kunkundi/crossdesk-server/releases)
-[![Docker Pulls](https://img.shields.io/docker/pulls/crossdesk/crossdesk-server)](https://hub.docker.com/r/crossdesk/crossdesk-server)
-[![License: LGPL v3](https://img.shields.io/badge/license-LGPL--3.0-blue)](LICENSE)
+  <p>
+    <img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Compose" />
+    <img src="https://img.shields.io/badge/arquitecturas-amd64%20%7C%20arm64-0078D4?style=flat-square" alt="Arquitecturas amd64 y arm64" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-LGPL--3.0-blue?style=flat-square" alt="Licencia LGPL-3.0" /></a>
+  </p>
+</div>
 
-[选择部署方式](#deployment) · [Docker Compose 快速部署](#运行服务) · [连接客户端](#clients) · [管理后台与升级](#admin) · [状态接口](#stats) · [维护与排查](#operations) · [源码构建](#build)
+---
 
-## 组件与能力
+## Descripción general
 
-| 组件 | 职责 |
-| --- | --- |
-| CrossDesk Server | WSS 信令、设备身份与密码验证、在线状态、会话协调、临时 TURN 凭据 |
-| Coturn | 在客户端无法直连时中继媒体与数据，可作为系统服务或独立容器运行 |
-| SQLite | 保存设备记录、在线状态及活动会话信息 |
-| Web 管理后台 | 在线与日活指标、客户端与会话管理，设备数据查询 / 导出 / 清理 |
+**Torobyte Remote Server** provee la infraestructura propia de señalización y relay TURN para **[Torobyte Remote](https://github.com/torobyte/torobyte-remote)**, basado en [CrossDesk Server](https://github.com/kunkundi/crossdesk-server).
 
-客户端优先尝试 P2P 直连，必要时通过 TURN 中继。Compose 会一并启动 Coturn，原生部署可使用已有的 TURN 节点。
+Incluye:
+- **Servidor de señalización WebSocket seguro (WSS)** para asignación de IDs de 9 dígitos, descubrimiento de pares y negociación P2P.
+- **Servidor Coturn (STUN/TURN)** integrado en Docker Compose con credenciales temporales firmadas para garantizar conexión incluso detrás de NAT estrictos o firewalls corporativos.
+- **Panel web de administración** opcional (con logo de Torobyte) para monitorear dispositivos, sesiones activas y anuncios.
 
-<a id="deployment"></a>
-<a id="不用-docker-部署"></a>
+---
 
-## 选择部署方式
+<a id="puertos-necesarios"></a>
 
-程序、后台页面和配置文件应取自同一版本。自 `v1.1.48` 起，使用下表中的官方安装包部署时会同时启用升级程序。已有 `v1.1.47` 部署可单独启用后台升级。[下载 v1.1.48](https://github.com/kunkundi/crossdesk-server/releases/tag/v1.1.48) · [已有部署启用升级](#admin)
+## Puertos necesarios
 
-| 环境 | 默认信令端口 | v1.1.48 官方安装包 | v1.1.47 |
-| --- | --- | --- | --- |
-| Docker Compose · Linux amd64 / arm64 | 9099/TCP | 解压 `crossdesk-compose.zip`。[启动步骤](#运行服务) | 下载 `compose.yaml` 和 `env.example`。[v1.1.47 指南](https://github.com/kunkundi/crossdesk-server/blob/v1.1.47/docs/DEPLOYMENT.md) |
-| Linux 原生 · amd64 / arm64 | 9090/TCP | 解压对应架构的 ZIP，准备服务账户和证书后运行 `sudo python3 install-linux.py systemd`。[Linux 指南](docs/NATIVE.md) | 安装对应架构的程序与后台页面，配置 systemd。[v1.1.47 指南](https://github.com/kunkundi/crossdesk-server/blob/v1.1.47/docs/NATIVE.md) |
-| Windows 原生 · x64 | 9090/TCP | 解压完整 ZIP，准备证书后运行 `.\Start-CrossDesk.exe 9090`。[Windows 指南](docs/WINDOWS.md) | 解压 Windows ZIP，准备证书后运行 `.\crossdesk_server.exe 9090`。[v1.1.47 指南](https://github.com/kunkundi/crossdesk-server/blob/v1.1.47/docs/WINDOWS.md) |
+Abre estos puertos en el firewall de tu VPS Linux (Ubuntu 22.04/24.04 o Debian 12):
 
-<a id="运行服务"></a>
-
-## 使用 Docker Compose 快速部署
-
-在装有 Docker Engine 和 Compose 插件的 Linux 宿主机上，将下载的文件放入独立的部署目录。使用整包安装器时还需 systemd 和 Python 3.8+，该目录应仅允许受信任的宿主机管理员写入。首次部署时，在该目录创建配置并生成两个密钥。
-
-```sh
-cp env.example .env
-openssl rand -hex 32
-openssl rand -hex 32
-```
-
-启动前编辑 `.env`。已有部署沿用现有配置和密钥。
-
-| 配置项 | 填写内容 |
-| --- | --- |
-| `CROSSDESK_IMAGE` | 保留发布配置中的固定版本标签。从源码部署时，将仓库示例中的 `latest` 改为目标版本。[源码配置示例](.env.example) |
-| `EXTERNAL_IP`、`INTERNAL_IP` | 分别填写客户端可达的公网 IP 和 Coturn 可以绑定的本机 IP。 |
-| `COTURN_AUTH_SECRET`、`COTURN_STATELESS_NONCE_SECRET` | 将上面生成的两个不同密钥分别填入。 |
-| `ADMIN_USERNAME`、`ADMIN_PASSWORD` | 需要管理后台时同时设置，首次启动后即可登录。 |
-
-按配置同时放通防火墙与云安全组：
-
-| 默认端口 | 协议 | 服务 |
+| Puerto | Protocolo | Servicio |
 | --- | --- | --- |
-| `9099` | TCP | WSS 信令、HTTPS 状态接口及后台 |
-| `3478` | TCP / UDP | STUN / TURN |
-| `50000`–`60000` | UDP | TURN 中继 |
+| `9099` *(o `443` detrás de Caddy/Nginx)* | TCP | Señalización WSS y panel web |
+| `3478` | TCP y UDP | Coturn STUN / TURN |
+| `50000–60000` | UDP | Rango de puertos de media TURN |
 
-**使用 v1.1.48 Compose 整包**，在解压目录执行以下命令。安装器会启动 Compose 服务，并将宿主机升级程序设为开机启动。
+---
 
-```sh
-sudo python3 install-linux.py compose
+<a id="despliegue-rápido-con-docker"></a>
+
+## Despliegue rápido con Docker
+
+En tu servidor Linux con Docker Engine y el plugin `docker compose`:
+
+```bash
+git clone https://github.com/torobyte/torobyte-remote-server.git
+cd torobyte-remote-server
+cp .env.example .env
+
+# Genera dos secretos aleatorios distintos para .env:
+openssl rand -hex 32
+openssl rand -hex 32
 ```
 
-**使用 v1.1.47 独立配置文件**，在部署目录执行以下命令。
+Edita `.env` con tus datos:
 
-```sh
+```env
+EXTERNAL_IP=TU_IP_PUBLICA
+INTERNAL_IP=TU_IP_PRIVADA_O_PUBLICA
+CROSSDESK_SERVER_PORT=9099
+CROSSDESK_IMAGE=ghcr.io/torobyte/torobyte-remote-server:latest
+
+COTURN_PORT=3478
+MIN_PORT=50000
+MAX_PORT=60000
+COTURN_REALM=torobyte
+COTURN_PUBLIC_HOST=remote.torobyte.com
+COTURN_AUTH_SECRET=<primer_secreto_generado>
+COTURN_STATELESS_NONCE_SECRET=<segundo_secreto_generado>
+
+# Opcional: habilita el panel de administración web
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=<contraseña_segura>
+```
+
+Valida e inicia los contenedores:
+
+```bash
 sudo docker compose config -q
 sudo docker compose pull
-sudo docker compose up -d --no-build
+sudo docker compose up -d
+sudo docker compose ps
 ```
 
-启动后运行 `sudo docker compose ps` 查看容器状态。首次部署会创建数据库，并在缺少证书时生成 IP 证书。完成客户端证书信任后，用 HTTPS 状态接口和一次实际远控连接验证部署。[连接客户端](#clients) · [检查服务状态](#stats)
+---
 
-[完整部署指南](docs/DEPLOYMENT.md) · [自定义 ICE / TURN 节点](docs/DEPLOYMENT.md#ice)
+<a id="certificado-tls-y-dominio"></a>
 
-<a id="clients"></a>
-<a id="证书与客户端连接"></a>
+## Certificado TLS y dominio
 
-## 证书与客户端
+- **Producción (recomendado):** apunta un subdominio (por ejemplo `remote.torobyte.com`) a tu VPS y usa un certificado válido de **Let's Encrypt** (ya sea montando el certificado en `/var/lib/crossdesk/certs/` o colocando **Caddy / Nginx** delante en el puerto `443` con proxy WebSocket). Con un certificado público válido **ningún cliente Mac ni Windows necesita instalar certificados raíz manualmente**.
+- **Pruebas con IP (autofirmado):** al arrancar por primera vez sin certificados propios, el contenedor genera un certificado autofirmado en `/var/lib/crossdesk/certs/`. Para conectar clientes en ese modo debes confiar el archivo `api.crossdesk.cn_root.crt` en cada equipo cliente.
 
-Compose 自动生成的证书适用于 `EXTERNAL_IP`。将本次部署的 `${CROSSDESK_DATA_DIR}/certs/api.crossdesk.cn_root.crt` 导入各客户端信任库。使用域名时需提供匹配的证书链和私钥。修改 `.env` 中的 IP 后，Compose 会继续使用已有证书。
+---
 
-桌面端打开 **设置 → 常规 → 自建服务配置**，填写主机和信令端口，确认返回后勾选启用并**保存**；两端必须使用同一服务器，TURN 地址由服务端下发。Web 的 WSS 地址与浏览器证书信任见 [Web 部署指南](https://github.com/kunkundi/crossdesk-web-client/blob/HEAD/docs/DEPLOYMENT.md#configuration)。
+<a id="panel-de-administración"></a>
 
-[证书文件、各系统信任命令与客户端配置](docs/DEPLOYMENT.md#clients)
+## Panel de administración
 
-<a id="admin"></a>
+Si defines `ADMIN_USERNAME` y `ADMIN_PASSWORD` en `.env`, el panel de administración de **Torobyte Remote Server** queda disponible en `https://<tu-servidor>:9099/admin` (o en el puerto configurado en `CROSSDESK_ADMIN_PORT`).
 
-## 后台管理
+---
 
-配置管理员账号后，打开 `https://你的服务器:信令端口/admin`。默认端口为 Compose 的 `9099` 或原生部署的 `9090`。已运行的 Compose 实例修改账号后，执行 `sudo docker compose up -d --no-deps --no-build crossdesk-server` 使其生效。也可为后台配置独立监听端口。[独立管理端口](docs/ADMIN.md#separate-port)
+## Licencia y créditos
 
-升级程序就绪后，在 **关于 → 版本升级** 检查更新，输入管理员密码并确认安装。程序会备份数据库，切换版本时会短暂中断信令连接。使用 `v1.1.47` 部署且尚未启用此功能时，按指南使用该版本补发的 `crossdesk-update-release.py`。[v1.1.47 发布页](https://github.com/kunkundi/crossdesk-server/releases/tag/v1.1.47) · [升级配置与恢复](docs/UPDATES.md)
-
-| 页面 | 用途 |
-| --- | --- |
-| 运行概览 | 电脑、移动端、Web 和 CLI 在线数，控制端日活，筛选客户端及断开活动会话 |
-| 服务器资源 | CPU、内存、网络流量和信令连接容量 |
-| 数据管理 | 精确查询设备、导出 JSON 摘要、复核管理员密码后清理数据 |
-| 风控管理 | 查看和管理密码认证限制 |
-| 公告管理 | 编辑、发布和重新发布客户端公告 |
-| 设置 | 刷新偏好、接入限额、认证队列、ICE/TURN 和后台会话 |
-| 关于 | 查看运行版本、检查并安装更新、查看许可证和项目链接 |
-
-统计口径、恢复逻辑、登录限制和数据操作范围见 [后台管理指南](docs/ADMIN.md)。断开远控会话不会让设备本身离线。
-
-<a id="stats"></a>
-
-## 检查服务状态
-
-以下示例使用 Compose 的默认端口和数据目录。请按实际部署替换 IP、端口和根证书路径。
-
-```sh
-curl --fail --cacert /var/lib/crossdesk/certs/api.crossdesk.cn_root.crt \
-  https://203.0.113.10:9099/stats
-```
-
-`/stats` 与 `/api/stats` 无需管理登录，提供汇总数据，不返回设备明细；[字段说明](docs/DEPLOYMENT.md#stats)。还需实际连接客户端，验证媒体与中继链路。
-
-<a id="operations"></a>
-
-## 日常维护
-
-- Linux 默认数据与日志目录分别为 `/var/lib/crossdesk` 和 `/var/log/crossdesk`。Windows 的数据库与日志分别在安装目录的 `db` 和 `logs` 下。Compose 应用日志写入挂载目录。
-- 升级前备份 `.env`、`compose.yaml`、证书与数据库。密码验证成功后会升级旧摘要，旧服务端无法验证升级后的记录，回滚需使用升级前备份。
-- 按部署规模核对留存与容量。默认日志保留 185 天、离线设备 180 天后清理、信令连接上限 8,192；这些是配置默认值，不是吞吐保证。
-
-[日志与升级](docs/OPERATIONS.md) · [认证、恢复、容量、留存与备份](docs/OPERATIONS.md#operations)
-
-<a id="build"></a>
-
-## 从源码构建
-
-使用 Git、C++17 编译器与 Xmake；发布基线为 Ubuntu 22.04、amd64 / arm64。[构建指南](docs/DEPLOYMENT.md#build) 包含依赖安装、现有回归测试及镜像打包步骤；Dockerfile 用于打包已编译的二进制。
-
-## 反馈与许可
-
-[提交问题](https://github.com/kunkundi/crossdesk-server/issues)时请附上服务端 tag、两端客户端版本、部署方式及脱敏日志。CrossDesk Server 使用 [LGPL-3.0](LICENSE) 许可。
+Basado en **[CrossDesk Server](https://github.com/kunkundi/crossdesk-server)** y distribuido bajo la licencia **GNU Lesser General Public License v3.0 (`LGPL-3.0`)**. Consulta [LICENSE](LICENSE) para más información.

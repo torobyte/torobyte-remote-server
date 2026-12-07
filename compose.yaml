@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: docker/dockerfile
-    image: "${CROSSDESK_IMAGE:-crossdesk/crossdesk-server:latest}"
+    image: "${CROSSDESK_IMAGE:-ghcr.io/torobyte/torobyte-remote-server:latest}"
     container_name: crossdesk_server
     network_mode: host
     restart: unless-stopped
@@ -90,7 +90,7 @@ services:
       - --use-auth-secret
       - --dtls
       - "--static-auth-secret=${COTURN_AUTH_SECRET:?Set COTURN_AUTH_SECRET in .env}"
-      - "--realm=${COTURN_REALM:-crossdesk}"
+      - "--realm=${COTURN_REALM:-torobyte}"
       - "--stateless-nonce-secret=${COTURN_STATELESS_NONCE_SECRET:?Set COTURN_STATELESS_NONCE_SECRET in .env}"
       - --cert=/certs/api.crossdesk.cn_bundle.crt
       - --pkey=/certs/api.crossdesk.cn.key
