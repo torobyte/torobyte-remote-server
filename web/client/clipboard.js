@@ -155,7 +155,7 @@
         this.pending = null;
         clearTimeout(pending.timer);
         if (kind === APPLIED) pending.resolve();
-        else pending.reject(new Error("远端未能写入剪贴板，请重试。"));
+        else pending.reject(new Error("El equipo remoto no pudo escribir en el portapapeles. Intenta de nuevo."));
         this.notify();
         return;
       }
@@ -175,28 +175,28 @@
       this.incoming = null;
       try { this.remoteText = decoder.decode(incoming.bytes); } catch (_) { return; }
       this.revision++;
-      this.feedback("远端文本已就绪", { transient: true });
+      this.feedback("Texto remoto listo", { transient: true });
       if (this.automatic && this.writeGranted && focused()) void this.writeRemote(false);
     }
 
     async sendText(text) {
-      if (this.viewOnly) throw new Error("仅观看");
-      if (!this.ready) throw new Error("剪贴板尚未连接，请更新被控端后重新连接。");
-      if (this.pending) throw new Error("正在同步剪贴板，请稍后重试。");
+      if (this.viewOnly) throw new Error("Modo solo ver");
+      if (!this.ready) throw new Error("El portapapeles aún no está conectado. Actualiza el equipo remoto y vuelve a conectar.");
+      if (this.pending) throw new Error("Sincronizando portapapeles, espera un momento.");
       const bytes = encoder.encode(text);
-      if (!bytes.length) throw new Error("剪贴板中没有文本。");
-      if (bytes.length > LIMIT) throw new Error("剪贴板文本超过 128 KiB。");
-      if (bytes.includes(0)) throw new Error("文本包含不支持的空字符。");
-      if (this.channel.bufferedAmount > BUFFER_LIMIT) throw new Error("网络繁忙，请稍后重试。");
+      if (!bytes.length) throw new Error("No hay texto en el portapapeles.");
+      if (bytes.length > LIMIT) throw new Error("El texto del portapapeles supera los 128 KiB.");
+      if (bytes.includes(0)) throw new Error("El texto contiene caracteres nulos no compatibles.");
+      if (this.channel.bufferedAmount > BUFFER_LIMIT) throw new Error("Red ocupada, intenta de nuevo en unos segundos.");
       const maximum = this.peer.sctp?.maxMessageSize;
       const chunk = Math.min(CHUNK, maximum > 0 ? maximum - HEADER : CHUNK);
-      if (chunk <= 0) throw new Error("当前连接无法发送剪贴板。");
+      if (chunk <= 0) throw new Error("La conexión actual no permite enviar el portapapeles.");
       const id = this.nextId = (this.nextId + 1) >>> 0 || 1;
       const acknowledgement = new Promise((resolve, reject) => {
         this.pending = { id, resolve, reject, timer: setTimeout(() => {
           if (this.pending?.id !== id) return;
           this.pending = null;
-          reject(new Error("等待远端写入剪贴板超时，请重试。"));
+          reject(new Error("Tiempo de espera agotado al escribir en el portapapeles remoto. Intenta de nuevo."));
           this.notify();
         }, 5000) };
       });
@@ -211,7 +211,7 @@
         }
       } catch (_) {
         clearTimeout(this.pending?.timer);
-        this.pending?.reject(new Error("剪贴板发送失败，请重新连接后重试。"));
+        this.pending?.reject(new Error("Error al enviar el portapapeles. Vuelve a conectar e intenta de nuevo."));
         this.pending = null;
       }
       this.notify();
@@ -220,22 +220,22 @@
 
     async sendLocal() {
       if (this.viewOnly) return;
-      if (!this.apiAvailable) { this.feedback("请在手动输入框中粘贴文本", { manualField: "send" }); return; }
+      if (!this.apiAvailable) { this.feedback("Pega el texto en el cuadro manual", { manualField: "send" }); return; }
       const revision = this.revision;
       try {
         const text = await navigator.clipboard.readText();
         if (!this.ready || revision !== this.revision || !focused()) return;
         await this.sendText(text);
         if (!this.closed && revision === this.revision) this.lastLocal = text;
-        this.feedback("已发送到远端", { transient: true });
+        this.feedback("Enviado al equipo remoto", { transient: true });
       } catch (error) { this.feedback(error.name === "NotAllowedError"
-        ? "无法读取剪贴板，请手动粘贴文本" : error.message,
+        ? "No se pudo leer el portapapeles. Pega el texto manualmente." : error.message,
         { manualField: error.name === "NotAllowedError" ? "send" : undefined }); }
     }
 
     async toggleAutomatic() {
       if (this.automatic) { this.automatic = false; this.revision++; this.notify(); return; }
-      if (!this.apiAvailable) { this.feedback("自动同步需要 HTTPS 或 localhost 以及浏览器剪贴板权限。"); return; }
+      if (!this.apiAvailable) { this.feedback("La sincronización automática requiere HTTPS o localhost y permiso de portapapeles."); return; }
       this.automatic = true;
       this.notify();
       await this.sendLocal(); // The permission request starts in the click gesture.
@@ -257,17 +257,17 @@
         if (text && text !== this.lastLocal) {
           await this.sendText(text);
           if (!this.closed && revision === this.revision) this.lastLocal = text;
-          this.feedback("已同步本机文本到远端。", { transient: true });
+          this.feedback("Texto local sincronizado con el equipo remoto.", { transient: true });
         }
       } catch (error) {
         this.automatic = false;
-        this.feedback(error.name === "NotAllowedError" ? "自动同步已暂停，请使用手动发送或复制。" : error.message);
+        this.feedback(error.name === "NotAllowedError" ? "Sincronización automática pausada; usa enviar o copiar manualmente." : error.message);
       } finally { this.reading = false; }
     }
 
     async writeRemote(manual = true) {
       if (this.viewOnly || !this.ready || !this.remoteText || this.writing || !focused()) return;
-      if (!this.apiAvailable) { this.feedback("请选中远端文本后复制", { manualField: "receive" }); return; }
+      if (!this.apiAvailable) { this.feedback("Selecciona el texto remoto para copiarlo", { manualField: "receive" }); return; }
       this.writing = true;
       let text;
       try {
@@ -277,10 +277,10 @@
           if (this.closed) return;
           this.lastLocal = text;
         } while (!this.viewOnly && this.remoteText !== text && this.automatic && this.writeGranted && focused());
-        this.feedback("已复制到本机", { transient: true });
+        this.feedback("Copiado a este equipo", { transient: true });
       } catch (_) {
         if (!manual) this.writeGranted = false;
-        this.feedback("无法写入剪贴板，请选中文本后复制", { manualField: manual ? "receive" : undefined });
+        this.feedback("No se pudo escribir en el portapapeles. Selecciona el texto y cópialo manualmente.", { manualField: manual ? "receive" : undefined });
       } finally { this.writing = false; }
     }
 
@@ -315,7 +315,7 @@
         event.preventDefault();
         const keys = this.pasteKeys, token = ++this.pasteToken;
         void navigator.clipboard.readText().then(text => this.pasteText(text, keys, token))
-          .catch(() => this.feedback("无法读取本机剪贴板，请使用剪贴板菜单发送文本。"));
+          .catch(() => this.feedback("No se pudo leer el portapapeles local. Usa el menú de portapapeles para enviar texto."));
       }
       // Otherwise allow the trusted browser paste event to supply the text.
       return true;
@@ -347,7 +347,7 @@
         control.releaseKeyboardKeys();
         for (const key of keys) control.sendKeyboardAction(key, true);
         for (const key of [...keys].reverse()) control.sendKeyboardAction(key, false);
-        this.feedback("已发送并粘贴到远端。", { transient: true });
+        this.feedback("Enviado y pegado en el equipo remoto.", { transient: true });
       } catch (error) { this.feedback(error.message); }
     }
 
@@ -364,7 +364,7 @@
       clearTimeout(this.feedbackTimer);
       this.feedbackTimer = null;
       clearTimeout(this.pending?.timer);
-      this.pending?.reject(new Error("剪贴板连接已断开。"));
+      this.pending?.reject(new Error("Conexión del portapapeles cerrada."));
       this.pending = this.incoming = null;
       this.remoteText = this.lastLocal = this.status = "";
       window.removeEventListener("blur", this.onBlur);

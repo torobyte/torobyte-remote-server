@@ -606,11 +606,11 @@ class BrowserQosSession {
       if (label) {
         label.hidden = false;
         const routeLabel = route === "relay"
-          ? `中继${relayProtocol ? "/" + relayProtocol.toUpperCase() : ""}`
-          : route === "direct" ? "直连" : "路径待确认";
+          ? `Retransmisión${relayProtocol ? "/" + relayProtocol.toUpperCase() : ""}`
+          : route === "direct" ? "Directa" : "Ruta pendiente";
         label.textContent = `${width && height ? `${width}×${height} · ` : ""}${Math.round(fps)} fps · ${rttMs} ms · ${routeLabel}`;
-        label.title = `画面缓冲 ${Math.round(jitterMs)} ms，解码 ${Math.round(decodeMs)} ms，` +
-          `接收 ${(receivedBps / 1000000).toFixed(2)} Mbps，丢包 ${(packets ? lost / packets * 100 : 0).toFixed(1)}%`;
+        label.title = `Buffer ${Math.round(jitterMs)} ms, decodificación ${Math.round(decodeMs)} ms, ` +
+          `recepción ${(receivedBps / 1000000).toFixed(2)} Mbps, pérdida ${(packets ? lost / packets * 100 : 0).toFixed(1)}%`;
       }
       window.CrossDeskSessionControls?.renderNetwork(diagnostics);
     } catch (err) {
@@ -674,12 +674,12 @@ function updateAudioToggleState() {
 
   const isPlaying = !elements.audio.paused && !elements.audio.muted;
   elements.audioToggleBtn.classList.toggle("audio-is-playing", isPlaying);
-  const actionLabel = isPlaying ? "声音" : "静音";
+  const actionLabel = isPlaying ? "Audio" : "Silencio";
   const label = document.getElementById("audio-toggle-label");
   if (label) label.textContent = actionLabel;
   elements.audioToggleBtn.setAttribute(
     "aria-label",
-    isPlaying ? "静音" : "播放音频"
+    isPlaying ? "Silenciar" : "Reproducir audio"
   );
   elements.audioToggleBtn.setAttribute(
     "aria-pressed",
@@ -899,7 +899,7 @@ function showConnectInitializingHint() {
   if (connectHintTimer) {
     clearTimeout(connectHintTimer);
   }
-  elements.connectBtn.textContent = "初始化中...";
+  elements.connectBtn.textContent = "Inicializando...";
   elements.connectBtn.disabled = true;
   connectHintTimer = setTimeout(() => {
     connectHintTimer = null;
@@ -915,11 +915,11 @@ function setSignalingConnectionState(nextState) {
   if (nextState === SignalingConnectionState.connecting) {
     setConnectionFeedback("Conectando con el servidor...", "info");
   } else if (nextState === SignalingConnectionState.reconnecting) {
-    setConnectionFeedback("服务器连接中断，正在重连...", "info");
+    setConnectionFeedback("Conexión con el servidor interrumpida, reconectando...", "info");
   } else if (nextState === SignalingConnectionState.disconnected) {
-    setConnectionFeedback("无法连接服务器，请重试", "error");
+    setConnectionFeedback("No se pudo conectar al servidor. Intenta de nuevo.", "error");
   } else if (!isLoggedIn) {
-    setConnectionFeedback("正在初始化连接...", "info");
+    setConnectionFeedback("Inicializando conexión...", "info");
   }
 
   if (elements.retrySignalingBtn) {
@@ -1068,7 +1068,7 @@ function startConnectionTimeout() {
   clearConnectionTimeout();
   connectionTimeoutTimer = setTimeout(() => {
     connectionTimeoutTimer = null;
-    failConnection("连接超时，请检查远程设备状态后重试");
+    failConnection("Tiempo de espera agotado. Verifica que el equipo remoto esté en línea e intenta de nuevo.");
   }, CONNECTION_TIMEOUT_MS);
 }
 
@@ -1087,7 +1087,7 @@ function startIceDisconnectedTimeout(peer) {
       pc === peer &&
       peer.iceConnectionState === "disconnected"
     ) {
-      failConnection("连接已断开，请检查网络后重试");
+      failConnection("Conexión interrumpida. Verifica tu red e intenta de nuevo.");
     }
   }, ICE_DISCONNECTED_TIMEOUT_MS);
 }
@@ -1127,13 +1127,13 @@ function handleSignalingMessage(message) {
         if (transient) {
           retryAfterMs = Math.min(900, Math.max(1, Number(message.retry_after) || 1)) * 1000;
           triggerReconnect("login_busy");
-          setConnectionFeedback("服务器繁忙，将自动重试", "info");
+          setConnectionFeedback("Servidor ocupado, reintentando automáticamente...", "info");
         } else {
           loginRejected = true;
           stopHeartbeat();
           websocket?.close();
           setSignalingConnectionState(SignalingConnectionState.disconnected);
-          setConnectionFeedback("信令登录被拒绝，请检查设备凭据后重试", "error");
+          setConnectionFeedback("Inicio de sesión rechazado. Verifica las credenciales del equipo e intenta de nuevo.", "error");
         }
         break;
       }
@@ -1168,19 +1168,19 @@ function handleSignalingMessage(message) {
       if (!isCurrentSessionMessage(message) || message.request_id !== String(connectionSession.id)) break;
       if (elements.connectingMessageText)
         elements.connectingMessageText.textContent = message.status === "checking"
-          ? "正在确认对端连接…" : "对端已收到请求，正在建立远控…";
+          ? "Verificando conexión con el equipo remoto…" : "Solicitud recibida, estableciendo control remoto…";
       break;
     case "user_join_transmission":
       if (message.request_id !== undefined && message.request_id !== String(connectionSession?.id)) break;
       // Handle join transmission response
       if (message.status === "failed") {
-        let errorMessage = "连接失败，请稍后重试";
+        let errorMessage = "Error de conexión. Intenta de nuevo en unos segundos.";
         if (message.error_code === "REMOTE_UNRESPONSIVE") {
-          errorMessage = "对端未响应，请确认设备在线后重试";
+          errorMessage = "El equipo remoto no responde. Verifica que esté encendido y en línea.";
         } else if (message.error_code === "CREDENTIAL_SERVICE_BUSY" || message.error_code === "AUTHENTICATION_THROTTLED") {
-          errorMessage = "服务繁忙，请稍后重试";
+          errorMessage = "Servicio ocupado. Intenta de nuevo en unos segundos.";
         } else if (message.reason === "No such transmission id") {
-          errorMessage = "没有该设备";
+          errorMessage = "No existe un equipo con ese ID";
         } else if (message.reason === "Incorrect password") {
           errorMessage = "Contraseña incorrecta";
         }
@@ -1191,14 +1191,14 @@ function handleSignalingMessage(message) {
       if (!isConnectionSessionActive) return;
       if (typeof message.sdp !== "string" || message.sdp.length === 0) {
         console.warn("Invalid offer message: missing sdp");
-        failConnection("连接失败，请稍后重试");
+        failConnection("Error de conexión. Intenta de nuevo.");
         break;
       }
       connectionSession.iceConfig = null;
       if (Object.prototype.hasOwnProperty.call(message, "ice")) {
         const config = turnCredentials?.parseIceConfiguration?.(message.ice);
         if (!config) {
-          failConnection("连接配置无效或已过期，请重试");
+          failConnection("Configuración de conexión no válida o expirada. Intenta de nuevo.");
           break;
         }
         connectionSession.iceConfig = config;
@@ -1207,7 +1207,7 @@ function handleSignalingMessage(message) {
         handleOffer({ type: "offer", sdp: message.sdp }, message.route_generation);
       } catch (err) {
         console.error("Failed to create peer connection", err.name);
-        failConnection("连接失败，请检查连接配置后重试");
+        failConnection("Error de conexión. Verifica la configuración e intenta de nuevo.");
       }
       break;
     case "turn_credentials":
@@ -1284,7 +1284,7 @@ function handleOffer(offer, routeGeneration) {
     trackIndex = 0;
     trackMap.clear();
     if (elements.displaySelect) {
-      elements.displaySelect.innerHTML = '<option value="" selected>候选画面 ID...</option>';
+      elements.displaySelect.innerHTML = '<option value="" selected>Esperando pantalla remota…</option>';
     }
   }
   const peer = createPeerConnection();
@@ -1304,7 +1304,7 @@ function handleOffer(offer, routeGeneration) {
     .catch((err) => {
       if (!isConnectionSessionActive || peer !== pc) return;
       console.error("Failed to handle offer", err);
-      failConnection("连接失败，请稍后重试");
+      failConnection("Error de conexión. Intenta de nuevo.");
     });
 }
 
@@ -1343,14 +1343,14 @@ function createPeerConnection() {
     updateStatusLed(elements.connectedStatusLed, isConnected, false);
     
     if (state === "failed") {
-      failConnection("连接失败，请检查网络后重试");
+      failConnection("Error de conexión. Verifica tu red e intenta de nuevo.");
       return;
     }
 
     // Give transient disconnections a short recovery window.
     if (state === "disconnected") {
       if (elements.connectingOverlay && elements.connectingMessageText) {
-        elements.connectingMessageText.textContent = "连接已断开，正在恢复...";
+        elements.connectingMessageText.textContent = "Conexión interrumpida, recuperando...";
         elements.connectingOverlay.style.display = "flex";
       }
       startIceDisconnectedTimeout(peer);
@@ -1458,7 +1458,7 @@ function createPeerConnection() {
 
     if (!elements.displaySelect) return;
     
-    // Remove placeholder option "候选画面 ID..." when first track arrives
+    // Remove placeholder option when first track arrives
     if (currentIndex === 0) {
       const placeholderOption = Array.from(elements.displaySelect.options).find(
         (opt) => opt.value === ""
@@ -1475,7 +1475,7 @@ function createPeerConnection() {
     if (!existingOption) {
       const option = document.createElement("option");
       option.value = String(currentIndex);
-      option.textContent = track.id || `Display ${currentIndex}`;
+      option.textContent = track.id || `Pantalla ${currentIndex + 1}`;
       elements.displaySelect.appendChild(option);
     }
     // Only set default value for the first track (index 0)
@@ -1743,7 +1743,7 @@ function disconnect() {
   trackIndex = 0;
   trackMap.clear();
   if (elements.displaySelect) {
-    elements.displaySelect.innerHTML = '<option value="" selected>候选画面 ID...</option>';
+    elements.displaySelect.innerHTML = '<option value="" selected>Esperando pantalla remota…</option>';
   }
   // Reset status LEDs and hide indicator
   updateStatusLed(elements.connectionStatusLed, false, true);
@@ -1838,14 +1838,14 @@ function updateStatusLed(ledElement, isConnected, showIndicator = true) {
   if (isConnected) {
     ledElement.classList.remove("status-led-off");
     ledElement.classList.add("status-led-on");
-    // 显示指示灯容器
+    // Mostrar contenedor del indicador
     if (showIndicator && elements.connectionStatusIndicator) {
       elements.connectionStatusIndicator.style.display = "flex";
     }
   } else {
     ledElement.classList.remove("status-led-on");
     ledElement.classList.add("status-led-off");
-    // 隐藏指示灯容器（未连接时）
+    // Ocultar contenedor del indicador cuando está desconectado
     if (showIndicator && elements.connectionStatusIndicator) {
       elements.connectionStatusIndicator.style.display = "none";
     }
@@ -1869,11 +1869,11 @@ function setDisplayId() {
   if (!elements.displaySelect) return;
   const raw = elements.displaySelect.value.trim();
   if (!raw) {
-    // 如果值为空，不发送（保持原有行为）
+    // Si está vacío, no enviar
     return;
   }
   const parsed = parseInt(raw, 10);
-  // 检查解析结果：如果解析失败（NaN）或者不是有效数字，不发送
+  // Verificar que el resultado sea un número válido
   if (isNaN(parsed) || !Number.isFinite(parsed)) {
     console.warn("setDisplayId: Invalid display_id value:", raw);
     return;

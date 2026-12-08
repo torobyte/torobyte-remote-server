@@ -200,7 +200,7 @@
       const menu = document.createElement("div");
       menu.className = "locked-select-menu";
       menu.setAttribute("role", "listbox");
-      menu.setAttribute("aria-label", select.labels?.[0]?.textContent || "选择");
+      menu.setAttribute("aria-label", select.labels?.[0]?.textContent || "Seleccionar");
       const buttons = [];
       for (const [index, option] of Array.from(select.options).entries()) {
         if (option.hidden) continue;
@@ -619,7 +619,7 @@
     }
 
     sendDisplayId(id) {
-      // 确保 id 是有效数字
+      // Asegurar que id sea un número válido
       const numericId =
         typeof id === "number" && Number.isFinite(id) ? id : parseInt(id, 10);
       if (isNaN(numericId) || !Number.isFinite(numericId)) {
@@ -682,7 +682,7 @@
         this.resetLockedPointer();
         this.state.videoRect = null;
         if (!this.viewOnly && this.state.mobileControlMode === "relative") this.showPointerLockToast(
-          "已退出鼠标锁定，点击远程画面重新锁定",
+          "Se salió del bloqueo del puntero. Haz clic en la pantalla remota para volver a bloquearlo",
           3000,
         );
       }
@@ -764,7 +764,7 @@
     onPointerLockError() {
       if (this.state.pointerLocked || !this.isChannelOpen()) return;
       if (!this.state.pointerLockFailed) {
-        this.showPointerLockToast("鼠标锁定未成功，已切换普通鼠标控制", 2500);
+        this.showPointerLockToast("No se pudo bloquear el puntero; se activó el control normal del ratón", 2500);
       }
       this.state.pointerLockFailed = true;
     }

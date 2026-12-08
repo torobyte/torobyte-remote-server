@@ -6,7 +6,7 @@
   const workerURL = new URL("file_download_sw.js", scope);
   workerURL.search = script.search;
   const TIMEOUT = 30000;
-  const FAILURE = "浏览器下载已中断，请检查下载权限、存储空间后重新发送。";
+  const FAILURE = "Se interrumpió la descarga en el navegador. Verifica los permisos de descarga y el espacio disponible, e intenta de nuevo.";
   let registration;
 
   function getWorker() {

@@ -10,61 +10,56 @@
     <title>Torobyte Remote Web — Control Remoto</title>
     <meta
       name="description"
-      content="CrossDesk Web Client 是 CrossDesk 的浏览器远程桌面客户端，可通过设备 ID 和密码连接远程桌面，支持 WebRTC 画面传输、鼠标键盘控制和移动端操作。"
+      content="Torobyte Remote Web es el cliente web de escritorio remoto de Torobyte. Conéctate a tus equipos mediante ID y contraseña directamente desde el navegador."
     />
     <meta
       name="keywords"
-      content="CrossDesk, CrossDesk Web Client, 远程桌面, WebRTC, 远程控制, 浏览器远程连接"
+      content="Torobyte, Torobyte Remote, escritorio remoto, WebRTC, control remoto, acceso remoto web"
     />
-    <meta name="application-name" content="CrossDesk Web Client" />
-    <meta name="author" content="CrossDesk" />
-    <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
-    <link rel="canonical" href="https://web.crossdesk.cn/" />
+    <meta name="application-name" content="Torobyte Remote Web" />
+    <meta name="author" content="Torobyte" />
+    <meta name="robots" content="noindex,nofollow" />
 
-    <!-- 搜索和社交分享展示 -->
+    <!-- Metadatos Open Graph y redes sociales -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="CrossDesk" />
-    <meta property="og:title" content="CrossDesk Web Client - 浏览器远程桌面客户端" />
+    <meta property="og:site_name" content="Torobyte Remote" />
+    <meta property="og:title" content="Torobyte Remote Web — Control Remoto" />
     <meta
       property="og:description"
-      content="在浏览器中使用 CrossDesk 连接远程桌面，支持 WebRTC 画面传输、鼠标键盘控制和移动端操作。"
+      content="Conéctate de forma segura a tus equipos remotos desde el navegador con Torobyte Remote Web."
     />
-    <meta property="og:url" content="https://web.crossdesk.cn/" />
-    <meta property="og:image" content="https://web.crossdesk.cn/icons/crossdesk-180-square.png" />
-    <meta property="og:image:alt" content="CrossDesk Web Client" />
-    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale" content="es_ES" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="CrossDesk Web Client - 浏览器远程桌面客户端" />
+    <meta name="twitter:title" content="Torobyte Remote Web — Control Remoto" />
     <meta
       name="twitter:description"
-      content="在浏览器中使用 CrossDesk 连接远程桌面，支持 WebRTC 画面传输、鼠标键盘控制和移动端操作。"
+      content="Conéctate de forma segura a tus equipos remotos desde el navegador con Torobyte Remote Web."
     />
-    <meta name="twitter:image" content="https://web.crossdesk.cn/icons/crossdesk-180-square.png" />
     
 
-    <!-- iOS Web App 配置 -->
+    <!-- Configuración iOS Web App -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
       name="apple-mobile-web-app-status-bar-style"
       content="black-translucent"
     />
-    <meta name="apple-mobile-web-app-title" content="CrossDesk" />
+    <meta name="apple-mobile-web-app-title" content="Torobyte Remote" />
     <meta name="theme-color" content="#edf4fc" />
 
-    <!-- 图标配置 -->
+    <!-- Configuración de iconos -->
     <link rel="icon" type="image/png" href="/assets/torobyte-icon.png" />
-    <link rel="apple-touch-icon" sizes="120x120" href="icons/crossdesk-120-square.png">
-    <link rel="apple-touch-icon" sizes="152x152" href="icons/crossdesk-152-square.png">
-    <link rel="apple-touch-icon" sizes="167x167" href="icons/crossdesk-167-square.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="icons/crossdesk-180-square.png">
+    <link rel="apple-touch-icon" sizes="120x120" href="/assets/torobyte-icon.png">
+    <link rel="apple-touch-icon" sizes="152x152" href="/assets/torobyte-icon.png">
+    <link rel="apple-touch-icon" sizes="167x167" href="/assets/torobyte-icon.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/torobyte-icon.png">
 
-    <!-- PWA Manifest (可选，用于更好的Web App体验) -->
-    <link rel="manifest" href="manifest.json" />
+    <!-- Manifiesto PWA -->
+    <link rel="manifest" href="manifest.json?v=2026.12.07.3" />
 
-    <link rel="stylesheet" href="file_manager.css?v=2026.12.06.2">
-    <link rel="stylesheet" href="styles.css?v=2026.12.07.2" />
-    <script src="sponsors.js?v=2026.12.06.2" defer></script>
+    <link rel="stylesheet" href="file_manager.css?v=2026.12.07.3">
+    <link rel="stylesheet" href="styles.css?v=2026.12.07.3" />
+    <script src="sponsors.js?v=2026.12.07.3" defer></script>
     <script
       src="vendor/adapter-9.0.1.min.js"
       onload="console.info('[CrossDesk] Loaded WebRTC adapter from local: vendor/adapter-9.0.1.min.js');"
@@ -132,7 +127,7 @@
                 <button id="disconnect" type="button" style="display: none">Desconectar</button>
               </div>
             </form>
-            <p id="client-version" class="client-version" aria-label="Web 客户端版本" hidden></p>
+            <p id="client-version" class="client-version" aria-label="Versión del cliente web" hidden></p>
           </section>
           <nav class="connection-resources" aria-label="Torobyte"><div class="resource-actions"><a href="/portal/">← Volver al Portal de Técnicos</a><a href="/">Descargar App</a></div></nav>
           
@@ -164,28 +159,28 @@
           <!-- Shared Android/iOS interaction: independent orb, dismissible menu. -->
           <div id="connected-overlay" class="connected-overlay" style="display: none">
             <div id="cursor-locator" aria-hidden="true" hidden></div>
-            <button id="session-menu-shield" type="button" aria-label="关闭控制菜单" hidden></button>
-            <div id="virtual-mouse" role="group" aria-label="虚拟鼠标" style="display: none">
-              <button type="button" id="virtual-mouse-grip" aria-label="移动虚拟鼠标" title="拖动或使用方向键移动面板，开启跟随后同时移动远端指针"></button>
+            <button id="session-menu-shield" type="button" aria-label="Cerrar menú de control" hidden></button>
+            <div id="virtual-mouse" role="group" aria-label="Ratón virtual" style="display: none">
+              <button type="button" id="virtual-mouse-grip" aria-label="Mover ratón virtual" title="Arrastra o usa las flechas para mover el panel; al activar Seguir cursor mueve también el puntero remoto"></button>
               <div class="virtual-mouse-row">
-                <button type="button" id="virtual-left-btn" aria-label="鼠标左键"></button>
-                <button type="button" id="virtual-wheel" aria-label="鼠标滚轮" title="上下滑动或使用上下方向键滚动"></button>
-                <button type="button" id="virtual-right-btn" aria-label="鼠标右键"></button>
+                <button type="button" id="virtual-left-btn" aria-label="Botón izquierdo del ratón"></button>
+                <button type="button" id="virtual-wheel" aria-label="Rueda del ratón" title="Desliza arriba o abajo o usa las flechas para desplazarte"></button>
+                <button type="button" id="virtual-right-btn" aria-label="Botón derecho del ratón"></button>
               </div>
             </div>
             <button id="panel-collapsed-bar" class="panel-collapsed-bar" type="button"
-              aria-label="远程控制菜单" aria-expanded="false" aria-controls="connected-panel">
-              <img src="icons/crossdesk-180-circle.png" alt="" class="collapsed-bar-icon" draggable="false" />
+              aria-label="Menú de control remoto" aria-expanded="false" aria-controls="connected-panel">
+              <img src="/assets/torobyte-icon.png" alt="" class="collapsed-bar-icon" draggable="false" />
             </button>
             <section class="connected-panel" id="connected-panel" role="dialog" aria-labelledby="session-menu-title" hidden>
               <header class="session-menu-header">
-                <button id="session-menu-back" class="session-icon-button" type="button" aria-label="返回" hidden>‹</button>
+                <button id="session-menu-back" class="session-icon-button" type="button" aria-label="Volver" hidden>‹</button>
                 <div class="session-menu-heading">
                   <strong id="session-menu-title">Control remoto</strong>
                   <p id="connection-quality" hidden></p>
                 </div>
-                <span id="connected-status-led" class="status-led status-led-off" aria-label="连接状态"></span>
-                <button id="session-menu-close" class="session-icon-button" type="button" aria-label="关闭">×</button>
+                <span id="connected-status-led" class="status-led status-led-off" aria-label="Estado de conexión"></span>
+                <button id="session-menu-close" class="session-icon-button" type="button" aria-label="Cerrar">×</button>
               </header>
               <div class="session-menu-body">
                 <div id="session-page-main" class="session-grid" data-session-page="main">
@@ -257,7 +252,7 @@
                 </div>
                 <div data-session-page="network" hidden>
                   <dl class="session-network"><div><dt>Resolución</dt><dd id="network-resolution">—</dd></div><div><dt>FPS</dt><dd id="network-fps">—</dd></div><div><dt>Bitrate</dt><dd id="network-bitrate">—</dd></div><div><dt>Pérdida</dt><dd id="network-loss">—</dd></div><div><dt>Latencia (RTT)</dt><dd id="network-rtt">—</dd></div><div><dt>Buffer</dt><dd id="network-buffer">—</dd></div><div><dt>Decodificación</dt><dd id="network-decode">—</dd></div><div><dt>Ruta</dt><dd id="network-route">—</dd></div></dl>
-                  <p id="connected-client-version" class="client-version" aria-label="Web 客户端版本" hidden></p>
+                  <p id="connected-client-version" class="client-version" aria-label="Versión del cliente web" hidden></p>
                 </div>
                 <div data-session-page="files" hidden>
                   <p id="file-transfer-status" class="session-detail" role="status" aria-live="polite">Esperando canal de archivos…</p>
@@ -265,7 +260,7 @@
                   <input id="file-transfer-input" type="file" multiple hidden>
                   <p id="file-transfer-storage" class="session-detail">Los archivos recibidos se guardan en Descargas.</p>
                   <p id="file-transfer-feedback" class="session-feedback" role="status" aria-live="polite"></p>
-                  <ul id="file-transfer-list" aria-label="文件传输记录"></ul>
+                  <ul id="file-transfer-list" aria-label="Historial de transferencias de archivos"></ul>
                   <p id="file-transfer-empty" class="session-detail">Sin transferencias todavía</p>
                 </div>
                 <div data-session-page="disconnect" hidden>
@@ -369,16 +364,16 @@
     </div>
 
 
-    <script src="control.js?v=2026.12.06.2"></script>
-    <script src="turn_credentials.js?v=2026.12.06.2"></script>
-    <script src="file_download.js?v=2026.12.06.2"></script>
-    <script src="file_browser.js?v=2026.12.06.2"></script>
-    <script src="file_transfer.js?v=2026.12.06.2"></script>
-    <script src="file_manager.js?v=2026.12.06.2"></script>
-    <script src="clipboard.js?v=2026.12.06.2"></script>
-    <script src="display_resolutions.js?v=2026.12.06.2"></script>
-    <script src="torobyte_config.js?v=2026.12.07.2"></script>
-    <script src="web_client.js?v=2026.12.07.2"></script>
-    <script src="session_controls.js?v=2026.12.06.2"></script>
+    <script src="control.js?v=2026.12.07.3"></script>
+    <script src="turn_credentials.js?v=2026.12.07.3"></script>
+    <script src="file_download.js?v=2026.12.07.3"></script>
+    <script src="file_browser.js?v=2026.12.07.3"></script>
+    <script src="file_transfer.js?v=2026.12.07.3"></script>
+    <script src="file_manager.js?v=2026.12.07.3"></script>
+    <script src="clipboard.js?v=2026.12.07.3"></script>
+    <script src="display_resolutions.js?v=2026.12.07.3"></script>
+    <script src="torobyte_config.js?v=2026.12.07.3"></script>
+    <script src="web_client.js?v=2026.12.07.3"></script>
+    <script src="session_controls.js?v=2026.12.07.3"></script>
   </body>
 </html>

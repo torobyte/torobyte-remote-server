@@ -22,7 +22,7 @@
   -ms-user-select: none;
 }
 
-/* 允许输入框和文本区域选择文本 */
+/* Permitir selección de texto en campos de entrada y áreas de texto */
 input,
 textarea,
 select {
