@@ -23,6 +23,7 @@
 namespace {
 
 constexpr int64_t kSessionTtlSeconds = 30LL * 24 * 3600;
+constexpr int64_t kChatRetentionSeconds = 15LL * 24 * 3600;
 
 int64_t NowSeconds() {
   return std::chrono::duration_cast<std::chrono::seconds>(
@@ -265,6 +266,21 @@ void AccountStore::InitSchema() {
       updated_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS chat_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      peer_a TEXT NOT NULL,
+      peer_b TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      sender_name TEXT NOT NULL DEFAULT '',
+      text TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_chat_pair_id ON chat_messages(peer_a, peer_b, id);
+    CREATE INDEX IF NOT EXISTS idx_chat_peer_a ON chat_messages(peer_a, id);
+    CREATE INDEX IF NOT EXISTS idx_chat_peer_b ON chat_messages(peer_b, id);
+    CREATE INDEX IF NOT EXISTS idx_chat_created ON chat_messages(created_at);
+
     CREATE TABLE IF NOT EXISTS backup_settings (
       id INTEGER PRIMARY KEY CHECK(id = 1),
       enabled INTEGER NOT NULL DEFAULT 0,
@@ -291,6 +307,7 @@ void AccountStore::InitSchema() {
       db_,
       "ALTER TABLE saved_devices ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;",
       nullptr, nullptr, nullptr);
+  PurgeExpiredChatLocked();
 }
 
 std::string AccountStore::EncryptSecret(const std::string& plaintext) const {
@@ -1420,4 +1437,136 @@ bool AccountStore::SetDeviceFavorite(int64_t user_id, int64_t device_row_id,
     return false;
   }
   return true;
+}
+
+void AccountStore::PurgeExpiredChatLocked() {
+  StmtGuard g;
+  if (sqlite3_prepare_v2(db_, "DELETE FROM chat_messages WHERE created_at < ?;",
+                         -1, &g.stmt, nullptr) != SQLITE_OK) {
+    return;
+  }
+  sqlite3_bind_int64(g.stmt, 1, NowSeconds() - kChatRetentionSeconds);
+  sqlite3_step(g.stmt);
+}
+
+void AccountStore::PurgeExpiredChat() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  PurgeExpiredChatLocked();
+}
+
+std::optional<ChatMessageRecord> AccountStore::SendChatMessage(
+    const std::string& raw_sender_id, const std::string& raw_recipient_id,
+    const std::string& raw_sender_name, const std::string& raw_text,
+    std::string* error) {
+  const std::string sender_id = NormalizeDeviceId(raw_sender_id);
+  const std::string recipient_id = NormalizeDeviceId(raw_recipient_id);
+  if (sender_id.size() != 9 || recipient_id.size() != 9 || sender_id == recipient_id) {
+    if (error) *error = "invalid_peer_id";
+    return std::nullopt;
+  }
+  const std::string text = Trim(raw_text);
+  if (text.empty() || text.size() > 2000) {
+    if (error) *error = "invalid_message";
+    return std::nullopt;
+  }
+  std::string sender_name = Trim(raw_sender_name);
+  if (sender_name.size() > 64) sender_name.resize(64);
+  if (sender_name.empty()) sender_name = sender_id;
+
+  const std::string& peer_a = (sender_id < recipient_id) ? sender_id : recipient_id;
+  const std::string& peer_b = (sender_id < recipient_id) ? recipient_id : sender_id;
+  const int64_t now = NowSeconds();
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  PurgeExpiredChatLocked();
+
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "INSERT INTO chat_messages (peer_a, peer_b, sender_id, sender_name, text, created_at) "
+          "VALUES (?, ?, ?, ?, ?, ?);",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return std::nullopt;
+  }
+  sqlite3_bind_text(g.stmt, 1, peer_a.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 2, peer_b.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 3, sender_id.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 4, sender_name.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 5, text.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 6, now);
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
+    return std::nullopt;
+  }
+
+  ChatMessageRecord rec;
+  rec.id = sqlite3_last_insert_rowid(db_);
+  rec.sender_id = sender_id;
+  rec.recipient_id = recipient_id;
+  rec.sender_name = sender_name;
+  rec.text = text;
+  rec.created_at = now;
+  return rec;
+}
+
+std::vector<ChatMessageRecord> AccountStore::FetchChatMessages(
+    const std::string& raw_my_id, const std::string& raw_peer_id,
+    int64_t since_id, int limit) {
+  std::vector<ChatMessageRecord> result;
+  const std::string my_id = NormalizeDeviceId(raw_my_id);
+  const std::string peer_id = NormalizeDeviceId(raw_peer_id);
+  if (my_id.size() != 9) return result;
+  if (!raw_peer_id.empty() && peer_id.size() != 9) return result;
+  if (limit <= 0 || limit > 500) limit = 200;
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  PurgeExpiredChatLocked();
+
+  StmtGuard g;
+  if (!peer_id.empty()) {
+    const std::string& peer_a = (my_id < peer_id) ? my_id : peer_id;
+    const std::string& peer_b = (my_id < peer_id) ? peer_id : my_id;
+    if (sqlite3_prepare_v2(
+            db_,
+            "SELECT id, peer_a, peer_b, sender_id, sender_name, text, created_at "
+            "FROM chat_messages "
+            "WHERE peer_a = ? AND peer_b = ? AND id > ? "
+            "ORDER BY id ASC LIMIT ?;",
+            -1, &g.stmt, nullptr) != SQLITE_OK) {
+      return result;
+    }
+    sqlite3_bind_text(g.stmt, 1, peer_a.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 2, peer_b.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(g.stmt, 3, since_id);
+    sqlite3_bind_int64(g.stmt, 4, limit);
+  } else {
+    if (sqlite3_prepare_v2(
+            db_,
+            "SELECT id, peer_a, peer_b, sender_id, sender_name, text, created_at "
+            "FROM chat_messages "
+            "WHERE (peer_a = ? OR peer_b = ?) AND id > ? "
+            "ORDER BY id ASC LIMIT ?;",
+            -1, &g.stmt, nullptr) != SQLITE_OK) {
+      return result;
+    }
+    sqlite3_bind_text(g.stmt, 1, my_id.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 2, my_id.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(g.stmt, 3, since_id);
+    sqlite3_bind_int64(g.stmt, 4, limit);
+  }
+
+  while (sqlite3_step(g.stmt) == SQLITE_ROW) {
+    ChatMessageRecord rec;
+    rec.id = sqlite3_column_int64(g.stmt, 0);
+    const std::string pa = ColumnText(g.stmt, 1);
+    const std::string pb = ColumnText(g.stmt, 2);
+    rec.sender_id = ColumnText(g.stmt, 3);
+    rec.recipient_id = (rec.sender_id == pa) ? pb : pa;
+    rec.sender_name = ColumnText(g.stmt, 4);
+    rec.text = ColumnText(g.stmt, 5);
+    rec.created_at = sqlite3_column_int64(g.stmt, 6);
+    result.push_back(std::move(rec));
+  }
+  return result;
 }

@@ -180,6 +180,53 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                            {"display_name", result->user.display_name}}}});
   }
 
+  // POST /api/account/chat/send and POST /api/account/chat/poll (device-to-device pre-connection chat, 15-day retention)
+  if (parts.size() == 4 && parts[2] == "chat") {
+    if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+    nlohmann::json body;
+    if (!ParseJsonBody(request.body, &body)) {
+      return ErrorResponse(400, "invalid_json");
+    }
+    if (parts[3] == "send") {
+      std::string err;
+      auto rec = store_->SendChatMessage(
+          GetStr(body, "sender_id"), GetStr(body, "recipient_id"),
+          GetStr(body, "sender_name"), GetStr(body, "text"), &err);
+      if (!rec) {
+        return ErrorResponse(400, err.empty() ? "send_failed" : err);
+      }
+      return JsonResponse(200,
+                          {{"message",
+                            {{"id", rec->id},
+                             {"sender_id", rec->sender_id},
+                             {"recipient_id", rec->recipient_id},
+                             {"sender_name", rec->sender_name},
+                             {"text", rec->text},
+                             {"created_at", rec->created_at}}},
+                           {"retention_days", 15}});
+    }
+    if (parts[3] == "poll") {
+      const std::string my_id = GetStr(body, "my_id");
+      const std::string peer_id = GetStr(body, "peer_id");
+      const int64_t since_id =
+          (body.contains("since_id") && body["since_id"].is_number_integer())
+              ? body["since_id"].get<int64_t>()
+              : 0;
+      const auto msgs = store_->FetchChatMessages(my_id, peer_id, since_id, 200);
+      nlohmann::json arr = nlohmann::json::array();
+      for (const auto& m : msgs) {
+        arr.push_back({{"id", m.id},
+                       {"sender_id", m.sender_id},
+                       {"recipient_id", m.recipient_id},
+                       {"sender_name", m.sender_name},
+                       {"text", m.text},
+                       {"created_at", m.created_at}});
+      }
+      return JsonResponse(200, {{"messages", arr}, {"retention_days", 15}});
+    }
+    return ErrorResponse(404, "not_found");
+  }
+
   // All remaining routes require Bearer authentication
   const std::string token = ExtractBearerToken(request.authorization);
   const auto user = store_->Authenticate(token);

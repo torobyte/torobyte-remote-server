@@ -67,6 +67,15 @@ struct BackupConfig {
   std::string last_filename;
 };
 
+struct ChatMessageRecord {
+  int64_t id = 0;
+  std::string sender_id;
+  std::string recipient_id;
+  std::string sender_name;
+  std::string text;
+  int64_t created_at = 0;
+};
+
 class AccountStore {
  public:
   explicit AccountStore(const std::string& main_db_path);
@@ -144,6 +153,16 @@ class AccountStore {
   bool SetDeviceFavorite(int64_t user_id, int64_t device_row_id,
                          bool is_favorite, std::string* error);
 
+  // Pre-connection & persistent device chat (15-day automatic retention)
+  std::optional<ChatMessageRecord> SendChatMessage(
+      const std::string& sender_id, const std::string& recipient_id,
+      const std::string& sender_name, const std::string& text,
+      std::string* error);
+  std::vector<ChatMessageRecord> FetchChatMessages(
+      const std::string& my_id, const std::string& peer_id,
+      int64_t since_id, int limit = 200);
+  void PurgeExpiredChat();
+
   static std::string NormalizeUsername(const std::string& raw);
   static bool ValidUsername(const std::string& normalized);
   static std::string NormalizeDeviceId(const std::string& raw);
@@ -156,6 +175,7 @@ class AccountStore {
   bool CanEditFolderLocked(int64_t user_id, int64_t folder_id) const;
   bool IsFolderOwnerLocked(int64_t user_id, int64_t folder_id) const;
   void PurgeExpiredSessionsLocked();
+  void PurgeExpiredChatLocked();
 
   sqlite3* db_ = nullptr;
   std::string accounts_db_path_;
