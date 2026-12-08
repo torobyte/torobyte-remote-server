@@ -844,7 +844,7 @@ function getNormalizedTransmissionId() {
 }
 
 function getNormalizedTransmissionPwd() {
-  return elements.transmissionPwdInput?.value.trim().slice(0, 6) || "";
+  return elements.transmissionPwdInput?.value.trim().slice(0, 32) || "";
 }
 
 function isConnectionFormValid() {

@@ -113,9 +113,14 @@
       return;
     }
     try {
-      sessionStorage.setItem(
+      localStorage.setItem(
         WEB_TARGET_KEY,
-        JSON.stringify({ id: cleanId, password: password || "", name: name || formatId(cleanId) })
+        JSON.stringify({
+          id: cleanId,
+          password: password || "",
+          name: name || formatId(cleanId),
+          expiresAt: Date.now() + 30000,
+        })
       );
     } catch (_) {}
     window.open("/web/", "_blank", "noopener");

@@ -9,10 +9,14 @@
   window.addEventListener("DOMContentLoaded", function () {
     let target = null;
     try {
-      const raw = sessionStorage.getItem("torobyte_web_target");
+      const raw = localStorage.getItem("torobyte_web_target") || sessionStorage.getItem("torobyte_web_target");
       if (raw) {
+        localStorage.removeItem("torobyte_web_target");
         sessionStorage.removeItem("torobyte_web_target");
-        target = JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        if (!parsed.expiresAt || Date.now() <= parsed.expiresAt) {
+          target = parsed;
+        }
       }
     } catch (_) {}
 
@@ -41,7 +45,7 @@
       let attempts = 0;
       const timer = setInterval(function () {
         attempts++;
-        if (attempts > 60) {
+        if (attempts > 80) {
           clearInterval(timer);
           return;
         }
@@ -49,7 +53,7 @@
           clearInterval(timer);
           window.connect();
         }
-      }, 250);
+      }, 200);
     } else if (pwdInput) {
       pwdInput.focus();
     }
