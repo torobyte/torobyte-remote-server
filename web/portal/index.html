@@ -33,7 +33,7 @@
     <header class="topbar">
       <div class="topbar-left">
         <a href="/"><img src="/assets/torobyte-logo.png" alt="Torobyte Remote"></a>
-        <span class="topbar-title">Ordenadores y empresas</span>
+        <span class="topbar-title">Equipos y favoritos</span>
       </div>
       <div class="topbar-right">
         <span class="user-pill"><span class="dot"></span><span id="user-label">—</span></span>
@@ -46,8 +46,12 @@
     <div class="workspace">
       <aside class="sidebar">
         <button id="folder-all" type="button" class="folder-item active">
-          <div><span class="fname">Todas las empresas</span></div>
+          <div><span class="fname">Todos los equipos</span></div>
           <span id="all-count" class="fcount">0/0</span>
+        </button>
+        <button id="folder-favorites" type="button" class="folder-item" style="margin-top:4px;">
+          <div><span class="fname" style="color:#d97706;">★ Favoritos</span></div>
+          <span id="fav-count" class="fcount" style="color:#d97706;">0</span>
         </button>
 
         <div class="sidebar-section">

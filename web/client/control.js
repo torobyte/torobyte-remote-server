@@ -28,21 +28,18 @@
   const MOUSE_MODE_STORAGE_KEY = "crossdesk.mouseMode";
 
   function loadMouseMode() {
-    try {
-      if (window.localStorage.getItem(MOUSE_MODE_STORAGE_KEY) === "absolute") return "absolute";
-    } catch (_) { /* Storage may be disabled. */ }
-    return "relative";
+    // Always use direct absolute mapping on desktop web so the cursor never
+    // locks (no Escape required) and leaving the video edge automatically exits.
+    return "absolute";
   }
 
-  const POINTER_INSET = 18;
+  const POINTER_INSET = 0;
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
   const clamp01 = value => clamp(value, 0, 1);
   const containsPoint = (rect, x, y) => rect &&
     x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-  const edgePan = (point, low, high) => {
-    const inset = Math.min(POINTER_INSET, (high - low) / 2);
-    return clamp(point, low + inset, high - inset) - point;
-  };
+  // Disable edge panning so moving near top/bottom edges never creates black space or scroll.
+  const edgePan = () => 0;
   const isTextInput = (el) => {
     if (!el || !el.tagName) return false;
     const tag = el.tagName.toLowerCase();
@@ -582,6 +579,30 @@
           ? (MouseFlag[flag] ?? MouseFlag.move)
           : flag | 0;
 
+      // Coalesce high-frequency mousemove events to 60Hz (16ms) to keep WebRTC
+      // video decoding silky smooth and prevent data-channel congestion.
+      if (numericFlag === MouseFlag.move) {
+        const now = performance.now();
+        if (this._lastMoveSentAt && (now - this._lastMoveSentAt) < 16) {
+          this._pendingMove = { ...this.state.normalizedPos };
+          if (!this._moveRaf) {
+            this._moveRaf = requestAnimationFrame(() => {
+              this._moveRaf = 0;
+              if (!this._pendingMove) return;
+              const p = this._pendingMove;
+              this._pendingMove = null;
+              this._lastMoveSentAt = performance.now();
+              const act = { type: ControlType.mouse, mouse: { x: p.x, y: p.y, s: 0, flag: MouseFlag.move } };
+              if (this.motionChannel?.readyState === "open") this.sendMotion(act);
+              else if (!(this.dataChannel?.bufferedAmount > 8192)) this.send(act);
+            });
+          }
+          return;
+        }
+        this._lastMoveSentAt = now;
+        this._pendingMove = null;
+      }
+
       const action = {
         type: ControlType.mouse,
         mouse: {
@@ -594,7 +615,7 @@
       if (numericFlag === MouseFlag.move && this.motionChannel?.readyState === "open") {
         this.sendMotion(action);
       } else if (numericFlag !== MouseFlag.move ||
-                 !(this.dataChannel?.bufferedAmount > 16384)) {
+                 !(this.dataChannel?.bufferedAmount > 8192)) {
         this.send(action);
       }
     }
@@ -875,7 +896,13 @@
       if (!this.state.videoRect) return;
       // Web video frames already include the host cursor. Keep the browser
       // pointer available over letterboxing and local controls.
-      if (!this.state.pointerLocked) this.elements.video.style.cursor = this.isInsideVideo(x, y) ? "none" : "";
+      if (!this.state.pointerLocked) {
+        this.elements.video.style.cursor = this.isInsideVideo(x, y) ? "none" : "";
+        if (!this.isInsideVideo(x, y) && !this.pressedMouseButtons.size) {
+          this.releaseKeyboardKeys();
+          return;
+        }
+      }
       const useClientDelta = previous && !this.state.pointerLocked;
       const dx = useClientDelta ? x - previous.x : event.movementX;
       const dy = useClientDelta ? y - previous.y : event.movementY;
@@ -1162,6 +1189,12 @@
     }
 
     requestPointerLock() {
+      // Disabled on desktop web: direct absolute tracking lets the mouse leave
+      // the remote edges automatically without ever pressing Escape.
+      return;
+    }
+
+    _unusedRequestPointerLock() {
       const video = this.elements.video;
       if (typeof video?.requestPointerLock !== "function") {
         this.onPointerLockError();

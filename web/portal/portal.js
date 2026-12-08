@@ -87,7 +87,17 @@
     return data;
   }
 
+  function setTechAuthCookie(active) {
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    if (active) {
+      document.cookie = "torobyte_tech_auth=1; path=/; SameSite=Lax" + secure;
+    } else {
+      document.cookie = "torobyte_tech_auth=; path=/; max-age=0; SameSite=Lax" + secure;
+    }
+  }
+
   function showLogin(errorMsg = "") {
+    setTechAuthCookie(false);
     $("portal-view").classList.add("hidden");
     $("login-view").classList.remove("hidden");
     const err = $("login-error");
@@ -100,6 +110,7 @@
   }
 
   function showPortal() {
+    setTechAuthCookie(true);
     $("login-view").classList.add("hidden");
     $("portal-view").classList.remove("hidden");
     const u = session.user || {};
@@ -112,6 +123,7 @@
       showPortalAlert("El ID del equipo debe tener 9 dígitos.");
       return;
     }
+    setTechAuthCookie(true);
     try {
       localStorage.setItem(
         WEB_TARGET_KEY,
@@ -119,16 +131,24 @@
           id: cleanId,
           password: password || "",
           name: name || formatId(cleanId),
-          expiresAt: Date.now() + 30000,
+          directPopup: true,
+          expiresAt: Date.now() + 45000,
         })
       );
     } catch (_) {}
-    window.open("/web/", "_blank", "noopener");
+    const w = Math.min(1400, Math.max(1024, Math.round(window.screen.availWidth * 0.88)));
+    const h = Math.min(900, Math.max(680, Math.round(window.screen.availHeight * 0.88)));
+    const left = Math.max(0, Math.round((window.screen.availWidth - w) / 2));
+    const top = Math.max(0, Math.round((window.screen.availHeight - h) / 2));
+    const features = `popup=yes,width=${w},height=${h},left=${left},top=${top},menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=no`;
+    const pop = window.open(`/web/?popup=1&t=${Date.now()}`, `tb_remote_${cleanId}`, features);
+    if (pop) pop.focus();
   }
 
   function render() {
     let totalDevices = 0;
     let totalOnline = 0;
+    let totalFavorites = 0;
     const owned = [];
     const shared = [];
     const editableFolders = [];
@@ -137,8 +157,10 @@
     for (const f of folders) {
       const devs = f.devices || [];
       const onlineCount = devs.filter((d) => d.online).length;
+      const favCount = devs.filter((d) => d.is_favorite).length;
       totalDevices += devs.length;
       totalOnline += onlineCount;
+      totalFavorites += favCount;
       f._online = onlineCount;
       if (f.owned) owned.push(f);
       else shared.push(f);
@@ -146,12 +168,14 @@
       if (f.id === selectedFolderId) selectedFolder = f;
     }
 
-    if (selectedFolderId !== 0 && !selectedFolder) {
+    if (selectedFolderId > 0 && !selectedFolder) {
       selectedFolderId = 0;
     }
 
     $("all-count").textContent = `${totalOnline}/${totalDevices}`;
     $("folder-all").classList.toggle("active", selectedFolderId === 0);
+    if ($("fav-count")) $("fav-count").textContent = String(totalFavorites);
+    if ($("folder-favorites")) $("folder-favorites").classList.toggle("active", selectedFolderId === -1);
 
     const ownedWrap = $("owned-folders");
     ownedWrap.replaceChildren();
@@ -205,8 +229,15 @@
       sharedWrap.append(btn);
     }
 
-    if (!selectedFolder) {
-      $("selected-title").textContent = "Todas las empresas";
+    if (selectedFolderId === -1) {
+      $("selected-title").textContent = "★ Favoritos";
+      $("selected-subtitle").textContent = `${totalFavorites} ${totalFavorites === 1 ? "equipo favorito" : "equipos favoritos"}`;
+      $("btn-share-folder").classList.add("hidden");
+      $("btn-rename-folder").classList.add("hidden");
+      $("btn-delete-folder").classList.add("hidden");
+      $("btn-add-device").classList.toggle("hidden", editableFolders.length === 0);
+    } else if (!selectedFolder) {
+      $("selected-title").textContent = "Todos los equipos";
       $("selected-subtitle").textContent = `${owned.length} propias · ${shared.length} compartidas contigo`;
       $("btn-share-folder").classList.add("hidden");
       $("btn-rename-folder").classList.add("hidden");
@@ -246,9 +277,10 @@
     list.replaceChildren();
     const visibleDevices = [];
     for (const f of folders) {
-      if (selectedFolderId !== 0 && f.id !== selectedFolderId) continue;
+      if (selectedFolderId > 0 && f.id !== selectedFolderId) continue;
       const canEdit = f.owned || f.permission === "edit";
       for (const d of f.devices || []) {
+        if (selectedFolderId === -1 && !d.is_favorite) continue;
         if (q) {
           const hay = `${d.name} ${d.device_id} ${f.name} ${d.notes || ""}`.toLowerCase();
           if (!hay.includes(q)) continue;
@@ -256,6 +288,7 @@
         visibleDevices.push({ ...d, folder_name: f.name, canEdit });
       }
     }
+    visibleDevices.sort((a, b) => (b.is_favorite ? 1 : 0) - (a.is_favorite ? 1 : 0));
 
     if (!visibleDevices.length) {
       const empty = document.createElement("div");
@@ -274,11 +307,12 @@
       const left = document.createElement("div");
       left.className = "dev-left";
       left.innerHTML = `
+        <button type="button" class="fav-star-btn" title="${d.is_favorite ? "Quitar de favoritos" : "Agregar a favoritos"}" style="background:none;border:none;cursor:pointer;font-size:18px;line-height:1;padding:2px 4px;color:${d.is_favorite ? "#f59e0b" : "#94a3b8"};">${d.is_favorite ? "★" : "☆"}</button>
         <span class="status-dot ${d.online ? "online" : ""}"></span>
         <div class="dev-info">
           <div class="dev-title">
             <strong class="d-name"></strong>
-            ${selectedFolderId === 0 ? `<span class="tag d-folder"></span>` : ""}
+            ${selectedFolderId <= 0 ? `<span class="tag d-folder"></span>` : ""}
           </div>
           <div class="dev-meta">
             <span>ID: ${formatId(d.device_id)}</span>
@@ -289,8 +323,23 @@
         </div>
       `;
       left.querySelector(".d-name").textContent = d.name;
-      if (selectedFolderId === 0) left.querySelector(".d-folder").textContent = d.folder_name;
+      if (selectedFolderId <= 0) left.querySelector(".d-folder").textContent = d.folder_name;
       if (d.notes) left.querySelector(".dev-notes").textContent = d.notes;
+      left.querySelector(".fav-star-btn").addEventListener("click", async () => {
+        const nextFav = !d.is_favorite;
+        for (const ff of folders) {
+          for (const dd of ff.devices || []) {
+            if (dd.id === d.id) dd.is_favorite = nextFav;
+          }
+        }
+        render();
+        try {
+          await api(`/api/account/devices/${d.id}/favorite`, {
+            method: "POST",
+            body: JSON.stringify({ is_favorite: nextFav }),
+          });
+        } catch (_) {}
+      });
 
       const actions = document.createElement("div");
       actions.className = "dev-actions";
@@ -467,6 +516,12 @@
     selectedFolderId = 0;
     render();
   });
+  if ($("folder-favorites")) {
+    $("folder-favorites").addEventListener("click", () => {
+      selectedFolderId = -1;
+      render();
+    });
+  }
   $("search-input").addEventListener("input", (e) => {
     searchQuery = e.target.value;
     render();

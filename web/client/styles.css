@@ -1066,3 +1066,142 @@ select:focus {
 .keyboard-close-btn { min-width: 28px; width: 28px; height: 28px; padding: 0; font-size: 20px; }
 .keyboard-layout { max-height: calc(var(--keyboard-height, 100dvh) - 60px); overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .keyboard-row { flex-shrink: 0; }
+
+/* === Torobyte Remote Direct Popup & Zero-Scroll Performance Overrides === */
+html, body {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  background: #061228 !important;
+}
+
+.video-container {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  overflow: hidden !important;
+  background: #061228 !important;
+}
+
+#video {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  object-fit: contain !important;
+  will-change: transform;
+  transform: translateZ(0);
+}
+
+.tb-direct-session #connection-overlay {
+  display: none !important;
+}
+
+#tb-connecting-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #07193a 0%, #0d2f66 60%, #071734 100%);
+  color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+#tb-connecting-splash.hidden {
+  display: none !important;
+}
+
+.tb-splash-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 32px 36px;
+  border-radius: 16px;
+  background: rgba(8, 24, 50, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  text-align: center;
+  max-width: 400px;
+}
+
+.tb-splash-title {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.tb-splash-sub {
+  font-size: 12px;
+  color: #93c5fd;
+}
+
+.tb-splash-card input {
+  width: 280px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 14px;
+}
+
+.tb-splash-btn {
+  padding: 10px 22px;
+  border-radius: 8px;
+  border: none;
+  background: #0284c7;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tb-spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid rgba(56, 189, 248, 0.25);
+  border-top-color: #38bdf8;
+  border-radius: 50%;
+  animation: tbSpin 0.8s linear infinite;
+}
+
+@keyframes tbSpin {
+  to { transform: rotate(360deg); }
+}
+
+#tb-popup-bar {
+  position: fixed;
+  top: 10px;
+  right: 12px;
+  z-index: 9000;
+  display: flex;
+  gap: 6px;
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+#tb-popup-bar:hover {
+  opacity: 1;
+}
+
+#tb-btn-fs {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(7, 23, 52, 0.9);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+#tb-btn-fs:hover {
+  background: #0284c7;
+}

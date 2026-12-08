@@ -1404,8 +1404,13 @@ function createPeerConnection() {
 
   peer.ontrack = ({ track, streams, receiver }) => {
     if (peer !== pc) return;
-    if (track.kind === "video" && receiver && "jitterBufferTarget" in receiver) {
-      try { receiver.jitterBufferTarget = 20; } catch (err) {}
+    if (track.kind === "video" && receiver) {
+      if ("jitterBufferTarget" in receiver) {
+        try { receiver.jitterBufferTarget = 0; } catch (err) {}
+      }
+      if ("playoutDelayHint" in receiver) {
+        try { receiver.playoutDelayHint = 0; } catch (err) {}
+      }
     }
     // Handle audio tracks
     if (track.kind === "audio" && elements.audio) {

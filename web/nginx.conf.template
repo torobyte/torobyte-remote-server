@@ -58,11 +58,18 @@ server {
         add_header Cache-Control "no-cache";
     }
 
+    # /web is private: only authenticated technicians coming from /portal may access it
     location = /web {
-        return 301 /web/;
+        if ($cookie_torobyte_tech_auth != "1") {
+            return 302 /portal/;
+        }
+        return 302 /web/;
     }
 
     location /web/ {
+        if ($cookie_torobyte_tech_auth != "1") {
+            return 302 /portal/;
+        }
         alias /usr/share/nginx/html/client/;
         index index.html;
         add_header Cache-Control "no-cache";
