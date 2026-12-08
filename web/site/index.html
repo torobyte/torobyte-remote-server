@@ -174,11 +174,11 @@
     }
     .os-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 20px;
       align-items: start;
     }
-    @media (max-width: 920px) {
+    @media (max-width: 780px) {
       .os-grid { grid-template-columns: 1fr; }
     }
     .os-card {
@@ -217,6 +217,7 @@
     .os-icon.win { background: #eff8ff; border-color: #cde6fe; color: #0078d4; }
     .os-icon.mac-arm { background: #f1f5f9; border-color: #d8e1ec; color: #111827; }
     .os-icon.mac-x64 { background: #f1f5f9; border-color: #d8e1ec; color: #111827; }
+    .os-icon.android { background: #ecfdf5; border-color: #bbf7d0; color: #16a34a; }
     .os-icon svg { width: 26px; height: 26px; display: block; }
     .os-title-wrap { min-width: 0; flex: 1; }
     .os-title-row {
@@ -251,6 +252,7 @@
     .chip-tag.silicon { background: #111827; color: #ffffff; }
     .chip-tag.intel { background: #0071c5; color: #ffffff; }
     .chip-tag.win { background: #e0f2fe; color: #0369a1; }
+    .chip-tag.android { background: #dcfce7; color: #15803d; }
     .chip-tag.yours { background: #dcfce7; color: #15803d; }
 
     .group-label {
@@ -495,6 +497,36 @@
             </div>
           </div>
         </article>
+
+        <!-- Android -->
+        <article class="os-card" id="card-android">
+          <div class="os-head">
+            <div class="os-icon android" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M17.6 9.48l1.84-3.18a.48.48 0 0 0-.18-.66.48.48 0 0 0-.65.18l-1.87 3.24A11.46 11.46 0 0 0 12 8.05c-1.72 0-3.34.37-4.74 1.01L5.39 5.82a.48.48 0 0 0-.65-.18.48.48 0 0 0-.18.66l1.84 3.18C3.28 11.17 1.15 14.32 1 18h22c-.15-3.68-2.28-6.83-5.4-8.52zM7 14.25a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/>
+              </svg>
+            </div>
+            <div class="os-title-wrap">
+              <div class="os-title-row">
+                <h3>Android</h3>
+                <span class="chip-tag yours" id="badge-android" hidden>Tu sistema</span>
+              </div>
+              <div class="os-sub">
+                <span class="chip-tag android">APK · arm64-v8a</span>
+                <span>Android 8.0+</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="group-label">
+              <span>Torobyte Remote Móvil</span>
+              <span class="group-pill">Control remoto</span>
+            </div>
+            <div class="dl-stack" id="dl-android">
+              <div class="skeleton">Cargando…</div>
+            </div>
+          </div>
+        </article>
       </div>
     </section>
   </main>
@@ -511,12 +543,13 @@
       const REPO = "torobyte/torobyte-remote";
       const API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
       const FALLBACK_URL = `https://github.com/${REPO}/releases/latest`;
-      const CACHE_KEY = "torobyte_latest_release_v2";
+      const CACHE_KEY = "torobyte_latest_release_v3";
       const CACHE_TTL_MS = 5 * 60 * 1000;
 
       const ICONS = {
         windows: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 3.5h9.2v8.2H2V3.5zm10.8 0H22v8.2h-9.2V3.5zM2 13.3h9.2v8.2H2v-8.2zm10.8 0H22v8.2h-9.2v-8.2z"/></svg>',
         apple: '<svg viewBox="0 0 384 512" fill="currentColor"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>',
+        android: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.48.48 0 0 0-.18-.66.48.48 0 0 0-.65.18l-1.87 3.24A11.46 11.46 0 0 0 12 8.05c-1.72 0-3.34.37-4.74 1.01L5.39 5.82a.48.48 0 0 0-.65-.18.48.48 0 0 0-.18.66l1.84 3.18C3.28 11.17 1.15 14.32 1 18h22c-.15-3.68-2.28-6.83-5.4-8.52zM7 14.25a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>',
         download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>'
       };
 
@@ -549,10 +582,20 @@
 
       async function detectPlatform() {
         const ua = (navigator.userAgent || "").toLowerCase();
-        const isMobileOrTablet = /android|iphone|ipad|ipod|mobile/.test(ua) ||
+        if (ua.includes("android")) {
+          return {
+            key: "android-arm64",
+            cardId: "card-android",
+            badgeId: "badge-android",
+            icon: ICONS.android,
+            name: "Android (arm64-v8a)",
+            ext: "Aplicación .apk"
+          };
+        }
+        const isMobileOrTablet = /iphone|ipad|ipod|mobile/.test(ua) ||
           (ua.includes("macintosh") && navigator.maxTouchPoints > 1);
         if (isMobileOrTablet) {
-          return { key: null, cardId: null, icon: ICONS.download, name: null };
+          return { key: null, cardId: null, badgeId: null, icon: ICONS.download, name: null };
         }
 
         let uadPlatform = "";
@@ -671,6 +714,16 @@
             order: 1
           };
         }
+        if (lower.endsWith(".apk")) {
+          return {
+            bucket: "dl-android",
+            autoKey: "android-arm64",
+            label: "Torobyte Remote para Android",
+            sub: "APK firmado · arm64-v8a",
+            featured: true,
+            order: 1
+          };
+        }
         return null;
       }
 
@@ -761,7 +814,8 @@
           "dl-mac-arm64-full": [],
           "dl-mac-arm64-host": [],
           "dl-mac-x64-full": [],
-          "dl-mac-x64-host": []
+          "dl-mac-x64-host": [],
+          "dl-android": []
         };
         const autoAssets = {};
 
@@ -802,7 +856,8 @@
         for (const id of [
           "dl-win-full", "dl-win-host",
           "dl-mac-arm64-full", "dl-mac-arm64-host",
-          "dl-mac-x64-full", "dl-mac-x64-host"
+          "dl-mac-x64-full", "dl-mac-x64-host",
+          "dl-android"
         ]) {
           renderBucket(id, []);
         }
