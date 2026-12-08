@@ -201,6 +201,23 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                                 {"display_name", user->display_name}}}});
   }
 
+  // POST /api/account/change-password
+  if (parts.size() == 3 && parts[2] == "change-password") {
+    if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+    nlohmann::json body;
+    if (!ParseJsonBody(request.body, &body)) {
+      return ErrorResponse(400, "invalid_json");
+    }
+    std::string err;
+    if (!store_->ChangeOwnPassword(user->id, token,
+                                   GetStr(body, "current_password"),
+                                   GetStr(body, "new_password"), &err)) {
+      int status = err == "invalid_current_password" ? 403 : 400;
+      return ErrorResponse(status, err.empty() ? "change_password_failed" : err);
+    }
+    return JsonResponse(200, {{"ok", true}});
+  }
+
   // GET /api/account/users
   if (parts.size() == 3 && parts[2] == "users") {
     if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");

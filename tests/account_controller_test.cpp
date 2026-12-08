@@ -6,6 +6,7 @@
 
 #include "account_controller.h"
 #include "account_store.h"
+#include "backup_manager.h"
 #include "presence_manager.h"
 
 namespace {
@@ -143,6 +144,53 @@ int main() {
       ctrl.Handle(MakeReq("GET", "/api/account/addressbook", "", tok2));
   Expect(nlohmann::json::parse(ab2_after.body).at("folders").empty(),
          "u2 sees 0 folders after unshare");
+
+  // Technician self-service password change
+  auto chpw_bad = ctrl.Handle(MakeReq(
+      "POST", "/api/account/change-password",
+      R"({"current_password":"wrong","new_password":"NuevaClave999"})", tok1));
+  Expect(chpw_bad.status == 403, "wrong current password rejected");
+
+  auto chpw_ok = ctrl.Handle(MakeReq(
+      "POST", "/api/account/change-password",
+      R"({"current_password":"ClaveSegura123","new_password":"NuevaClave999"})",
+      tok1));
+  Expect(chpw_ok.status == 200, "technician change-password ok");
+
+  auto login_old = ctrl.Handle(MakeReq(
+      "POST", "/api/account/login",
+      R"({"username":"juan.perez","password":"ClaveSegura123"})"));
+  Expect(login_old.status == 401, "old password rejected after change");
+
+  auto login_new = ctrl.Handle(MakeReq(
+      "POST", "/api/account/login",
+      R"({"username":"juan.perez","password":"NuevaClave999"})"));
+  Expect(login_new.status == 200, "new password works after change");
+
+  // Backup config persistence + real tar.gz archive generation
+  BackupConfig bcfg;
+  bcfg.enabled = true;
+  bcfg.protocol = "ftps";
+  bcfg.host = "ftp.example.com";
+  bcfg.port = 21;
+  bcfg.username = "backupuser";
+  bcfg.password = "SuperSecretFTP!";
+  bcfg.remote_dir = "/torobyte";
+  bcfg.schedule_hour = 4;
+  Expect(store.SaveBackupConfig(bcfg, false, &err), "save backup config");
+  auto loaded_bcfg = store.GetBackupConfig();
+  Expect(loaded_bcfg.enabled && loaded_bcfg.host == "ftp.example.com" &&
+             loaded_bcfg.password == "SuperSecretFTP!" &&
+             loaded_bcfg.schedule_hour == 4,
+         "backup config decrypted round-trip");
+
+  {
+    BackupManager bmgr(db_path, &store);
+    std::string fname, bytes, berr;
+    Expect(bmgr.CreateArchiveBytes(&fname, &bytes, &berr),
+           "CreateArchiveBytes succeeded");
+    Expect(!fname.empty() && bytes.size() > 100, "archive non-empty");
+  }
 
   std::filesystem::remove_all(temp_dir, ec);
   std::cout << "ACCOUNT_CONTROLLER_TEST_PASSED\n";

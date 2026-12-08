@@ -4,8 +4,14 @@
 #include <openssl/crypto.h>
 
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
+#include <nlohmann/json.hpp>
 #include <sstream>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 namespace {
 
@@ -45,7 +51,126 @@ AdminAuth::AdminAuth(std::string username, std::string password,
       login_limiter_(std::move(now), 5, 20) {}
 
 bool AdminAuth::IsEnabled() const {
-  return !username_.empty() && !password_.empty();
+  std::lock_guard<std::mutex> lock(sessions_mutex_);
+  return !username_.empty() &&
+         (!password_.empty() || password_override_.has_value());
+}
+
+void AdminAuth::SetPasswordOverridePath(const std::string& path) {
+  std::lock_guard<std::mutex> lock(sessions_mutex_);
+  password_override_path_ = path;
+  LoadPasswordOverrideLocked();
+}
+
+void AdminAuth::LoadPasswordOverrideLocked() {
+  password_override_.reset();
+  if (password_override_path_.empty()) return;
+  std::ifstream in(password_override_path_, std::ios::binary);
+  if (!in) return;
+  auto doc = nlohmann::json::parse(in, nullptr, false);
+  if (!doc.is_object()) return;
+  DevicePasswordRecord rec;
+  rec.salt = doc.value("salt", "");
+  rec.hash = doc.value("hash", "");
+  if (!rec.salt.empty() && !rec.hash.empty()) {
+    password_override_ = std::move(rec);
+  }
+}
+
+bool AdminAuth::VerifyPasswordLocked(const std::string& password) const {
+  if (password_override_.has_value()) {
+    return DevicePassword::Verify(password_override_, password).has_value();
+  }
+  return SecretEqual(password, password_);
+}
+
+bool AdminAuth::ChangePassword(const std::string& token,
+                               const std::string& current_password,
+                               const std::string& new_password,
+                               std::string* error) {
+  if (new_password.size() < 8 || new_password.size() > 64 ||
+      !DevicePassword::ValidInput(new_password)) {
+    if (error) *error = "invalid_new_password";
+    return false;
+  }
+  std::optional<DevicePasswordRecord> override_copy;
+  std::string env_password;
+  std::string override_path;
+  {
+    std::lock_guard<std::mutex> lock(sessions_mutex_);
+    RemoveExpiredSessions();
+    if (!sessions_.count(token)) {
+      if (error) *error = "unauthorized";
+      return false;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now < reauth_retry_at_) {
+      if (error) *error = "too_many_attempts";
+      return false;
+    }
+    override_copy = password_override_;
+    env_password = password_;
+    override_path = password_override_path_;
+  }
+
+  const bool current_ok = override_copy.has_value()
+                              ? DevicePassword::Verify(override_copy, current_password).has_value()
+                              : SecretEqual(current_password, env_password);
+  if (!current_ok) {
+    std::lock_guard<std::mutex> lock(sessions_mutex_);
+    if (++reauth_failures_ >= 5) {
+      reauth_failures_ = 0;
+      reauth_retry_at_ = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+    }
+    if (error) *error = "invalid_current_password";
+    return false;
+  }
+
+  const auto hashed = DevicePassword::Hash(new_password);
+  if (!hashed) {
+    if (error) *error = "hash_failed";
+    return false;
+  }
+
+  if (!override_path.empty()) {
+    std::error_code ec;
+    std::filesystem::path target(override_path);
+    if (!target.parent_path().empty()) {
+      std::filesystem::create_directories(target.parent_path(), ec);
+    }
+    std::filesystem::path tmp = target;
+    tmp += ".tmp";
+    nlohmann::json doc = {{"salt", hashed->salt}, {"hash", hashed->hash}};
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    if (!out) {
+      if (error) *error = "persist_failed";
+      return false;
+    }
+    out << doc.dump(2) << "\n";
+    out.close();
+#ifndef _WIN32
+    chmod(tmp.c_str(), 0600);
+#endif
+    std::filesystem::rename(tmp, target, ec);
+    if (ec) {
+      std::filesystem::remove(tmp, ec);
+      if (error) *error = "persist_failed";
+      return false;
+    }
+  }
+
+  std::lock_guard<std::mutex> lock(sessions_mutex_);
+  password_override_ = *hashed;
+  reauth_failures_ = 0;
+  // Revoke all other admin sessions, keep caller's session active
+  for (auto it = sessions_.begin(); it != sessions_.end();) {
+    if (it->first != token) {
+      it = sessions_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  return true;
 }
 
 std::optional<std::string> AdminAuth::Login(const std::string& username,
@@ -60,8 +185,18 @@ AdminAuth::LoginResult AdminAuth::Login(const std::string& username,
   // There is one configured administrator. All submitted usernames share its
   // budget, so rotating names or IPs cannot reset the aggregate failure count.
   const auto result = login_limiter_.Verify(source_address, "admin", [&] {
+    std::optional<DevicePasswordRecord> override_copy;
+    std::string env_password;
+    {
+      std::lock_guard<std::mutex> lock(sessions_mutex_);
+      override_copy = password_override_;
+      env_password = password_;
+    }
     const bool username_matches = SecretEqual(username, username_);
-    const bool password_matches = SecretEqual(password, password_);
+    const bool password_matches =
+        override_copy.has_value()
+            ? DevicePassword::Verify(override_copy, password).has_value()
+            : SecretEqual(password, env_password);
     return username_matches && password_matches;
   });
   if (!result.authenticated) return {std::nullopt, result.retry_after};
@@ -115,7 +250,7 @@ bool AdminAuth::Reauthenticate(const std::string& token,
   if (!sessions_.count(token)) return false;
   const auto now = std::chrono::steady_clock::now();
   if (now < reauth_retry_at_) return false;
-  if (!SecretEqual(password, password_)) {
+  if (!VerifyPasswordLocked(password)) {
     if (++reauth_failures_ >= 5) {
       reauth_failures_ = 0;
       reauth_retry_at_ = now + std::chrono::minutes(1);

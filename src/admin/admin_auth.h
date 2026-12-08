@@ -8,6 +8,7 @@
 #include <unordered_map>
 
 #include "device_auth_limiter.h"
+#include "device_password.h"
 
 class AdminAuth {
  public:
@@ -34,6 +35,10 @@ class AdminAuth {
   std::optional<std::string> CsrfToken(const std::string& token);
   bool ValidateCsrf(const std::string& token, const std::string& csrf);
   bool Reauthenticate(const std::string& token, const std::string& password);
+  void SetPasswordOverridePath(const std::string& path);
+  bool ChangePassword(const std::string& token,
+                      const std::string& current_password,
+                      const std::string& new_password, std::string* error);
   const std::string& Username() const { return username_; }
   void RecordRetentionPreview(const std::string& token, int days, const std::string& revision);
   bool HasRetentionPreview(const std::string& token, int days, const std::string& revision);
@@ -46,11 +51,15 @@ class AdminAuth {
                                    const std::string& name);
 
  private:
+  bool VerifyPasswordLocked(const std::string& password) const;
+  void LoadPasswordOverrideLocked();
   std::string GenerateToken() const;
   void RemoveExpiredSessions();
 
   std::string username_;
   std::string password_;
+  std::string password_override_path_;
+  std::optional<DevicePasswordRecord> password_override_;
   std::chrono::seconds session_ttl_;
   DeviceAuthLimiter login_limiter_;
   mutable std::mutex sessions_mutex_;

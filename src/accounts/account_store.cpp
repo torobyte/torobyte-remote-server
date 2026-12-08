@@ -158,6 +158,7 @@ AccountStore::AccountStore(const std::string& main_db_path) {
   std::filesystem::create_directories(base_dir, ec);
 
   const auto accounts_db_path = (base_dir / "torobyte_accounts.db").string();
+  accounts_db_path_ = accounts_db_path;
   const auto vault_key_path = (base_dir / "torobyte_vault.key").string();
 
   LoadOrCreateVaultKey(vault_key_path);
@@ -262,6 +263,23 @@ void AccountStore::InitSchema() {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS backup_settings (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      enabled INTEGER NOT NULL DEFAULT 0,
+      protocol TEXT NOT NULL DEFAULT 'ftps',
+      host TEXT NOT NULL DEFAULT '',
+      port INTEGER NOT NULL DEFAULT 21,
+      username TEXT NOT NULL DEFAULT '',
+      password_enc TEXT NOT NULL DEFAULT '',
+      remote_dir TEXT NOT NULL DEFAULT '/torobyte-backups',
+      schedule_hour INTEGER NOT NULL DEFAULT 3,
+      last_run_at INTEGER NOT NULL DEFAULT 0,
+      last_status TEXT NOT NULL DEFAULT '',
+      last_message TEXT NOT NULL DEFAULT '',
+      last_filename TEXT NOT NULL DEFAULT ''
+    );
+    INSERT OR IGNORE INTO backup_settings(id) VALUES(1);
 
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_folders_owner ON folders(owner_user_id);
@@ -692,6 +710,202 @@ std::optional<AccountUser> AccountStore::Authenticate(const std::string& token) 
   u.created_at = sqlite3_column_int64(g.stmt, 4);
   u.updated_at = sqlite3_column_int64(g.stmt, 5);
   return u;
+}
+
+bool AccountStore::ChangeOwnPassword(int64_t user_id,
+                                     const std::string& current_token,
+                                     const std::string& current_password,
+                                     const std::string& new_password,
+                                     std::string* error) {
+  if (new_password.size() < 6 || new_password.size() > 64 ||
+      !DevicePassword::ValidInput(new_password)) {
+    if (error) *error = "invalid_new_password";
+    return false;
+  }
+  std::optional<DevicePasswordRecord> existing;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    StmtGuard g;
+    if (sqlite3_prepare_v2(
+            db_, "SELECT password_salt, password_hash FROM users WHERE id = ? AND active = 1;",
+            -1, &g.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(g.stmt, 1, user_id);
+      if (sqlite3_step(g.stmt) == SQLITE_ROW) {
+        DevicePasswordRecord r;
+        r.salt = ColumnText(g.stmt, 0);
+        r.hash = ColumnText(g.stmt, 1);
+        existing = std::move(r);
+      }
+    }
+  }
+  if (!existing || !DevicePassword::Verify(existing, current_password)) {
+    if (error) *error = "invalid_current_password";
+    return false;
+  }
+  const auto hashed = DevicePassword::Hash(new_password);
+  if (!hashed) {
+    if (error) *error = "hash_failed";
+    return false;
+  }
+  const std::string keep_hash = Sha256Hex(current_token);
+  std::lock_guard<std::mutex> lock(mutex_);
+  {
+    StmtGuard g;
+    if (sqlite3_prepare_v2(
+            db_,
+            "UPDATE users SET password_salt = ?, password_hash = ?, updated_at = ? WHERE id = ?;",
+            -1, &g.stmt, nullptr) != SQLITE_OK) {
+      if (error) *error = "db_error";
+      return false;
+    }
+    sqlite3_bind_text(g.stmt, 1, hashed->salt.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 2, hashed->hash.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(g.stmt, 3, NowSeconds());
+    sqlite3_bind_int64(g.stmt, 4, user_id);
+    if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+      if (error) *error = "db_error";
+      return false;
+    }
+  }
+  {
+    StmtGuard s;
+    if (sqlite3_prepare_v2(
+            db_, "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?;",
+            -1, &s.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(s.stmt, 1, user_id);
+      sqlite3_bind_text(s.stmt, 2, keep_hash.c_str(), -1, SQLITE_TRANSIENT);
+      sqlite3_step(s.stmt);
+    }
+  }
+  return true;
+}
+
+BackupConfig AccountStore::GetBackupConfig() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  BackupConfig cfg;
+  StmtGuard g;
+  const char* sql = R"SQL(
+    SELECT enabled, protocol, host, port, username, password_enc, remote_dir,
+           schedule_hour, last_run_at, last_status, last_message, last_filename
+    FROM backup_settings WHERE id = 1;
+  )SQL";
+  if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) {
+    return cfg;
+  }
+  if (sqlite3_step(g.stmt) == SQLITE_ROW) {
+    cfg.enabled = sqlite3_column_int(g.stmt, 0) != 0;
+    cfg.protocol = ColumnText(g.stmt, 1);
+    if (cfg.protocol != "ftp" && cfg.protocol != "ftps") cfg.protocol = "ftps";
+    cfg.host = ColumnText(g.stmt, 2);
+    cfg.port = sqlite3_column_int(g.stmt, 3);
+    if (cfg.port <= 0 || cfg.port > 65535) cfg.port = 21;
+    cfg.username = ColumnText(g.stmt, 4);
+    const std::string enc = ColumnText(g.stmt, 5);
+    cfg.password = DecryptSecret(enc);
+    cfg.has_password = !enc.empty();
+    cfg.remote_dir = ColumnText(g.stmt, 6);
+    cfg.schedule_hour = sqlite3_column_int(g.stmt, 7);
+    cfg.last_run_at = sqlite3_column_int64(g.stmt, 8);
+    cfg.last_status = ColumnText(g.stmt, 9);
+    cfg.last_message = ColumnText(g.stmt, 10);
+    cfg.last_filename = ColumnText(g.stmt, 11);
+  }
+  return cfg;
+}
+
+bool AccountStore::SaveBackupConfig(const BackupConfig& raw, bool keep_password,
+                                    std::string* error) {
+  const std::string protocol = raw.protocol == "ftp" ? "ftp" : "ftps";
+  const std::string host = Trim(raw.host);
+  const std::string username = Trim(raw.username);
+  std::string remote_dir = Trim(raw.remote_dir);
+  if (remote_dir.empty()) remote_dir = "/torobyte-backups";
+  if (raw.port <= 0 || raw.port > 65535) {
+    if (error) *error = "invalid_port";
+    return false;
+  }
+  if (raw.schedule_hour < 0 || raw.schedule_hour > 23) {
+    if (error) *error = "invalid_schedule_hour";
+    return false;
+  }
+  auto has_bad_chars = [](const std::string& s) {
+    for (unsigned char c : s) {
+      if (c < 0x20 || c == 0x7F || c == '"' || c == '\'') return true;
+    }
+    return false;
+  };
+  if (host.size() > 255 || username.size() > 128 || remote_dir.size() > 255 ||
+      has_bad_chars(host) || has_bad_chars(username) ||
+      has_bad_chars(remote_dir)) {
+    if (error) *error = "invalid_ftp_fields";
+    return false;
+  }
+  if (raw.enabled && host.empty()) {
+    if (error) *error = "ftp_host_required";
+    return false;
+  }
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (keep_password) {
+    if (sqlite3_prepare_v2(
+            db_,
+            "UPDATE backup_settings SET enabled = ?, protocol = ?, host = ?, "
+            "port = ?, username = ?, remote_dir = ?, schedule_hour = ? WHERE id = 1;",
+            -1, &g.stmt, nullptr) != SQLITE_OK) {
+      if (error) *error = "db_error";
+      return false;
+    }
+    sqlite3_bind_int(g.stmt, 1, raw.enabled ? 1 : 0);
+    sqlite3_bind_text(g.stmt, 2, protocol.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 3, host.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(g.stmt, 4, raw.port);
+    sqlite3_bind_text(g.stmt, 5, username.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 6, remote_dir.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(g.stmt, 7, raw.schedule_hour);
+  } else {
+    const std::string enc_pw = EncryptSecret(raw.password);
+    if (sqlite3_prepare_v2(
+            db_,
+            "UPDATE backup_settings SET enabled = ?, protocol = ?, host = ?, "
+            "port = ?, username = ?, password_enc = ?, remote_dir = ?, schedule_hour = ? "
+            "WHERE id = 1;",
+            -1, &g.stmt, nullptr) != SQLITE_OK) {
+      if (error) *error = "db_error";
+      return false;
+    }
+    sqlite3_bind_int(g.stmt, 1, raw.enabled ? 1 : 0);
+    sqlite3_bind_text(g.stmt, 2, protocol.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 3, host.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(g.stmt, 4, raw.port);
+    sqlite3_bind_text(g.stmt, 5, username.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 6, enc_pw.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 7, remote_dir.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(g.stmt, 8, raw.schedule_hour);
+  }
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  return true;
+}
+
+void AccountStore::RecordBackupRun(const std::string& status,
+                                   const std::string& message,
+                                   const std::string& filename) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "UPDATE backup_settings SET last_run_at = ?, last_status = ?, "
+          "last_message = ?, last_filename = ? WHERE id = 1;",
+          -1, &g.stmt, nullptr) == SQLITE_OK) {
+    sqlite3_bind_int64(g.stmt, 1, NowSeconds());
+    sqlite3_bind_text(g.stmt, 2, status.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 3, message.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 4, filename.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_step(g.stmt);
+  }
 }
 
 std::vector<AccountUser> AccountStore::ListActiveTechnicians(

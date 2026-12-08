@@ -26,6 +26,7 @@
 #include "account_controller.h"
 #include "account_store.h"
 #include "admin_auth.h"
+#include "backup_manager.h"
 #include "admin_controller.h"
 #include "bounded_executor.h"
 #include "device_db_manager.h"
@@ -229,7 +230,7 @@ class SignalServer {
       pending_handshakes_;
   static constexpr int kListenBacklog = 4096;
   const long heartbeat_timeout_ms_ = 30000, check_interval_ms_ = 5000;
-  const long authentication_timeout_ms_ = 15000, http_timeout_ms_ = 10000;
+  const long authentication_timeout_ms_ = 15000, http_timeout_ms_ = 60000;
   const long tls_reload_interval_ms_ = 30000;
   Clock::time_point next_tls_reload_{};
   Clock::time_point next_accept_warning_{}, next_preopen_warning_{};
@@ -300,6 +301,7 @@ class SignalServer {
   std::unique_ptr<BoundedExecutor> public_stats_worker_;
   std::unique_ptr<AccountStore> account_store_;
   std::unique_ptr<AccountController> account_controller_;
+  std::unique_ptr<BackupManager> backup_manager_;
 };
 
 #endif

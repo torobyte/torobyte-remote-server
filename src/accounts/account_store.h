@@ -50,6 +50,22 @@ struct AccountFolder {
   std::vector<AccountSavedDevice> devices;
 };
 
+struct BackupConfig {
+  bool enabled = false;
+  std::string protocol = "ftps";  // "ftps" or "ftp"
+  std::string host;
+  int port = 21;
+  std::string username;
+  std::string password;
+  bool has_password = false;
+  std::string remote_dir = "/torobyte-backups";
+  int schedule_hour = 3;
+  int64_t last_run_at = 0;
+  std::string last_status;
+  std::string last_message;
+  std::string last_filename;
+};
+
 class AccountStore {
  public:
   explicit AccountStore(const std::string& main_db_path);
@@ -79,6 +95,17 @@ class AccountStore {
                                    std::string* error);
   bool Logout(const std::string& token);
   std::optional<AccountUser> Authenticate(const std::string& token);
+  bool ChangeOwnPassword(int64_t user_id, const std::string& current_token,
+                         const std::string& current_password,
+                         const std::string& new_password, std::string* error);
+
+  // Backup / FTP configuration
+  BackupConfig GetBackupConfig() const;
+  bool SaveBackupConfig(const BackupConfig& cfg, bool keep_password,
+                        std::string* error);
+  void RecordBackupRun(const std::string& status, const std::string& message,
+                       const std::string& filename);
+  std::string AccountsDbPath() const { return accounts_db_path_; }
 
   // Active users list (for folder sharing selector)
   std::vector<AccountUser> ListActiveTechnicians(int64_t exclude_user_id) const;
@@ -128,6 +155,7 @@ class AccountStore {
   void PurgeExpiredSessionsLocked();
 
   sqlite3* db_ = nullptr;
+  std::string accounts_db_path_;
   mutable std::mutex mutex_;
   unsigned char vault_key_[32]{};
 };

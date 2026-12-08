@@ -224,7 +224,13 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
   account_store_ = std::make_unique<AccountStore>(db_path);
   account_controller_ = std::make_unique<AccountController>(
       account_store_.get(), presence_manager_.get());
+  backup_manager_ = std::make_unique<BackupManager>(db_path, account_store_.get());
   admin_auth_ = std::make_unique<AdminAuth>();
+  {
+    std::filesystem::path db_dir = std::filesystem::path(db_path).parent_path();
+    if (db_dir.empty()) db_dir = ".";
+    admin_auth_->SetPasswordOverridePath((db_dir / "admin_password.json").string());
+  }
   admin_controller_ = std::make_unique<AdminController>(
       admin_auth_.get(), presence_manager_.get(), transmission_manager_,
       device_db_manager_.get(), [this](const std::string& id, json msg) {
@@ -249,6 +255,8 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
   admin_read_controller_->SetSessionRecovery(session_recovery_.get());
   admin_controller_->SetAccountStore(account_store_.get());
   admin_read_controller_->SetAccountStore(account_store_.get());
+  admin_controller_->SetBackupManager(backup_manager_.get());
+  admin_read_controller_->SetBackupManager(backup_manager_.get());
   admin_read_controller_->SetResourceSampler([this] { return resource_monitor_.Sample(); });
   admin_controller_->SetConnectionLimitHandler([this](int limit) {
     server_.get_io_service().post([this, limit] { ApplyConnectionLimit(limit); });
@@ -1129,8 +1137,12 @@ bool SignalServer::SubmitHttp(AdminHttpRequest request, HttpRoute route,
   const bool admin = route != HttpRoute::PublicStats;
   const bool dedicated = route == HttpRoute::DedicatedAdmin;
   const auto path = request.resource.substr(0, request.resource.find('?'));
-  // Login and logout only need AdminAuth. Keep them off the signaling writer.
-  const bool reader = !admin || request.method != "POST" || path == "/api/admin/settings/retention-preview" ||
+  // Login, logout, backups and password changes do not touch device_db_manager_.
+  // Keep them off the signaling writer so FTP uploads never stall WebSocket signaling.
+  const bool reader = !admin || request.method != "POST" ||
+                      path == "/api/admin/settings/retention-preview" ||
+                      path == "/api/admin/change-password" ||
+                      path.rfind("/api/admin/backups", 0) == 0 ||
                       (dedicated && (path == "/api/admin/login" ||
                                      path == "/api/admin/logout"));
   const bool public_worker = !admin && public_stats_worker_;

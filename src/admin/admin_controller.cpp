@@ -1,5 +1,6 @@
 #include "admin_controller.h"
 #include "account_store.h"
+#include "backup_manager.h"
 #include "session_recovery.h"
 #include "notification_service.h"
 #include "log.h"
@@ -60,7 +61,7 @@ bool IsAdminPagePath(std::string path) {
          path == "/admin/resources" || path == "/admin/data" ||
          path == "/admin/settings" || path == "/admin/about" ||
          path == "/admin/announcements" || path == "/admin/risk" ||
-         path == "/admin/accounts";
+         path == "/admin/accounts" || path == "/admin/backups";
 }
 
 int HexValue(char ch) {
@@ -401,6 +402,13 @@ AdminHttpResponse AdminController::Handle(const AdminHttpRequest& request) {
   if (path == "/api/admin/accounts" ||
       path.rfind("/api/admin/accounts/", 0) == 0) {
     return HandleAccounts(request);
+  }
+  if (path == "/api/admin/change-password") {
+    return HandleAdminChangePassword(request);
+  }
+  if (path == "/api/admin/backups" ||
+      path.rfind("/api/admin/backups/", 0) == 0) {
+    return HandleBackups(request);
   }
 
   if (NotificationService::IsAdminRoute(path)) {
@@ -1169,6 +1177,123 @@ AdminHttpResponse AdminController::HandleAccounts(
       }
       return JsonResponse(200, {{"ok", true}});
     }
+  }
+
+  return ErrorResponse(404, "not_found");
+}
+
+AdminHttpResponse AdminController::HandleAdminChangePassword(
+    const AdminHttpRequest& request) {
+  if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+  const auto token =
+      AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+  if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+    return ErrorResponse(403, "invalid_csrf");
+  }
+  if (request.content_type != "application/json" &&
+      request.content_type != "application/json; charset=utf-8") {
+    return ErrorResponse(415, "json_required");
+  }
+  auto body = nlohmann::json::parse(request.body, nullptr, false);
+  if (body.is_discarded() || !body.is_object()) {
+    return ErrorResponse(400, "invalid_json");
+  }
+  std::string current_pw = body.value("current_password", "");
+  std::string new_pw = body.value("new_password", "");
+  std::string err;
+  if (!auth_->ChangePassword(token, current_pw, new_pw, &err)) {
+    int status = err == "invalid_current_password" ? 403
+               : err == "too_many_attempts"        ? 429
+                                                   : 400;
+    return ErrorResponse(status, err.empty() ? "change_password_failed" : err);
+  }
+  return JsonResponse(200, {{"ok", true}});
+}
+
+AdminHttpResponse AdminController::HandleBackups(
+    const AdminHttpRequest& request) {
+  if (!accounts_ || !backups_) return ErrorResponse(503, "backups_unavailable");
+  const std::string path = ResourcePath(request.resource);
+
+  if (path == "/api/admin/backups/config" && request.method == "GET") {
+    const auto cfg = accounts_->GetBackupConfig();
+    return JsonResponse(200,
+                        {{"ok", true},
+                         {"config",
+                          {{"enabled", cfg.enabled},
+                           {"protocol", cfg.protocol},
+                           {"host", cfg.host},
+                           {"port", cfg.port},
+                           {"username", cfg.username},
+                           {"has_password", cfg.has_password},
+                           {"remote_dir", cfg.remote_dir},
+                           {"schedule_hour", cfg.schedule_hour},
+                           {"last_run_at", cfg.last_run_at},
+                           {"last_status", cfg.last_status},
+                           {"last_message", cfg.last_message},
+                           {"last_filename", cfg.last_filename}}}});
+  }
+
+  if (path == "/api/admin/backups/download" && request.method == "GET") {
+    std::string filename;
+    std::string bytes;
+    std::string err;
+    if (!backups_->CreateArchiveBytes(&filename, &bytes, &err)) {
+      return ErrorResponse(500, err.empty() ? "backup_failed" : err);
+    }
+    AdminHttpResponse resp;
+    resp.status = 200;
+    resp.content_type = "application/gzip";
+    resp.headers.push_back({"Cache-Control", "no-store"});
+    resp.headers.push_back(
+        {"Content-Disposition", "attachment; filename=\"" + filename + "\""});
+    resp.headers.push_back({"X-Content-Type-Options", "nosniff"});
+    resp.body = std::move(bytes);
+    return resp;
+  }
+
+  if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+  const auto token =
+      AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+  if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+    return ErrorResponse(403, "invalid_csrf");
+  }
+  if (request.content_type != "application/json" &&
+      request.content_type != "application/json; charset=utf-8") {
+    return ErrorResponse(415, "json_required");
+  }
+
+  if (path == "/api/admin/backups/config") {
+    auto body = nlohmann::json::parse(request.body, nullptr, false);
+    if (body.is_discarded() || !body.is_object()) {
+      return ErrorResponse(400, "invalid_json");
+    }
+    BackupConfig cfg;
+    cfg.enabled = body.value("enabled", false);
+    cfg.protocol = body.value("protocol", "ftps");
+    cfg.host = body.value("host", "");
+    cfg.port = body.value("port", 21);
+    cfg.username = body.value("username", "");
+    cfg.password = body.value("password", "");
+    cfg.remote_dir = body.value("remote_dir", "/torobyte-backups");
+    cfg.schedule_hour = body.value("schedule_hour", 3);
+    const bool keep_pw = body.value("keep_password", cfg.password.empty());
+    std::string err;
+    if (!accounts_->SaveBackupConfig(cfg, keep_pw, &err)) {
+      return ErrorResponse(400, err.empty() ? "save_failed" : err);
+    }
+    return JsonResponse(200, {{"ok", true}});
+  }
+
+  if (path == "/api/admin/backups/run-ftp") {
+    std::string filename;
+    std::string err;
+    if (!backups_->RunFtpBackupNow(&filename, &err)) {
+      return JsonResponse(502, {{"ok", false},
+                                {"error", "ftp_upload_failed"},
+                                {"detail", err}});
+    }
+    return JsonResponse(200, {{"ok", true}, {"filename", filename}});
   }
 
   return ErrorResponse(404, "not_found");

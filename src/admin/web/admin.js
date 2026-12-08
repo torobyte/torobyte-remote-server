@@ -372,7 +372,7 @@
 
     const pagePath = window.location.pathname.replace(/\/$/, '');
     const pageLabels = {overview: 'Overview', resources: 'Server resources', data: 'Data management',
-      risk: 'Risk controls', announcements: 'Announcements', accounts: 'Technician accounts', settings: 'Settings', about: 'About'};
+      risk: 'Risk controls', announcements: 'Announcements', accounts: 'Technician accounts', backups: 'Backups & FTP', settings: 'Settings', about: 'About'};
     const currentPage = Array.from(dashboardNav.querySelectorAll('[data-page-link]'))
       .find(link => link.pathname === pagePath)?.dataset.pageLink || 'overview';
 
@@ -513,6 +513,7 @@
       if (currentPage === 'about') loadUpdate();
       if (currentPage === 'announcements') loadAnnouncements();
       if (currentPage === 'accounts') loadAccounts();
+      if (currentPage === 'backups') loadBackups();
       if (currentPage === 'risk') { loadRisk(); if (!listTimer) listTimer = setInterval(loadRisk, 5000); }
       if ((currentPage === 'resources' || currentPage === 'settings') && !currentResources) refreshResources();
       if (currentPage === 'overview') refreshLists();
@@ -2737,6 +2738,167 @@
 
     accEl('edit-cancel').addEventListener('click', closeAccountEdit);
     accsEl('refresh').addEventListener('click', loadAccounts);
+
+    Object.assign(spanish, {
+      'Backups & FTP': 'Respaldos y FTP',
+      'Back up all server databases, technician accounts, address books, encryption keys and settings to FTP automatically or download them manually.': 'Respalda todas las bases de datos, cuentas de técnicos, libretas, llaves de cifrado y configuración al FTP automáticamente o descárgalo manualmente.',
+      'Download backup (.tar.gz)': 'Descargar respaldo (.tar.gz)',
+      'Send backup to FTP now': 'Enviar respaldo a FTP ahora',
+      'Last backup status': 'Estado del último respaldo',
+      'Last run': 'Última ejecución',
+      'Archive file': 'Archivo generado',
+      'Details': 'Detalle',
+      'Automatic FTP / FTPS configuration': 'Configuración automática FTP / FTPS',
+      'Enable automatic daily FTP backup': 'Activar respaldo automático diario al FTP',
+      'FTPS (FTP over TLS - recommended)': 'FTPS (FTP seguro con TLS - recomendado)',
+      'FTP (standard)': 'FTP estándar',
+      'FTP Server (Host or IP)': 'Servidor FTP (Host o IP)',
+      'Remote folder': 'Carpeta remota',
+      'Daily hour (UTC 0–23)': 'Hora diaria (UTC 0–23)',
+      'Save FTP settings': 'Guardar configuración FTP',
+      'Restore on a new server': 'Restaurar en un servidor nuevo',
+      'To migrate to a more powerful VPS, copy the backup .tar.gz file and run the restore script in /opt/torobyte-server:': 'Para migrar a un VPS más potente, copia el archivo .tar.gz de respaldo y ejecuta el script de restauración en /opt/torobyte-server:',
+      'Change administrator password': 'Cambiar contraseña de administrador',
+      'Updates the administrator login password securely and persists it across restarts and server backups.': 'Actualiza de forma segura la contraseña de administrador y la conserva entre reinicios y respaldos.',
+      'Current password': 'Contraseña actual',
+      'New password (min. 8 chars)': 'Nueva contraseña (mín. 8 caracteres)',
+      'Confirm new password': 'Confirmar nueva contraseña',
+      'Update password': 'Actualizar contraseña',
+      'FTP settings saved.': 'Configuración FTP guardada correctamente.',
+      'Uploading backup to FTP…': 'Generando y enviando respaldo al FTP…',
+      'Backup uploaded to FTP: {file}': 'Respaldo enviado al FTP: {file}',
+      'Administrator password updated.': 'Contraseña de administrador actualizada correctamente.',
+      'New passwords do not match.': 'Las contraseñas nuevas no coinciden.',
+      'Current password is incorrect.': 'La contraseña actual es incorrecta.',
+      'New password must be 8–64 characters.': 'La nueva contraseña debe tener entre 8 y 64 caracteres.'
+    });
+
+    const bkpEl = id => document.getElementById(`backup-${id}`);
+    let backupsBusy = false;
+
+    async function loadBackups() {
+      if (currentPage !== 'backups' || !loginView.classList.contains('hidden')) return;
+      try {
+        const data = await accountRequest('/api/admin/backups/config');
+        const c = data.config || {};
+        bkpEl('enabled').checked = Boolean(c.enabled);
+        bkpEl('protocol').value = c.protocol === 'ftp' ? 'ftp' : 'ftps';
+        bkpEl('host').value = c.host || '';
+        bkpEl('port').value = String(c.port || 21);
+        bkpEl('user').value = c.username || '';
+        bkpEl('password').value = '';
+        bkpEl('password').placeholder = c.has_password
+          ? '•••••••• (dejar vacío para mantener la guardada)'
+          : 'Contraseña del usuario FTP';
+        bkpEl('dir').value = c.remote_dir || '/torobyte-backups';
+        bkpEl('hour').value = String(c.schedule_hour ?? 3);
+        bkpEl('last-status').textContent = c.last_status === 'ok' ? 'Correcto' : c.last_status === 'error' ? 'Error' : '—';
+        bkpEl('last-time').textContent = c.last_run_at ? new Date(c.last_run_at * 1000).toLocaleString(locale()) : '—';
+        bkpEl('last-file').textContent = c.last_filename || '—';
+        bkpEl('last-msg').textContent = c.last_message || '—';
+        setMessage('backup-error', '');
+      } catch (error) {
+        if (loginView.classList.contains('hidden')) setMessage('backup-error', error.message || 'Error al cargar respaldos.');
+      }
+    }
+
+    bkpEl('config-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (backupsBusy) return;
+      backupsBusy = true;
+      setMessage('backup-error', '');
+      setMessage('backup-status', '');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const pw = bkpEl('password').value;
+        await accountRequest('/api/admin/backups/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({
+            enabled: bkpEl('enabled').checked,
+            protocol: bkpEl('protocol').value,
+            host: bkpEl('host').value.trim(),
+            port: Number(bkpEl('port').value) || 21,
+            username: bkpEl('user').value.trim(),
+            password: pw,
+            keep_password: pw === '',
+            remote_dir: bkpEl('dir').value.trim() || '/torobyte-backups',
+            schedule_hour: Number(bkpEl('hour').value) || 0
+          })
+        });
+        setMessage('backup-status', 'FTP settings saved.');
+        await loadBackups();
+      } catch (error) {
+        if (loginView.classList.contains('hidden')) setMessage('backup-error', error.message || 'No se pudo guardar la configuración FTP.');
+      } finally {
+        backupsBusy = false;
+      }
+    });
+
+    bkpEl('run-ftp-btn').addEventListener('click', async () => {
+      if (backupsBusy) return;
+      backupsBusy = true;
+      bkpEl('run-ftp-btn').disabled = true;
+      setMessage('backup-error', '');
+      setMessage('backup-status', 'Uploading backup to FTP…');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const resp = await fetch('/api/admin/backups/run-ftp', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: '{}',
+          signal: AbortSignal.timeout(55000)
+        });
+        if (resp.status === 401) { showLogin(''); return; }
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || data.error || 'ftp_upload_failed');
+        setMessage('backup-status', 'Backup uploaded to FTP: {file}', {file: data.filename || ''});
+      } catch (error) {
+        if (loginView.classList.contains('hidden')) setMessage('backup-error', error.message || 'Error al subir respaldo al FTP.');
+      } finally {
+        backupsBusy = false;
+        bkpEl('run-ftp-btn').disabled = false;
+        await loadBackups();
+      }
+    });
+
+    bkpEl('download-btn').addEventListener('click', () => {
+      window.location.href = '/api/admin/backups/download';
+    });
+
+    document.getElementById('admin-password-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      setMessage('admin-pw-error', '');
+      setMessage('admin-pw-status', '');
+      const currentPw = document.getElementById('admin-pw-current').value;
+      const newPw = document.getElementById('admin-pw-new').value;
+      const confirmPw = document.getElementById('admin-pw-confirm').value;
+      if (newPw !== confirmPw) {
+        setMessage('admin-pw-error', 'New passwords do not match.');
+        return;
+      }
+      if (newPw.length < 8) {
+        setMessage('admin-pw-error', 'New password must be 8–64 characters.');
+        return;
+      }
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        await accountRequest('/api/admin/change-password', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({current_password: currentPw, new_password: newPw})
+        });
+        document.getElementById('admin-password-form').reset();
+        setMessage('admin-pw-status', 'Administrator password updated.');
+      } catch (error) {
+        const code = error.message || '';
+        if (code === 'invalid_current_password') setMessage('admin-pw-error', 'Current password is incorrect.');
+        else if (code === 'invalid_new_password') setMessage('admin-pw-error', 'New password must be 8–64 characters.');
+        else setMessage('admin-pw-error', 'No se pudo actualizar la contraseña.');
+      }
+    });
 
     translatePage();
     updateRefreshTime();

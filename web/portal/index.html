@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal de Técnicos — Torobyte Remote</title>
+  <link rel="icon" type="image/png" href="/assets/torobyte-icon.png">
+  <link rel="stylesheet" href="/portal/portal.css">
+</head>
+<body>
+  <!-- Login View -->
+  <div id="login-view" class="login-wrap">
+    <form id="login-form" class="login-card">
+      <img src="/assets/torobyte-logo.png" alt="Torobyte Remote">
+      <h1>Portal de Técnicos</h1>
+      <p class="subtitle">Inicia sesión para ver tus empresas, equipos sincronizados y conectarte desde el navegador.</p>
+      <div class="field">
+        <label for="login-username">Usuario</label>
+        <input id="login-username" autocomplete="username" placeholder="ej: juan.perez" required>
+      </div>
+      <div class="field">
+        <label for="login-password">Contraseña</label>
+        <input id="login-password" type="password" autocomplete="current-password" placeholder="Tu contraseña" required>
+      </div>
+      <div id="login-error" class="alert error hidden" role="alert"></div>
+      <button id="login-submit" type="submit" class="btn primary lg">Iniciar sesión</button>
+      <a href="/" class="btn" style="justify-content:center;">← Volver a descargas</a>
+    </form>
+  </div>
+
+  <!-- Authenticated Portal View -->
+  <div id="portal-view" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <a href="/"><img src="/assets/torobyte-logo.png" alt="Torobyte Remote"></a>
+        <span class="topbar-title">Ordenadores y empresas</span>
+      </div>
+      <div class="topbar-right">
+        <span class="user-pill"><span class="dot"></span><span id="user-label">—</span></span>
+        <button id="btn-refresh" type="button" class="btn sm">Actualizar</button>
+        <button id="btn-change-pw" type="button" class="btn sm">Cambiar contraseña</button>
+        <button id="btn-logout" type="button" class="btn sm">Cerrar sesión</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <button id="folder-all" type="button" class="folder-item active">
+          <div><span class="fname">Todas las empresas</span></div>
+          <span id="all-count" class="fcount">0/0</span>
+        </button>
+
+        <div class="sidebar-section">
+          <span class="sidebar-label">Mis empresas</span>
+          <button id="btn-new-folder" type="button" class="btn primary sm">+ Nueva</button>
+        </div>
+        <div id="owned-folders"></div>
+
+        <div id="shared-section" class="hidden">
+          <div class="sidebar-section">
+            <span class="sidebar-label">Compartidas conmigo</span>
+          </div>
+          <div id="shared-folders"></div>
+        </div>
+      </aside>
+
+      <main class="main-pane">
+        <form id="quick-connect-form" class="quick-connect">
+          <strong>Conexión rápida Web:</strong>
+          <input id="qc-id" placeholder="ID de 9 dígitos (ej: 125 481 436)" autocomplete="off" required>
+          <input id="qc-pw" type="password" placeholder="Contraseña (6–32 caracteres)" minlength="6" maxlength="32" required>
+          <button type="submit" class="btn primary sm">Conectar por Web</button>
+        </form>
+
+        <div class="pane-header">
+          <div>
+            <h2 id="selected-title">Todas las empresas</h2>
+            <p id="selected-subtitle" class="sub"></p>
+          </div>
+          <div class="pane-actions">
+            <button id="btn-share-folder" type="button" class="btn sm hidden">Compartir</button>
+            <button id="btn-rename-folder" type="button" class="btn sm hidden">Renombrar</button>
+            <button id="btn-delete-folder" type="button" class="btn danger sm hidden">Eliminar</button>
+            <button id="btn-add-device" type="button" class="btn primary sm hidden">+ Agregar equipo</button>
+          </div>
+        </div>
+
+        <input id="search-input" class="search-box" placeholder="Buscar equipo por nombre, ID de 9 dígitos, empresa o nota...">
+        <div id="portal-alert" class="alert error hidden" role="alert"></div>
+        <div id="device-list" class="device-list"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal: Folder Create/Rename -->
+  <div id="modal-folder" class="modal-backdrop hidden">
+    <form id="form-folder" class="modal">
+      <h3 id="modal-folder-title">Nueva empresa / carpeta</h3>
+      <input id="folder-id" type="hidden">
+      <div class="field">
+        <label for="folder-name">Nombre</label>
+        <input id="folder-name" maxlength="80" placeholder="ej: SERVIDORES, TOROBYTE, SLIMMING" required>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="modal-folder">Cancelar</button>
+        <button type="submit" class="btn primary">Guardar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Modal: Device Add/Edit -->
+  <div id="modal-device" class="modal-backdrop hidden">
+    <form id="form-device" class="modal">
+      <h3 id="modal-device-title">Agregar equipo</h3>
+      <input id="dev-id" type="hidden">
+      <input id="dev-had-pw" type="hidden" value="0">
+      <div class="field">
+        <label for="dev-folder">Empresa / Carpeta</label>
+        <select id="dev-folder" required></select>
+      </div>
+      <div class="field">
+        <label for="dev-name">Nombre del equipo / usuario</label>
+        <input id="dev-name" maxlength="100" placeholder="ej: Server Mac Mini 2 VDA" required>
+      </div>
+      <div class="field">
+        <label for="dev-device-id">ID del equipo (9 dígitos)</label>
+        <input id="dev-device-id" maxlength="20" placeholder="ej: 125 481 436" required>
+      </div>
+      <div class="field">
+        <label id="dev-pw-label" for="dev-password">Contraseña de acceso (opcional, 6–32 caracteres)</label>
+        <input id="dev-password" type="password" maxlength="32" autocomplete="new-password" placeholder="Para conectar con 1 clic">
+      </div>
+      <div class="field">
+        <label for="dev-notes">Notas (opcional)</label>
+        <input id="dev-notes" maxlength="500" placeholder="ej: Recepción, piso 2">
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="modal-device">Cancelar</button>
+        <button type="submit" class="btn primary">Guardar equipo</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Modal: Share Folder -->
+  <div id="modal-share" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3 id="modal-share-title">Compartir empresa</h3>
+      <p style="font-size:12px;color:#64748b;">Los técnicos con quienes compartas esta carpeta verán los equipos sincronizados automáticamente en su libreta web y de escritorio.</p>
+      <form id="form-share" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="field">
+          <label for="share-username">Usuario del técnico</label>
+          <input id="share-username" placeholder="Escribe el usuario o selecciónalo abajo" required>
+        </div>
+        <div id="share-tech-chips" class="tech-chips"></div>
+        <div class="field">
+          <label for="share-perm">Permiso</label>
+          <select id="share-perm">
+            <option value="view">Ver y conectar</option>
+            <option value="edit">Ver, conectar y editar equipos</option>
+          </select>
+        </div>
+        <button type="submit" class="btn primary">Compartir carpeta</button>
+      </form>
+      <hr style="border:none;border-top:1px solid #e2e8f0;">
+      <strong style="font-size:13px;">Compartida actualmente con:</strong>
+      <div id="share-list" class="share-list"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="modal-share">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Change Technician Password -->
+  <div id="modal-password" class="modal-backdrop hidden">
+    <form id="form-password" class="modal">
+      <h3>Cambiar mi contraseña</h3>
+      <div class="field">
+        <label for="pw-current">Contraseña actual</label>
+        <input id="pw-current" type="password" autocomplete="current-password" required>
+      </div>
+      <div class="field">
+        <label for="pw-new">Nueva contraseña (mín. 6 caracteres)</label>
+        <input id="pw-new" type="password" minlength="6" maxlength="64" autocomplete="new-password" required>
+      </div>
+      <div class="field">
+        <label for="pw-confirm">Confirmar nueva contraseña</label>
+        <input id="pw-confirm" type="password" minlength="6" maxlength="64" autocomplete="new-password" required>
+      </div>
+      <div id="pw-alert" class="alert hidden"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="modal-password">Cancelar</button>
+        <button type="submit" class="btn primary">Actualizar contraseña</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="/portal/portal.js"></script>
+</body>
+</html>
