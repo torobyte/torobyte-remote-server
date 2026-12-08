@@ -3,6 +3,25 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
+    <style id="tb-zero-flash">
+      html, body { background: #061228 !important; margin: 0; padding: 0; overflow: hidden !important; }
+      #connection-overlay { display: none !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+    </style>
+    <script>
+      (function () {
+        var sec = location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = "torobyte_web_launch=; path=/; max-age=0; SameSite=Lax" + sec;
+        try {
+          var raw = localStorage.getItem("torobyte_web_target") || sessionStorage.getItem("torobyte_web_target");
+          var parsed = raw ? JSON.parse(raw) : null;
+          if (!parsed || !parsed.id || (parsed.expiresAt && Date.now() > parsed.expiresAt)) {
+            location.replace("/portal/");
+          }
+        } catch (e) {
+          location.replace("/portal/");
+        }
+      })();
+    </script>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"

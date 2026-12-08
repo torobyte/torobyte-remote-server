@@ -124,6 +124,8 @@
       return;
     }
     setTechAuthCookie(true);
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = "torobyte_web_launch=1; path=/; max-age=20; SameSite=Lax" + secure;
     try {
       localStorage.setItem(
         WEB_TARGET_KEY,
