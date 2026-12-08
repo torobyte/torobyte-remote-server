@@ -3,21 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Torobyte Remote — Soporte y Escritorio Remoto</title>
+  <title>Torobyte Remote — Descargas y Acceso Remoto</title>
   <link rel="icon" type="image/png" href="/assets/torobyte-icon.png">
   <style>
     :root {
-      --bg: #f4f7fb;
+      --bg: #f5f8fc;
       --surface: #ffffff;
       --surface-soft: #f8fafd;
-      --border: #dce5f2;
+      --border: #dfe7f3;
       --text: #0f172a;
-      --muted: #475569;
+      --muted: #52627a;
       --primary: #0077cc;
-      --primary-dark: #005b9e;
-      --primary-soft: #eff6ff;
-      --success: #15803d;
-      --radius: 14px;
+      --primary-dark: #005fa3;
+      --primary-soft: #eef6ff;
+      --host-bg: #ecfdf5;
+      --host-text: #15803d;
+      --radius: 16px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -30,38 +31,35 @@
       flex-direction: column;
     }
     header {
-      background: var(--surface);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
       z-index: 20;
     }
     .nav {
-      max-width: 1120px;
+      max-width: 1080px;
       margin: 0 auto;
       padding: 14px 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      flex-wrap: wrap;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 12px;
       text-decoration: none;
-      color: var(--text);
     }
-    .brand img { height: 38px; width: auto; display: block; }
-    .nav-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand img { height: 36px; width: auto; display: block; }
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      gap: 9px;
       padding: 10px 18px;
-      border-radius: 9px;
+      border-radius: 10px;
       font-size: 14px;
       font-weight: 600;
       text-decoration: none;
@@ -69,161 +67,265 @@
       background: var(--surface);
       color: var(--text);
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
     }
     .btn:hover { background: var(--primary-soft); border-color: #93c5fd; color: var(--primary-dark); }
     .btn.primary {
       background: var(--primary);
       border-color: var(--primary);
       color: #ffffff;
+      box-shadow: 0 6px 18px rgba(0, 119, 204, 0.22);
     }
-    .btn.primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); color: #ffffff; }
-    .btn.sm { padding: 8px 14px; font-size: 13px; border-radius: 8px; }
+    .btn.primary:hover {
+      background: var(--primary-dark);
+      border-color: var(--primary-dark);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .btn.lg {
+      padding: 14px 26px;
+      font-size: 16px;
+      border-radius: 12px;
+    }
+    .btn.disabled {
+      opacity: 0.7;
+      pointer-events: none;
+    }
+    .btn svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      display: block;
+    }
     main { flex: 1; }
     .hero {
-      max-width: 1120px;
+      max-width: 820px;
       margin: 0 auto;
-      padding: 52px 24px 32px;
+      padding: 44px 24px 28px;
       text-align: center;
     }
-    .pill {
+    .version-pill {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 14px;
+      padding: 5px 14px;
       border-radius: 999px;
       background: var(--primary-soft);
       border: 1px solid #bfdbfe;
       color: var(--primary-dark);
       font-size: 13px;
       font-weight: 600;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
-    .pill .dot {
-      width: 8px; height: 8px; border-radius: 50%; background: #16a34a;
+    .version-pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #16a34a;
     }
     h1 {
-      font-size: clamp(2rem, 4vw, 2.9rem);
+      font-size: clamp(1.9rem, 3.8vw, 2.65rem);
       font-weight: 800;
-      letter-spacing: -0.02em;
-      color: var(--text);
-      margin-bottom: 14px;
+      letter-spacing: -0.025em;
+      margin-bottom: 10px;
     }
     h1 span { color: var(--primary); }
-    .hero p {
-      max-width: 680px;
-      margin: 0 auto 26px;
-      font-size: 16px;
+    .hero-sub {
+      font-size: 15px;
       color: var(--muted);
+      margin-bottom: 24px;
     }
     .hero-cta {
       display: flex;
       justify-content: center;
+      align-items: center;
       gap: 12px;
       flex-wrap: wrap;
     }
-    .section {
-      max-width: 1120px;
+    .detected-note {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--muted);
+      min-height: 20px;
+    }
+    .detected-note strong { color: var(--text); font-weight: 600; }
+
+    .downloads {
+      max-width: 1080px;
       margin: 0 auto;
-      padding: 18px 24px 42px;
+      padding: 12px 24px 52px;
     }
-    .grid-2 {
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .section-head h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .section-head span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .os-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 20px;
+      align-items: start;
     }
-    .card {
+    @media (max-width: 920px) {
+      .os-grid { grid-template-columns: 1fr; }
+    }
+    .os-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 24px;
+      padding: 22px;
       box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 16px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .card-header {
+    .os-card.detected {
+      border-color: var(--primary);
+      box-shadow: 0 8px 24px rgba(0, 119, 204, 0.10);
+    }
+    .os-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .os-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+    }
+    .os-icon.win { background: #eff8ff; border-color: #cde6fe; color: #0078d4; }
+    .os-icon.mac-arm { background: #f1f5f9; border-color: #d8e1ec; color: #111827; }
+    .os-icon.mac-x64 { background: #f1f5f9; border-color: #d8e1ec; color: #111827; }
+    .os-icon svg { width: 26px; height: 26px; display: block; }
+    .os-title-wrap { min-width: 0; flex: 1; }
+    .os-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .os-title-wrap h3 {
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+    .os-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .chip-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .chip-tag.silicon { background: #111827; color: #ffffff; }
+    .chip-tag.intel { background: #0071c5; color: #ffffff; }
+    .chip-tag.win { background: #e0f2fe; color: #0369a1; }
+    .chip-tag.yours { background: #dcfce7; color: #15803d; }
+
+    .group-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 8px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
-    .card h2 { font-size: 19px; font-weight: 700; }
-    .badge {
-      padding: 4px 10px;
+    .group-pill {
+      padding: 2px 8px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      text-transform: none;
+      letter-spacing: 0;
       background: #e0f2fe;
       color: #0369a1;
     }
-    .badge.host { background: #ecfdf5; color: #15803d; }
-    .card-desc { font-size: 14px; color: var(--muted); }
-    .dl-list {
+    .group-pill.host { background: var(--host-bg); color: var(--host-text); }
+    .dl-stack {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      margin-top: 4px;
+      gap: 8px;
     }
-    .dl-item {
+    .dl-link {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 12px 14px;
-      border: 1px solid var(--border);
+      gap: 10px;
+      padding: 11px 13px;
       border-radius: 10px;
+      border: 1px solid var(--border);
       background: var(--surface-soft);
       text-decoration: none;
       color: var(--text);
-      transition: all 0.15s ease;
+      transition: all 0.14s ease;
     }
-    .dl-item:hover {
+    .dl-link:hover {
       border-color: var(--primary);
       background: var(--primary-soft);
     }
-    .dl-info strong { display: block; font-size: 14px; }
-    .dl-info span { font-size: 12px; color: var(--muted); }
-    .dl-arrow {
-      font-size: 13px;
+    .dl-link.featured {
+      background: #f0f7ff;
+      border-color: #b6d8fb;
+    }
+    .dl-link.featured:hover {
+      background: #e1f0ff;
+      border-color: var(--primary);
+    }
+    .dl-meta strong {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .dl-meta span {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .dl-action {
+      font-size: 12.5px;
       font-weight: 700;
       color: var(--primary);
       white-space: nowrap;
+      flex-shrink: 0;
     }
-    .release-meta {
-      text-align: center;
-      font-size: 13px;
-      color: var(--muted);
-      margin-bottom: 18px;
-    }
-    .features {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-      margin-top: 26px;
-    }
-    .feat {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-    }
-    .feat h3 { font-size: 15px; margin-bottom: 6px; color: var(--text); }
-    .feat p { font-size: 13px; color: var(--muted); }
-    footer {
-      border-top: 1px solid var(--border);
-      background: var(--surface);
-      padding: 20px 24px;
-      text-align: center;
-      font-size: 13px;
-      color: var(--muted);
-    }
-    footer a { color: var(--primary); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
     .skeleton {
-      padding: 16px;
+      padding: 14px;
       border-radius: 10px;
       background: var(--surface-soft);
       border: 1px dashed var(--border);
@@ -231,6 +333,16 @@
       font-size: 13px;
       color: var(--muted);
     }
+    footer {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 18px 24px;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    footer a { color: var(--primary); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -239,76 +351,150 @@
       <a class="brand" href="/">
         <img src="/assets/torobyte-logo.png" alt="Torobyte Remote">
       </a>
-      <div class="nav-actions">
-        <a class="btn" href="#descargas">Descargas</a>
-        <a class="btn primary" href="/portal/">Portal de Técnicos (Web)</a>
-      </div>
+      <a class="btn primary" href="/portal/">Portal de Técnicos (Web)</a>
     </nav>
   </header>
 
   <main>
     <section class="hero">
-      <div class="pill">
+      <div class="version-pill">
         <span class="dot"></span>
         <span id="version-badge">Cargando última versión…</span>
       </div>
-      <h1>Soporte remoto seguro para <span>Torobyte</span></h1>
-      <p>
-        Descarga la aplicación oficial para recibir asistencia técnica o accede desde cualquier navegador al Portal de Técnicos para conectarte a tus empresas y equipos en un clic.
-      </p>
+      <h1>Torobyte <span>Remote</span></h1>
+      <p class="hero-sub">Descarga la aplicación oficial o conéctate desde el navegador.</p>
       <div class="hero-cta">
-        <a class="btn primary" href="#descargas">Descargar última versión</a>
-        <a class="btn" href="/portal/">Ingresar al Portal Web</a>
+        <a id="auto-download-btn" class="btn primary lg disabled" href="#descargas">
+          <span id="auto-download-icon" aria-hidden="true"></span>
+          <span id="auto-download-label">Detectando tu sistema…</span>
+        </a>
+        <a class="btn lg" href="/portal/">Portal Web</a>
       </div>
+      <p class="detected-note" id="detected-note"></p>
     </section>
 
-    <section class="section" id="descargas">
-      <p class="release-meta" id="release-meta">Consultando última publicación oficial en GitHub…</p>
-      <div class="grid-2">
-        <article class="card">
-          <div class="card-header">
-            <h2>Torobyte Remote Host</h2>
-            <span class="badge host">Para clientes</span>
-          </div>
-          <p class="card-desc">
-            Versión liviana y permanente para equipos que reciben soporte. Permite acceso desatendido, inicio automático con el equipo y contraseña personalizable.
-          </p>
-          <div class="dl-list" id="host-downloads">
-            <div class="skeleton">Cargando instaladores Host…</div>
-          </div>
-        </article>
-
-        <article class="card">
-          <div class="card-header">
-            <h2>Torobyte Remote</h2>
-            <span class="badge">App completa</span>
-          </div>
-          <p class="card-desc">
-            Aplicación completa para técnicos y usuarios avanzados. Incluye control remoto, libreta sincronizada de empresas, carpetas compartidas y transferencia de archivos.
-          </p>
-          <div class="dl-list" id="full-downloads">
-            <div class="skeleton">Cargando instaladores completos…</div>
-          </div>
-        </article>
+    <section class="downloads" id="descargas">
+      <div class="section-head">
+        <h2>Descargas por sistema operativo</h2>
+        <span id="release-meta">Consultando última publicación oficial…</span>
       </div>
 
-      <div class="features">
-        <div class="feat">
-          <h3>Conexión cifrada de extremo a extremo</h3>
-          <p>Infraestructura dedicada de Torobyte con cifrado TLS/DTLS y contraseñas de hasta 32 caracteres.</p>
-        </div>
-        <div class="feat">
-          <h3>Libreta sincronizada en la nube</h3>
-          <p>Organiza tus equipos por empresa o carpeta y compártelos con otros técnicos con permisos de lectura o edición.</p>
-        </div>
-        <div class="feat">
-          <h3>Acceso directo desde el navegador</h3>
-          <p>Conéctate a cualquier equipo desde el Portal de Técnicos sin necesidad de instalar nada en el equipo origen.</p>
-        </div>
-        <div class="feat">
-          <h3>Multiplataforma</h3>
-          <p>Compatible con Windows (64 y 32 bits) y macOS (Apple Silicon e Intel) con actualización automática en esta página.</p>
-        </div>
+      <div class="os-grid">
+        <!-- Windows -->
+        <article class="os-card" id="card-windows">
+          <div class="os-head">
+            <div class="os-icon win" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M2 3.5h9.2v8.2H2V3.5zm10.8 0H22v8.2h-9.2V3.5zM2 13.3h9.2v8.2H2v-8.2zm10.8 0H22v8.2h-9.2v-8.2z"/>
+              </svg>
+            </div>
+            <div class="os-title-wrap">
+              <div class="os-title-row">
+                <h3>Windows</h3>
+                <span class="chip-tag yours" id="badge-windows" hidden>Tu sistema</span>
+              </div>
+              <div class="os-sub">
+                <span class="chip-tag win">64 y 32 bits</span>
+                <span>Windows 10 / 11</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="group-label">
+              <span>Torobyte Remote</span>
+              <span class="group-pill">App completa</span>
+            </div>
+            <div class="dl-stack" id="dl-win-full">
+              <div class="skeleton">Cargando…</div>
+            </div>
+          </div>
+          <div>
+            <div class="group-label">
+              <span>Torobyte Remote Host</span>
+              <span class="group-pill host">Para clientes</span>
+            </div>
+            <div class="dl-stack" id="dl-win-host">
+              <div class="skeleton">Cargando…</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- macOS Apple Silicon -->
+        <article class="os-card" id="card-mac-arm64">
+          <div class="os-head">
+            <div class="os-icon mac-arm" aria-hidden="true">
+              <svg viewBox="0 0 384 512" fill="currentColor">
+                <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
+              </svg>
+            </div>
+            <div class="os-title-wrap">
+              <div class="os-title-row">
+                <h3>macOS Silicon</h3>
+                <span class="chip-tag yours" id="badge-mac-arm64" hidden>Tu sistema</span>
+              </div>
+              <div class="os-sub">
+                <span class="chip-tag silicon">Apple M1 / M2 / M3 / M4</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="group-label">
+              <span>Torobyte Remote</span>
+              <span class="group-pill">App completa</span>
+            </div>
+            <div class="dl-stack" id="dl-mac-arm64-full">
+              <div class="skeleton">Cargando…</div>
+            </div>
+          </div>
+          <div>
+            <div class="group-label">
+              <span>Torobyte Remote Host</span>
+              <span class="group-pill host">Para clientes</span>
+            </div>
+            <div class="dl-stack" id="dl-mac-arm64-host">
+              <div class="skeleton">Cargando…</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- macOS Intel -->
+        <article class="os-card" id="card-mac-x64">
+          <div class="os-head">
+            <div class="os-icon mac-x64" aria-hidden="true">
+              <svg viewBox="0 0 384 512" fill="currentColor">
+                <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
+              </svg>
+            </div>
+            <div class="os-title-wrap">
+              <div class="os-title-row">
+                <h3>macOS Intel</h3>
+                <span class="chip-tag yours" id="badge-mac-x64" hidden>Tu sistema</span>
+              </div>
+              <div class="os-sub">
+                <span class="chip-tag intel">Intel x64</span>
+                <span>Mac con chip Intel</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="group-label">
+              <span>Torobyte Remote</span>
+              <span class="group-pill">App completa</span>
+            </div>
+            <div class="dl-stack" id="dl-mac-x64-full">
+              <div class="skeleton">Cargando…</div>
+            </div>
+          </div>
+          <div>
+            <div class="group-label">
+              <span>Torobyte Remote Host</span>
+              <span class="group-pill host">Para clientes</span>
+            </div>
+            <div class="dl-stack" id="dl-mac-x64-host">
+              <div class="skeleton">Cargando…</div>
+            </div>
+          </div>
+        </article>
       </div>
     </section>
   </main>
@@ -316,7 +502,7 @@
   <footer>
     <p>
       <strong>Torobyte Remote</strong> — Basado en software libre CrossDesk (GPL-3.0) ·
-      <a href="https://github.com/torobyte/torobyte-remote/releases" target="_blank" rel="noopener noreferrer">Ver todas las versiones en GitHub</a>
+      <a href="https://github.com/torobyte/torobyte-remote/releases" target="_blank" rel="noopener noreferrer">Todas las versiones</a>
     </p>
   </footer>
 
@@ -325,130 +511,313 @@
       const REPO = "torobyte/torobyte-remote";
       const API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
       const FALLBACK_URL = `https://github.com/${REPO}/releases/latest`;
-      const CACHE_KEY = "torobyte_latest_release_v1";
+      const CACHE_KEY = "torobyte_latest_release_v2";
       const CACHE_TTL_MS = 5 * 60 * 1000;
+
+      const ICONS = {
+        windows: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 3.5h9.2v8.2H2V3.5zm10.8 0H22v8.2h-9.2V3.5zM2 13.3h9.2v8.2H2v-8.2zm10.8 0H22v8.2h-9.2v-8.2z"/></svg>',
+        apple: '<svg viewBox="0 0 384 512" fill="currentColor"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>',
+        download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>'
+      };
 
       function formatBytes(bytes) {
         if (!bytes) return "";
-        const mb = bytes / (1024 * 1024);
-        return `${mb.toFixed(1)} MB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      }
+
+      function detectMacArchitectureViaWebGL() {
+        try {
+          const canvas = document.createElement("canvas");
+          const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+          if (!gl) return null;
+          let renderer = "";
+          const ext = gl.getExtension("WEBGL_debug_renderer_info");
+          if (ext) {
+            renderer = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "");
+          }
+          if (!renderer) {
+            renderer = String(gl.getParameter(gl.RENDERER) || "");
+          }
+          const lower = renderer.toLowerCase();
+          if (lower.includes("apple")) return "arm64";
+          if (lower.includes("intel") || lower.includes("amd") || lower.includes("radeon") || lower.includes("nvidia")) {
+            return "x64";
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      async function detectPlatform() {
+        const ua = (navigator.userAgent || "").toLowerCase();
+        const isMobileOrTablet = /android|iphone|ipad|ipod|mobile/.test(ua) ||
+          (ua.includes("macintosh") && navigator.maxTouchPoints > 1);
+        if (isMobileOrTablet) {
+          return { key: null, cardId: null, icon: ICONS.download, name: null };
+        }
+
+        let uadPlatform = "";
+        let uadArch = "";
+        let uadBitness = "";
+        try {
+          if (navigator.userAgentData?.getHighEntropyValues) {
+            const info = await navigator.userAgentData.getHighEntropyValues(["platform", "architecture", "bitness"]);
+            uadPlatform = (info.platform || navigator.userAgentData.platform || "").toLowerCase();
+            uadArch = (info.architecture || "").toLowerCase();
+            uadBitness = String(info.bitness || "");
+          } else if (navigator.userAgentData?.platform) {
+            uadPlatform = navigator.userAgentData.platform.toLowerCase();
+          }
+        } catch (_) {}
+
+        const isWindows = uadPlatform.includes("win") || ua.includes("windows");
+        const isMac = uadPlatform.includes("mac") || ua.includes("macintosh") || ua.includes("mac os x");
+
+        if (isWindows) {
+          const is64 = uadBitness === "64" || /win64|wow64|x64|x86_64|amd64/.test(ua);
+          const is32 = uadBitness === "32" || (!is64 && /win32|i686|x86/.test(ua) && !ua.includes("wow64"));
+          const key = is32 && !is64 ? "win-x86" : "win-x64";
+          return {
+            key,
+            cardId: "card-windows",
+            badgeId: "badge-windows",
+            icon: ICONS.windows,
+            name: key === "win-x64" ? "Windows 64 bits" : "Windows 32 bits",
+            ext: "Instalador .exe"
+          };
+        }
+
+        if (isMac) {
+          let arch = null;
+          if (uadArch === "arm") arch = "arm64";
+          else if (uadArch === "x86") arch = "x64";
+          if (!arch) arch = detectMacArchitectureViaWebGL();
+          if (!arch) arch = "arm64";
+
+          const key = arch === "x64" ? "macos-x64" : "macos-arm64";
+          return {
+            key,
+            cardId: key === "macos-arm64" ? "card-mac-arm64" : "card-mac-x64",
+            badgeId: key === "macos-arm64" ? "badge-mac-arm64" : "badge-mac-x64",
+            icon: ICONS.apple,
+            name: key === "macos-arm64" ? "macOS Apple Silicon (M1–M4)" : "macOS Intel (x64)",
+            ext: "Instalador .pkg"
+          };
+        }
+
+        return { key: null, cardId: null, badgeId: null, icon: ICONS.download, name: null };
       }
 
       function classifyAsset(name) {
         const lower = name.toLowerCase();
         const isHost = lower.includes("-host-");
-        let label = name;
-        let sub = "";
-        let order = 99;
 
         if (lower.includes("win-x64") && lower.endsWith(".exe")) {
-          label = "Windows 64 bits (Instalador)";
-          sub = "Recomendado para la mayoría de PCs con Windows 10/11";
-          order = 1;
-        } else if (lower.includes("win-x64-portable") && lower.endsWith(".zip")) {
-          label = "Windows 64 bits (Portable .zip)";
-          sub = "Ejecutable sin instalación";
-          order = 2;
-        } else if (lower.includes("macos-arm64") && lower.endsWith(".pkg")) {
-          label = "macOS Apple Silicon (M1 / M2 / M3 / M4)";
-          sub = "Instalador oficial .pkg (macOS 14+)";
-          order = 3;
-        } else if (lower.includes("macos-x64") && lower.endsWith(".pkg")) {
-          label = "macOS Intel (x64)";
-          sub = "Instalador oficial .pkg para Mac Intel";
-          order = 4;
-        } else if (lower.includes("win-x86") && lower.endsWith(".exe")) {
-          label = "Windows 32 bits (Instalador)";
-          sub = "Para equipos Windows de 32 bits";
-          order = 5;
-        } else if (lower.includes("win-x86-portable") && lower.endsWith(".zip")) {
-          label = "Windows 32 bits (Portable .zip)";
-          sub = "Ejecutable sin instalación (32 bits)";
-          order = 6;
-        } else {
-          return null;
+          return {
+            bucket: isHost ? "dl-win-host" : "dl-win-full",
+            autoKey: isHost ? null : "win-x64",
+            label: isHost ? "Host Windows 64 bits" : "Instalador 64 bits",
+            sub: "Recomendado · .exe",
+            featured: !isHost,
+            order: 1
+          };
         }
-
-        return { isHost, label, sub, order };
+        if (lower.includes("win-x64-portable") && lower.endsWith(".zip")) {
+          return {
+            bucket: "dl-win-full",
+            autoKey: null,
+            label: "Portable 64 bits",
+            sub: "Sin instalación · .zip",
+            featured: false,
+            order: 2
+          };
+        }
+        if (lower.includes("win-x86") && lower.endsWith(".exe")) {
+          return {
+            bucket: isHost ? "dl-win-host" : "dl-win-full",
+            autoKey: isHost ? null : "win-x86",
+            label: isHost ? "Host Windows 32 bits" : "Instalador 32 bits",
+            sub: "Equipos 32 bits · .exe",
+            featured: false,
+            order: 3
+          };
+        }
+        if (lower.includes("win-x86-portable") && lower.endsWith(".zip")) {
+          return {
+            bucket: "dl-win-full",
+            autoKey: null,
+            label: "Portable 32 bits",
+            sub: "Sin instalación · .zip",
+            featured: false,
+            order: 4
+          };
+        }
+        if (lower.includes("macos-arm64") && lower.endsWith(".pkg")) {
+          return {
+            bucket: isHost ? "dl-mac-arm64-host" : "dl-mac-arm64-full",
+            autoKey: isHost ? null : "macos-arm64",
+            label: isHost ? "Host macOS Silicon" : "Instalador macOS Silicon",
+            sub: "macOS 14+ · .pkg",
+            featured: !isHost,
+            order: 1
+          };
+        }
+        if (lower.includes("macos-x64") && lower.endsWith(".pkg")) {
+          return {
+            bucket: isHost ? "dl-mac-x64-host" : "dl-mac-x64-full",
+            autoKey: isHost ? null : "macos-x64",
+            label: isHost ? "Host macOS Intel" : "Instalador macOS Intel",
+            sub: "macOS 14+ · .pkg",
+            featured: !isHost,
+            order: 1
+          };
+        }
+        return null;
       }
 
-      function renderList(containerId, items) {
-        const el = document.getElementById(containerId);
+      function renderBucket(id, items) {
+        const el = document.getElementById(id);
+        if (!el) return;
         el.innerHTML = "";
         if (!items.length) {
-          el.innerHTML = `<a class="dl-item" href="${FALLBACK_URL}" target="_blank" rel="noopener noreferrer">
-            <div class="dl-info">
-              <strong>Descargar desde GitHub Releases</strong>
-              <span>Ver los instaladores más recientes disponibles</span>
+          el.innerHTML = `<a class="dl-link" href="${FALLBACK_URL}" target="_blank" rel="noopener noreferrer">
+            <div class="dl-meta">
+              <strong>Ver en GitHub Releases</strong>
+              <span>Descarga directa</span>
             </div>
-            <span class="dl-arrow">Abrir →</span>
+            <span class="dl-action">Abrir →</span>
           </a>`;
           return;
         }
         items.sort((a, b) => a.order - b.order);
         for (const item of items) {
           const a = document.createElement("a");
-          a.className = "dl-item";
+          a.className = item.featured ? "dl-link featured" : "dl-link";
           a.href = item.url;
+          a.setAttribute("download", item.fileName || "");
           a.rel = "noopener noreferrer";
-          const sizeStr = item.size ? ` · ${formatBytes(item.size)}` : "";
+          const size = item.size ? ` · ${formatBytes(item.size)}` : "";
           a.innerHTML = `
-            <div class="dl-info">
+            <div class="dl-meta">
               <strong>${item.label}</strong>
-              <span>${item.sub}${sizeStr}</span>
+              <span>${item.sub}${size}</span>
             </div>
-            <span class="dl-arrow">Descargar ↓</span>
+            <span class="dl-action">Descargar ↓</span>
           `;
           el.appendChild(a);
         }
       }
 
-      function renderRelease(release) {
+      function highlightDetectedCard(platform) {
+        if (!platform.cardId) return;
+        const card = document.getElementById(platform.cardId);
+        const badge = platform.badgeId ? document.getElementById(platform.badgeId) : null;
+        if (card) card.classList.add("detected");
+        if (badge) badge.hidden = false;
+      }
+
+      function applyAutoDownloadButton(platform, tag, autoAssets) {
+        const btn = document.getElementById("auto-download-btn");
+        const iconEl = document.getElementById("auto-download-icon");
+        const labelEl = document.getElementById("auto-download-label");
+        const noteEl = document.getElementById("detected-note");
+
+        btn.classList.remove("disabled");
+        const matched = platform.key ? autoAssets[platform.key] : null;
+
+        if (matched) {
+          btn.href = matched.url;
+          btn.setAttribute("download", matched.fileName || "");
+          btn.rel = "noopener noreferrer";
+          iconEl.innerHTML = platform.icon;
+          labelEl.textContent = `Descargar última versión (${tag})`;
+          const sizeStr = matched.size ? ` · ${formatBytes(matched.size)}` : "";
+          noteEl.innerHTML = `Sistema detectado: <strong>${platform.name}</strong> · ${platform.ext}${sizeStr}`;
+        } else {
+          btn.href = "#descargas";
+          btn.removeAttribute("download");
+          iconEl.innerHTML = ICONS.download;
+          labelEl.textContent = `Descargar última versión (${tag})`;
+          noteEl.textContent = "Selecciona tu sistema operativo abajo o ingresa directo desde el Portal Web.";
+        }
+      }
+
+      function renderRelease(release, platform) {
         const tag = release.tag_name || "Última versión";
         const published = release.published_at
           ? new Date(release.published_at).toLocaleDateString("es-CL", {
               year: "numeric",
-              month: "long",
-              day: "numeric",
+              month: "short",
+              day: "numeric"
             })
           : "";
-        document.getElementById("version-badge").textContent = `Versión disponible: ${tag}`;
+        document.getElementById("version-badge").textContent = `Última versión: ${tag}`;
         document.getElementById("release-meta").textContent = published
-          ? `Última versión oficial ${tag} · Publicada el ${published}`
-          : `Última versión oficial ${tag}`;
+          ? `${tag} · Publicada el ${published}`
+          : tag;
 
-        const fullItems = [];
-        const hostItems = [];
+        const buckets = {
+          "dl-win-full": [],
+          "dl-win-host": [],
+          "dl-mac-arm64-full": [],
+          "dl-mac-arm64-host": [],
+          "dl-mac-x64-full": [],
+          "dl-mac-x64-host": []
+        };
+        const autoAssets = {};
+
         for (const asset of release.assets || []) {
           const info = classifyAsset(asset.name || "");
           if (!info) continue;
           const entry = {
             ...info,
+            fileName: asset.name || "",
             url: asset.browser_download_url,
-            size: asset.size || 0,
+            size: asset.size || 0
           };
-          if (info.isHost) hostItems.push(entry);
-          else fullItems.push(entry);
+          buckets[info.bucket].push(entry);
+          if (info.autoKey) autoAssets[info.autoKey] = entry;
         }
-        renderList("host-downloads", hostItems);
-        renderList("full-downloads", fullItems);
+
+        for (const [id, list] of Object.entries(buckets)) {
+          renderBucket(id, list);
+        }
+        highlightDetectedCard(platform);
+        applyAutoDownloadButton(platform, tag, autoAssets);
       }
 
-      function renderFallback() {
+      function renderFallback(platform) {
         document.getElementById("version-badge").textContent = "Descarga oficial disponible";
         document.getElementById("release-meta").innerHTML =
-          `Consulta y descarga la última versión directamente en <a href="${FALLBACK_URL}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.`;
-        renderList("host-downloads", []);
-        renderList("full-downloads", []);
+          `Disponible en <a href="${FALLBACK_URL}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>`;
+        const btn = document.getElementById("auto-download-btn");
+        btn.classList.remove("disabled");
+        btn.href = FALLBACK_URL;
+        btn.target = "_blank";
+        btn.rel = "noopener noreferrer";
+        document.getElementById("auto-download-icon").innerHTML = platform.icon || ICONS.download;
+        document.getElementById("auto-download-label").textContent = "Descargar última versión";
+        document.getElementById("detected-note").textContent = platform.name
+          ? `Sistema detectado: ${platform.name}`
+          : "";
+        for (const id of [
+          "dl-win-full", "dl-win-host",
+          "dl-mac-arm64-full", "dl-mac-arm64-host",
+          "dl-mac-x64-full", "dl-mac-x64-host"
+        ]) {
+          renderBucket(id, []);
+        }
+        highlightDetectedCard(platform);
       }
 
-      async function loadLatest() {
+      async function init() {
+        const platform = await detectPlatform();
+
         try {
           const cachedRaw = sessionStorage.getItem(CACHE_KEY);
           if (cachedRaw) {
             const cached = JSON.parse(cachedRaw);
             if (Date.now() - cached.savedAt < CACHE_TTL_MS && cached.data) {
-              renderRelease(cached.data);
+              renderRelease(cached.data, platform);
               return;
             }
           }
@@ -461,13 +830,13 @@
           try {
             sessionStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
           } catch (_) {}
-          renderRelease(data);
+          renderRelease(data, platform);
         } catch (_) {
-          renderFallback();
+          renderFallback(platform);
         }
       }
 
-      loadLatest();
+      init();
     })();
   </script>
 </body>
