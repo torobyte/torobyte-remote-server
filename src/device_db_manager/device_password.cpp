@@ -93,19 +93,24 @@ bool ValidInput(const std::string& password) {
 }
 
 std::string Generate() {
-  constexpr char alphabet[] =
-      "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  constexpr char alphabet[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+  constexpr size_t alphabet_size = sizeof(alphabet) - 1;  // 36
+  constexpr unsigned char unbiased_limit = 256 - (256 % alphabet_size);  // 252
   std::string result;
   constexpr size_t length = 6;
-  while (result.size() < length) {
-    std::array<unsigned char, 32> random{};
-    if (RAND_priv_bytes(random.data(), random.size()) != 1) return {};
-    for (auto byte : random) {
-      // 248 is the largest multiple of 62 below 256.
-      if (byte < 248 && result.size() < length) result += alphabet[byte % 62];
+  do {
+    result.clear();
+    while (result.size() < length) {
+      std::array<unsigned char, 32> random{};
+      if (RAND_priv_bytes(random.data(), random.size()) != 1) return {};
+      for (auto byte : random) {
+        if (byte < unbiased_limit && result.size() < length) {
+          result += alphabet[byte % alphabet_size];
+        }
+      }
+      OPENSSL_cleanse(random.data(), random.size());
     }
-    OPENSSL_cleanse(random.data(), random.size());
-  }
+  } while (result.find_first_not_of("0123456789") == std::string::npos);
   return result;
 }
 

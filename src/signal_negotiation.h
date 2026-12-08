@@ -74,6 +74,9 @@ class SignalNegotiation {
   bool change_password(websocketpp::connection_hdl hdl, const json& j,
                        const std::string& source_address = "",
                        const CredentialDispatch& dispatch = {});
+  bool set_personal_password(websocketpp::connection_hdl hdl, const json& j,
+                             const std::string& source_address = "",
+                             const CredentialDispatch& dispatch = {});
   bool turn_credentials(websocketpp::connection_hdl hdl, const json& j);
   bool client_info(websocketpp::connection_hdl hdl, const json& j);
   bool revoke_reconnect_credential(websocketpp::connection_hdl hdl);

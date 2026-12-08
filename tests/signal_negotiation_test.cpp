@@ -214,6 +214,75 @@ int main() {
                sent_messages[0].value("status", "") == "success",
            "device can log in again with its changed password");
 
+    // Verify generated passwords are strictly lowercase letters and digits.
+    const std::string generated_pw = DevicePassword::Generate();
+    expect(generated_pw.size() == 6 &&
+               generated_pw.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyz") ==
+                   std::string::npos,
+           "generated device password uses only lowercase letters and digits");
+
+    // Verify personal password works alongside the primary random password.
+    sent_messages.clear();
+    negotiation.set_personal_password(
+        relogin_hdl,
+        {{"type", "set_personal_password"},
+         {"request_id", "personal-1"},
+         {"personal_password", "MiClavePersonal2026"}});
+    expect(sent_messages.size() == 1 &&
+               sent_messages[0].value("status", "") == "success" &&
+               sent_messages[0].value("has_personal_password", false),
+           "device can set a separate personal password");
+
+    auto client_conn1 = std::make_shared<int>(5);
+    websocketpp::connection_hdl client_hdl(client_conn1);
+    transmission->BindUserToWsHandle("C-tech1", client_hdl);
+    sent_messages.clear();
+    negotiation.join_transmission(
+        client_hdl,
+        {{"type", "join_transmission"},
+         {"user_id", "C-tech1"},
+         {"transmission_id", offline_host.device_id + "@MiClavePersonal2026"}});
+    expect(sent_messages.size() == 1 &&
+               sent_messages[0].value("status", "") == "success",
+           "remote join succeeds with personal password");
+
+    auto client_conn2 = std::make_shared<int>(6);
+    websocketpp::connection_hdl client_hdl2(client_conn2);
+    transmission->BindUserToWsHandle("C-tech2", client_hdl2);
+    sent_messages.clear();
+    negotiation.join_transmission(
+        client_hdl2,
+        {{"type", "join_transmission"},
+         {"user_id", "C-tech2"},
+         {"transmission_id", offline_host.device_id + "@" + new_password}});
+    expect(sent_messages.size() == 1 &&
+               sent_messages[0].value("status", "") == "success",
+           "remote join still succeeds with primary random password");
+
+    sent_messages.clear();
+    negotiation.set_personal_password(
+        relogin_hdl,
+        {{"type", "set_personal_password"},
+         {"request_id", "personal-clear"},
+         {"personal_password", ""}});
+    expect(sent_messages.size() == 1 &&
+               sent_messages[0].value("status", "") == "success" &&
+               !sent_messages[0].value("has_personal_password", true),
+           "device can clear its personal password");
+
+    auto client_conn3 = std::make_shared<int>(7);
+    websocketpp::connection_hdl client_hdl3(client_conn3);
+    transmission->BindUserToWsHandle("C-tech3", client_hdl3);
+    sent_messages.clear();
+    negotiation.join_transmission(
+        client_hdl3,
+        {{"type", "join_transmission"},
+         {"user_id", "C-tech3"},
+         {"transmission_id", offline_host.device_id + "@MiClavePersonal2026"}});
+    expect(sent_messages.size() == 1 &&
+               sent_messages[0].value("status", "") == "failed",
+           "cleared personal password is rejected on remote join");
+
   }
 
   std::filesystem::remove(db_path);

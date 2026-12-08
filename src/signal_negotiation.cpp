@@ -230,21 +230,35 @@ void SignalNegotiation::AuthenticateDevice(
   }
   const auto identity = transmission_manager_->GetUserId(hdl);
   const auto record = device_db_manager_->ReadPassword(device_id);
+  const auto personal_record =
+      operation == DeviceAuthLimiter::Operation::RemoteConnection
+          ? device_db_manager_->ReadPersonalPassword(device_id)
+          : std::nullopt;
   RunCredentialWork(
       hdl, source_address, failure,
-      [this, hdl, source_address, device_id, password, record, identity,
-       controller, source_key, pair_key, failure, bind_login_key, operation,
-       on_verified = std::move(on_verified)]() -> std::function<void()> {
+      [this, hdl, source_address, device_id, password, record, personal_record,
+       identity, controller, source_key, pair_key, failure, bind_login_key,
+       operation, on_verified = std::move(on_verified)]()
+          -> std::function<void()> {
         std::optional<DevicePasswordRecord> verified;
+        bool matched_personal = false;
         const auto manual = device_db_manager_->PasswordRiskDelay(source_address, controller);
         DeviceAuthLimiter::Result result{false, manual.value_or(1)};
         if (manual && *manual == 0)
           result = device_auth_limiter_->Verify(source_key, pair_key, [&] {
               verified = DevicePassword::Verify(record, password);
-              return verified.has_value();
+              if (verified.has_value()) return true;
+              if (personal_record.has_value()) {
+                auto p = DevicePassword::Verify(personal_record, password);
+                if (p.has_value()) {
+                  matched_personal = true;
+                  return true;
+                }
+              }
+              return false;
             }, operation);
-        return [this, hdl, source_address, device_id, controller, record, identity, verified, result,
-                unavailable = !manual,
+        return [this, hdl, source_address, device_id, controller, record, identity,
+                verified, matched_personal, result, unavailable = !manual,
                 failure = failure, on_verified, bind_login_key]() mutable {
           if (hdl.expired() ||
               transmission_manager_->GetUserId(hdl) != identity)
@@ -257,11 +271,15 @@ void SignalNegotiation::AuthenticateDevice(
               unavailable = !current;
             }
           }
-          if (result.authenticated && record && verified &&
+          const bool primary_ok =
+              result.authenticated && record && verified &&
               device_db_manager_->CommitPassword(device_id, *record,
                                                  *verified) &&
               (bind_login_key.empty() || device_db_manager_->BindLoginPublicKey(
-                  device_id, *verified, bind_login_key))) {
+                  device_id, *verified, bind_login_key));
+          const bool personal_ok =
+              result.authenticated && matched_personal && bind_login_key.empty();
+          if (primary_ok || personal_ok) {
             on_verified();
           } else {
             if (result.retry_after > 0) {
@@ -475,7 +493,10 @@ bool SignalNegotiation::CompleteLogin(websocketpp::connection_hdl hdl,
     }
     json message = {{"type", "login"},
                     {"user_id", return_host_id},
-                    {"status", "success"}};
+                    {"status", "success"},
+                    {"has_personal_password",
+                     device_db_manager_->ReadPersonalPassword(ret_host_id)
+                         .has_value()}};
     if (!login_key->empty()) message["device_key_version"] = 1;
     const auto version = j.find("reconnect_version");
     if (reconnect_expires) {
@@ -1183,6 +1204,68 @@ bool SignalNegotiation::change_password(websocketpp::connection_hdl hdl,
                 password_change_result_order_.pop_front();
               }
               LOG_INFO("Authenticated client [{}] changed its device password",
+                       user_id);
+            }
+            send_msg_(hdl, message);
+          };
+        },
+        dispatch);
+    return true;
+  }
+  send_msg_(hdl, message);
+  return true;
+}
+
+bool SignalNegotiation::set_personal_password(
+    websocketpp::connection_hdl hdl, const json& j,
+    const std::string& source_address, const CredentialDispatch& dispatch) {
+  json message = {{"type", "set_personal_password"}, {"status", "fail"}};
+  std::string request_id;
+  if (!GetStringField(j, "request_id", request_id) || request_id.empty() ||
+      request_id.size() > 128 || request_id.find('\0') != std::string::npos) {
+    message["reason"] = "Missing or invalid request ID";
+    send_msg_(hdl, message);
+    return true;
+  }
+  message["request_id"] = request_id;
+  const std::string user_id = transmission_manager_->GetUserId(hdl);
+  message["user_id"] = user_id;
+  std::string personal_password;
+  if (user_id.empty()) {
+    message["reason"] = "Not authenticated";
+  } else if (user_id.rfind("C-", 0) == 0 || IsTemporaryControllerId(user_id)) {
+    message["reason"] = "Personal password is not allowed for this identity";
+  } else if (!GetStringField(j, "personal_password", personal_password)) {
+    message["reason"] = "Missing personal password";
+  } else if (personal_password.empty()) {
+    if (!device_db_manager_->SetPersonalPassword(user_id, std::nullopt)) {
+      message["reason"] = "Failed to clear personal password";
+    } else {
+      message["status"] = "success";
+      message["has_personal_password"] = false;
+      LOG_INFO("Authenticated client [{}] cleared its personal password",
+               user_id);
+    }
+  } else if (personal_password.size() < 6 || personal_password.size() > 32 ||
+             !DevicePassword::ValidInput(personal_password)) {
+    message["reason"] = "Password must contain between 6 and 32 characters";
+  } else {
+    RunCredentialWork(
+        hdl, source_address, message,
+        [this, hdl, user_id, personal_password, message]()
+            -> std::function<void()> {
+          const auto hashed = DevicePassword::Hash(personal_password);
+          return [this, hdl, user_id, hashed, message = message]() mutable {
+            if (hdl.expired() ||
+                transmission_manager_->GetUserId(hdl) != user_id)
+              return;
+            if (!hashed ||
+                !device_db_manager_->SetPersonalPassword(user_id, *hashed)) {
+              message["reason"] = "Failed to save personal password";
+            } else {
+              message["status"] = "success";
+              message["has_personal_password"] = true;
+              LOG_INFO("Authenticated client [{}] updated its personal password",
                        user_id);
             }
             send_msg_(hdl, message);

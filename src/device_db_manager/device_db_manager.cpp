@@ -446,6 +446,8 @@ void DeviceDBManager::InitDB() {
   EnsureIntegerColumn(db_, "device_presence", "online_since");
   EnsureTextColumn(db_, "device_presence", "client_version");
   EnsureTextColumn(db_, "device_presence", "client_platform");
+  EnsureTextColumn(db_, "devices", "personal_password_salt");
+  EnsureTextColumn(db_, "devices", "personal_password_hash");
 
   const char* sql_presence_backfill =
       "UPDATE device_presence SET online_since = updated_at "
@@ -822,6 +824,60 @@ std::optional<DevicePasswordRecord> DeviceDBManager::ReadPassword(
     result = DevicePasswordRecord{ColumnText(stmt, 0), ColumnText(stmt, 1)};
   sqlite3_finalize(stmt);
   return result;
+}
+
+std::optional<DevicePasswordRecord> DeviceDBManager::ReadPersonalPassword(
+    const std::string& device_id) {
+  if (device_id.empty() || device_id.size() > 128 ||
+      device_id.find('\0') != std::string::npos)
+    return std::nullopt;
+  std::lock_guard<std::recursive_mutex> lock(db_mutex_);
+  if (!db_) return std::nullopt;
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(
+          db_,
+          "SELECT personal_password_salt,personal_password_hash FROM devices "
+          "WHERE device_id=?;",
+          -1, &stmt, nullptr) != SQLITE_OK)
+    return std::nullopt;
+  sqlite3_bind_text(stmt, 1, device_id.c_str(), -1, SQLITE_TRANSIENT);
+  std::optional<DevicePasswordRecord> result;
+  if (sqlite3_step(stmt) == SQLITE_ROW) {
+    std::string salt = ColumnText(stmt, 0);
+    std::string hash = ColumnText(stmt, 1);
+    if (!salt.empty() && !hash.empty()) {
+      result = DevicePasswordRecord{std::move(salt), std::move(hash)};
+    }
+  }
+  sqlite3_finalize(stmt);
+  return result;
+}
+
+bool DeviceDBManager::SetPersonalPassword(
+    const std::string& device_id,
+    const std::optional<DevicePasswordRecord>& record) {
+  if (device_id.empty() || device_id.size() > 128 ||
+      device_id.find('\0') != std::string::npos)
+    return false;
+  if (record && !DevicePassword::IsCurrent(*record)) return false;
+  std::lock_guard<std::recursive_mutex> lock(db_mutex_);
+  if (!db_) return false;
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(
+          db_,
+          "UPDATE devices SET personal_password_salt=?,personal_password_hash=? "
+          "WHERE device_id=?;",
+          -1, &stmt, nullptr) != SQLITE_OK)
+    return false;
+  const std::string empty;
+  const std::string& salt = record ? record->salt : empty;
+  const std::string& hash = record ? record->hash : empty;
+  sqlite3_bind_text(stmt, 1, salt.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 2, hash.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 3, device_id.c_str(), -1, SQLITE_TRANSIENT);
+  const bool ok = sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db_) == 1;
+  sqlite3_finalize(stmt);
+  return ok;
 }
 
 std::optional<std::string> DeviceDBManager::ReadLoginPublicKey(

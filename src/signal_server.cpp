@@ -1945,6 +1945,10 @@ void SignalServer::ProcessMessage(
         valid = signal_negotiation_->change_password(hdl, j, state->source_address,
                                              dispatch);
         break;
+      case "set_personal_password"_H:
+        valid = signal_negotiation_->set_personal_password(
+            hdl, j, state->source_address, dispatch);
+        break;
       case "turn_credentials"_H:
         valid = signal_negotiation_->turn_credentials(hdl, j);
         break;

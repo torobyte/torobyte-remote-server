@@ -112,6 +112,11 @@ class DeviceDBManager {
   // SQLite mutex. The signaling worker rechecks identity before committing.
   std::optional<DevicePasswordRecord> ReadPassword(
       const std::string& device_id);
+  std::optional<DevicePasswordRecord> ReadPersonalPassword(
+      const std::string& device_id);
+  bool SetPersonalPassword(
+      const std::string& device_id,
+      const std::optional<DevicePasswordRecord>& record);
   bool CommitPassword(const std::string& device_id,
                       const DevicePasswordRecord& expected,
                       const DevicePasswordRecord& replacement);
