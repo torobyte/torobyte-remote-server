@@ -6,13 +6,14 @@
   </picture>
 
   <h1>Torobyte Remote Server</h1>
-  <p><strong>Servidor propio de señalización WSS, panel de administración y relay TURN (Coturn) para <a href="https://github.com/torobyte/torobyte-remote">Torobyte Remote</a>.</strong></p>
+  <p><strong>Servidor propio de señalización WSS, Portal de Equipos, Panel de Administración y relay TURN (Coturn) para <a href="https://github.com/torobyte/torobyte-remote">Torobyte Remote</a>.</strong></p>
 
   <p>
-    <a href="#despliegue-rápido-con-docker">Despliegue rápido</a> ·
+    <a href="#instalación-automática-en-1-comando">Instalación automática</a> ·
+    <a href="#actualización-rápida">Actualización</a> ·
     <a href="#puertos-necesarios">Puertos</a> ·
-    <a href="#certificado-tls-y-dominio">Certificado TLS</a> ·
-    <a href="#panel-de-administración">Panel Admin</a> ·
+    <a href="#despliegue-manual-con-docker">Despliegue manual</a> ·
+    <a href="#seguridad-y-cifrado">Seguridad</a> ·
     <a href="https://github.com/torobyte/torobyte-remote">Cliente Torobyte Remote</a>
   </p>
 
@@ -27,12 +28,49 @@
 
 ## Descripción general
 
-**Torobyte Remote Server** provee la infraestructura propia de señalización y relay TURN para **[Torobyte Remote](https://github.com/torobyte/torobyte-remote)**, basado en [CrossDesk Server](https://github.com/kunkundi/crossdesk-server).
+**Torobyte Remote Server** provee la infraestructura propia de señalización, cuentas de técnicos y relay TURN para **[Torobyte Remote](https://github.com/torobyte/torobyte-remote)**, basado en [CrossDesk Server](https://github.com/kunkundi/crossdesk-server).
 
 Incluye:
-- **Servidor de señalización WebSocket seguro (WSS)** para asignación de IDs de 9 dígitos, descubrimiento de pares y negociación P2P.
+- **Servidor de señalización WebSocket seguro (WSS / TLS)** para asignación de IDs de 9 dígitos, estado en línea y negociación P2P.
 - **Servidor Coturn (STUN/TURN)** integrado en Docker Compose con credenciales temporales firmadas para garantizar conexión incluso detrás de NAT estrictos o firewalls corporativos.
-- **Panel web de administración** opcional (con logo de Torobyte) para monitorear dispositivos, sesiones activas y anuncios.
+- **Portal de Equipos (`/portal`)** con carpetas por empresa, carpetas compartidas entre técnicos, **★ Favoritos** sincronizados y bóveda cifrada (`AES-256-GCM`).
+- **Panel de Administración (`/admin`)** para gestionar técnicos, dispositivos, respaldos FTP/FTPS y anuncios.
+- **Landing de descargas (`/`)** con detección automática de sistema operativo conectada a GitHub Releases.
+
+---
+
+<a id="instalación-automática-en-1-comando"></a>
+
+## Instalación automática en 1 comando (VPS Ubuntu / Debian)
+
+Ideal para desplegar un servidor nuevo desde cero. Antes de ejecutarlo, apunta el registro **DNS `A`** de tu dominio o subdominio (por ejemplo `remoto.tudominio.com`) hacia la IP pública de tu VPS.
+
+Ejecuta este único comando en el terminal del servidor:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/torobyte/torobyte-remote-server/main/deploy/install-torobyte-server.sh | sudo bash
+```
+
+### ¿Qué automatiza el instalador?
+1. **Detecta automáticamente** la IP pública (`EXTERNAL_IP`) y la IP privada (`INTERNAL_IP`) del VPS.
+2. **Solicita tu dominio o subdominio** y verifica si el DNS ya resuelve a la IP del servidor.
+3. **Instala todas las dependencias:** Docker Engine + Docker Compose, Nginx, Certbot y Firewall UFW.
+4. **Emite e instala el certificado SSL Let's Encrypt** y crea un *hook* de renovación automática en `/etc/letsencrypt/renewal-hooks/deploy/torobyte-remote.sh` para recargar certificados y contenedores sin intervención.
+5. **Configura Nginx** como proxy inverso HTTPS (`443 → 9099` con soporte WebSocket) y abre los puertos necesarios en UFW.
+6. **Genera automáticamente** los secretos de Coturn y una **contraseña aleatoria segura de 16 caracteres** para el usuario `admin`.
+7. **Levanta los contenedores** en `/opt/torobyte-server` y muestra en pantalla (y guarda en `/opt/torobyte-server/CREDENCIALES.txt` con permisos `600`) las URLs, usuario y clave generados.
+
+---
+
+<a id="actualización-rápida"></a>
+
+## Actualización rápida
+
+Para actualizar a la última imagen publicada en GHCR sin perder datos ni configuración:
+
+```bash
+cd /opt/torobyte-server && sudo docker compose pull crossdesk-server && sudo docker compose up -d crossdesk-server && sudo docker compose ps
+```
 
 ---
 
@@ -40,25 +78,26 @@ Incluye:
 
 ## Puertos necesarios
 
-Abre estos puertos en el firewall de tu VPS Linux (Ubuntu 22.04/24.04 o Debian 12):
+El instalador automático configura estos puertos en **UFW** (asegúrate de permitirlos también en el firewall externo de tu proveedor cloud si aplica):
 
 | Puerto | Protocolo | Servicio |
 | --- | --- | --- |
-| `9099` *(o `443` detrás de Caddy/Nginx)* | TCP | Señalización WSS y panel web |
+| `80` / `443` | TCP | Nginx HTTPS (Portal, Admin, Descargas y validación Let's Encrypt) |
+| `9099` | TCP | Señalización WSS (TLS) |
 | `3478` | TCP y UDP | Coturn STUN / TURN |
-| `50000–60000` | UDP | Rango de puertos de media TURN |
+| `50000–60000` | UDP | Rango de puertos de media WebRTC / TURN |
 
 ---
 
-<a id="despliegue-rápido-con-docker"></a>
+<a id="despliegue-manual-con-docker"></a>
 
-## Despliegue rápido con Docker
+## Despliegue manual con Docker
 
-En tu servidor Linux con Docker Engine y el plugin `docker compose`:
+Si prefieres instalar manualmente en tu propio servidor Linux con Docker Engine y `docker compose`:
 
 ```bash
-git clone https://github.com/torobyte/torobyte-remote-server.git
-cd torobyte-remote-server
+git clone https://github.com/torobyte/torobyte-remote-server.git /opt/torobyte-server
+cd /opt/torobyte-server
 cp .env.example .env
 
 # Genera dos secretos aleatorios distintos para .env:
@@ -66,28 +105,7 @@ openssl rand -hex 32
 openssl rand -hex 32
 ```
 
-Edita `.env` con tus datos:
-
-```env
-EXTERNAL_IP=TU_IP_PUBLICA
-INTERNAL_IP=TU_IP_PRIVADA_O_PUBLICA
-CROSSDESK_SERVER_PORT=9099
-CROSSDESK_IMAGE=ghcr.io/torobyte/torobyte-remote-server:latest
-
-COTURN_PORT=3478
-MIN_PORT=50000
-MAX_PORT=60000
-COTURN_REALM=torobyte
-COTURN_PUBLIC_HOST=remote.torobyte.com
-COTURN_AUTH_SECRET=<primer_secreto_generado>
-COTURN_STATELESS_NONCE_SECRET=<segundo_secreto_generado>
-
-# Opcional: habilita el panel de administración web
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=<contraseña_segura>
-```
-
-Valida e inicia los contenedores:
+Edita `.env` con tus datos (`EXTERNAL_IP`, `INTERNAL_IP`, `COTURN_PUBLIC_HOST`, `COTURN_AUTH_SECRET`, `COTURN_STATELESS_NONCE_SECRET`, `ADMIN_USERNAME` y `ADMIN_PASSWORD`) y levanta el stack:
 
 ```bash
 sudo docker compose config -q
@@ -96,22 +114,20 @@ sudo docker compose up -d
 sudo docker compose ps
 ```
 
----
+### Restaurar desde un respaldo
 
-<a id="certificado-tls-y-dominio"></a>
-
-## Certificado TLS y dominio
-
-- **Producción (recomendado):** apunta un subdominio (por ejemplo `remote.torobyte.com`) a tu VPS y usa un certificado válido de **Let's Encrypt** (ya sea montando el certificado en `/var/lib/crossdesk/certs/` o colocando **Caddy / Nginx** delante en el puerto `443` con proxy WebSocket). Con un certificado público válido **ningún cliente Mac ni Windows necesita instalar certificados raíz manualmente**.
-- **Pruebas con IP (autofirmado):** al arrancar por primera vez sin certificados propios, el contenedor genera un certificado autofirmado en `/var/lib/crossdesk/certs/`. Para conectar clientes en ese modo debes confiar el archivo `api.crossdesk.cn_root.crt` en cada equipo cliente.
+Si necesitas restaurar una copia de seguridad generada desde el panel de administración, utiliza el script incluido en [`deploy/restore-torobyte.sh`](deploy/restore-torobyte.sh).
 
 ---
 
-<a id="panel-de-administración"></a>
+<a id="seguridad-y-cifrado"></a>
 
-## Panel de administración
+## Seguridad y cifrado
 
-Si defines `ADMIN_USERNAME` y `ADMIN_PASSWORD` en `.env`, el panel de administración de **Torobyte Remote Server** queda disponible en `https://<tu-servidor>:9099/admin` (o en el puerto configurado en `CROSSDESK_ADMIN_PORT`).
+- **Sesiones remotas cifradas de extremo a extremo (E2EE):** video, audio, entrada remota, archivos, chat y llamadas de voz/cámara usan **DTLS-SRTP (AES)** negociado directamente entre los extremos; el servidor relay TURN no puede descifrar el contenido.
+- **Señalización y paneles sobre TLS 1.2/1.3 (`WSS / HTTPS`)** con certificados válidos de Let's Encrypt.
+- **Bóveda de contraseñas cifrada (`AES-256-GCM`):** las contraseñas de equipos guardados en `/portal` se cifran en disco con clave local del servidor.
+- **Aislamiento de red TURN:** Coturn bloquea destinos RFC 1918 y metadatos cloud (`--denied-peer-ip`) para evitar abusos de relay interno.
 
 ---
 
