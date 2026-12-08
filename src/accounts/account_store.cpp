@@ -260,6 +260,7 @@ void AccountStore::InitSchema() {
       device_id TEXT NOT NULL,
       password_enc TEXT NOT NULL DEFAULT '',
       notes TEXT NOT NULL DEFAULT '',
+      is_favorite INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -286,6 +287,10 @@ void AccountStore::InitSchema() {
     CREATE INDEX IF NOT EXISTS idx_shares_target ON folder_shares(shared_with_user_id);
     CREATE INDEX IF NOT EXISTS idx_devices_folder ON saved_devices(folder_id);
   )SQL");
+  sqlite3_exec(
+      db_,
+      "ALTER TABLE saved_devices ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;",
+      nullptr, nullptr, nullptr);
 }
 
 std::string AccountStore::EncryptSecret(const std::string& plaintext) const {
@@ -1003,10 +1008,10 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
 
     StmtGuard gd;
     const char* dev_sql = R"SQL(
-      SELECT id, folder_id, name, device_id, password_enc, notes, created_at, updated_at
+      SELECT id, folder_id, name, device_id, password_enc, notes, is_favorite, created_at, updated_at
       FROM saved_devices
       WHERE folder_id = ?
-      ORDER BY LOWER(name) ASC, id ASC;
+      ORDER BY is_favorite DESC, LOWER(name) ASC, id ASC;
     )SQL";
     if (sqlite3_prepare_v2(db_, dev_sql, -1, &gd.stmt, nullptr) == SQLITE_OK) {
       sqlite3_bind_int64(gd.stmt, 1, folder.id);
@@ -1018,8 +1023,9 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
         d.device_id = ColumnText(gd.stmt, 3);
         d.password = DecryptSecret(ColumnText(gd.stmt, 4));
         d.notes = ColumnText(gd.stmt, 5);
-        d.created_at = sqlite3_column_int64(gd.stmt, 6);
-        d.updated_at = sqlite3_column_int64(gd.stmt, 7);
+        d.is_favorite = sqlite3_column_int(gd.stmt, 6) != 0;
+        d.created_at = sqlite3_column_int64(gd.stmt, 7);
+        d.updated_at = sqlite3_column_int64(gd.stmt, 8);
         folder.devices.push_back(std::move(d));
       }
     }
@@ -1368,6 +1374,47 @@ bool AccountStore::DeleteDevice(int64_t user_id, int64_t device_row_id,
     return false;
   }
   sqlite3_bind_int64(g.stmt, 1, device_row_id);
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  return true;
+}
+
+bool AccountStore::SetDeviceFavorite(int64_t user_id, int64_t device_row_id,
+                                     bool is_favorite, std::string* error) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  int64_t folder_id = 0;
+  {
+    StmtGuard q;
+    if (sqlite3_prepare_v2(db_,
+                           "SELECT folder_id FROM saved_devices WHERE id = ?;",
+                           -1, &q.stmt, nullptr) != SQLITE_OK) {
+      if (error) *error = "db_error";
+      return false;
+    }
+    sqlite3_bind_int64(q.stmt, 1, device_row_id);
+    if (sqlite3_step(q.stmt) != SQLITE_ROW) {
+      if (error) *error = "not_found";
+      return false;
+    }
+    folder_id = sqlite3_column_int64(q.stmt, 0);
+  }
+  if (!CanEditFolderLocked(user_id, folder_id)) {
+    if (error) *error = "forbidden";
+    return false;
+  }
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "UPDATE saved_devices SET is_favorite = ?, updated_at = ? WHERE id = ?;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  sqlite3_bind_int(g.stmt, 1, is_favorite ? 1 : 0);
+  sqlite3_bind_int64(g.stmt, 2, NowSeconds());
+  sqlite3_bind_int64(g.stmt, 3, device_row_id);
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return false;

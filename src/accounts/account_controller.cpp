@@ -253,6 +253,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                                 {"password", dev.password},
                                 {"has_password", !dev.password.empty()},
                                 {"notes", dev.notes},
+                                {"is_favorite", dev.is_favorite},
                                 {"online", online}});
       }
       folders_json.push_back(
@@ -406,6 +407,20 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
               GetStr(body, "name"), GetStr(body, "device_id"),
               GetStr(body, "password"), GetBool(body, "keep_password", false),
               GetStr(body, "notes"), &err)) {
+        return ErrorResponse(ErrorStatus(err), err);
+      }
+      return JsonResponse(200, {{"ok", true}});
+    }
+
+    // POST /api/account/devices/<id>/favorite
+    if (parts.size() == 5 && parts[4] == "favorite" && request.method == "POST") {
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) {
+        return ErrorResponse(400, "invalid_json");
+      }
+      std::string err;
+      if (!store_->SetDeviceFavorite(user->id, dev_row_id,
+                                     GetBool(body, "is_favorite", false), &err)) {
         return ErrorResponse(ErrorStatus(err), err);
       }
       return JsonResponse(200, {{"ok", true}});

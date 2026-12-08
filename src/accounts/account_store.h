@@ -34,6 +34,7 @@ struct AccountSavedDevice {
   std::string device_id;
   std::string password;
   std::string notes;
+  bool is_favorite = false;
   int64_t created_at = 0;
   int64_t updated_at = 0;
 };
@@ -140,6 +141,8 @@ class AccountStore {
                     const std::string& password, bool keep_password,
                     const std::string& notes, std::string* error);
   bool DeleteDevice(int64_t user_id, int64_t device_row_id, std::string* error);
+  bool SetDeviceFavorite(int64_t user_id, int64_t device_row_id,
+                         bool is_favorite, std::string* error);
 
   static std::string NormalizeUsername(const std::string& raw);
   static bool ValidUsername(const std::string& normalized);
