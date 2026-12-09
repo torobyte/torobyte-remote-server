@@ -47,6 +47,7 @@
       account_disabled: "Esta cuenta está deshabilitada.",
       plan_expired: "Tu licencia venció. Contacta al administrador para renovarla.",
       device_limit_reached: "Alcanzaste el límite de equipos de tu plan actual.",
+      duplicate_device_id: "Ya existe un equipo registrado con ese mismo ID en tu cuenta.",
       slug_taken: "Ese identificador de enlace ya está en uso por otro técnico.",
       invalid_slug: "El identificador debe tener entre 3 y 48 caracteres (letras, números o guiones).",
       too_many_attempts: "Demasiados intentos fallidos. Espera unos minutos.",
@@ -643,6 +644,17 @@
       keep_password: rowId > 0 && pw === "" && hadPw,
       notes: $("dev-notes").value.trim(),
     };
+    const normId = payload.device_id.replace(/\D/g, "");
+    if (normId.length === 9) {
+      for (const f of folders || []) {
+        for (const d of f.devices || []) {
+          if (d.id !== rowId && String(d.device_id || "").replace(/\D/g, "") === normId) {
+            showPortalAlert(`Ya existe un equipo con el ID ${formatId(normId)} («${d.name}» en ${f.name}). No se permiten duplicados.`);
+            return;
+          }
+        }
+      }
+    }
     try {
       if (rowId === 0) {
         await api("/api/account/devices", { method: "POST", body: JSON.stringify(payload) });

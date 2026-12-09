@@ -1373,6 +1373,26 @@ std::optional<int64_t> AccountStore::CreateDevice(
     if (error) *error = "forbidden";
     return std::nullopt;
   }
+  // Prevent duplicate 9-digit device IDs across all folders owned by the same account.
+  {
+    StmtGuard dup;
+    const char* dup_sql = R"SQL(
+      SELECT d.id
+      FROM saved_devices d
+      JOIN folders f ON f.id = d.folder_id
+      WHERE f.owner_user_id = (SELECT owner_user_id FROM folders WHERE id = ?)
+        AND d.device_id = ?
+      LIMIT 1;
+    )SQL";
+    if (sqlite3_prepare_v2(db_, dup_sql, -1, &dup.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(dup.stmt, 1, folder_id);
+      sqlite3_bind_text(dup.stmt, 2, device_id.c_str(), -1, SQLITE_TRANSIENT);
+      if (sqlite3_step(dup.stmt) == SQLITE_ROW) {
+        if (error) *error = "duplicate_device_id";
+        return std::nullopt;
+      }
+    }
+  }
   // Enforce commercial max_devices quota for the folder's owner account (0 = unlimited).
   {
     StmtGuard q;
@@ -1474,6 +1494,28 @@ bool AccountStore::UpdateDevice(int64_t user_id, int64_t device_row_id,
       !CanEditFolderLocked(user_id, final_folder_id)) {
     if (error) *error = "forbidden";
     return false;
+  }
+  // Prevent changing a device's ID to one that already exists in this account.
+  {
+    StmtGuard dup;
+    const char* dup_sql = R"SQL(
+      SELECT d.id
+      FROM saved_devices d
+      JOIN folders f ON f.id = d.folder_id
+      WHERE f.owner_user_id = (SELECT owner_user_id FROM folders WHERE id = ?)
+        AND d.device_id = ?
+        AND d.id != ?
+      LIMIT 1;
+    )SQL";
+    if (sqlite3_prepare_v2(db_, dup_sql, -1, &dup.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(dup.stmt, 1, final_folder_id);
+      sqlite3_bind_text(dup.stmt, 2, device_id.c_str(), -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int64(dup.stmt, 3, device_row_id);
+      if (sqlite3_step(dup.stmt) == SQLITE_ROW) {
+        if (error) *error = "duplicate_device_id";
+        return false;
+      }
+    }
   }
 
   const int64_t now = NowSeconds();

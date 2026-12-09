@@ -67,7 +67,7 @@ bool GetBool(const nlohmann::json& j, const char* key, bool fallback = false) {
 int ErrorStatus(const std::string& err) {
   if (err == "forbidden") return 403;
   if (err == "not_found" || err == "user_not_found") return 404;
-  if (err == "username_exists") return 409;
+  if (err == "username_exists" || err == "duplicate_device_id") return 409;
   if (err == "db_error" || err == "hash_failed" || err == "token_failed")
     return 500;
   return 400;
