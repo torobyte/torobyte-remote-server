@@ -1284,6 +1284,7 @@ AdminHttpResponse AdminController::HandleBranding(
                            {"download_win_url", b.download_win_url},
                            {"download_mac_url", b.download_mac_url},
                            {"footer_text", b.footer_text},
+                           {"guest_session_limit_seconds", b.guest_session_limit_seconds},
                            {"updated_at", b.updated_at}}}});
   }
   if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
@@ -1311,12 +1312,19 @@ AdminHttpResponse AdminController::HandleBranding(
   cfg.download_win_url = body.value("download_win_url", "");
   cfg.download_mac_url = body.value("download_mac_url", "");
   cfg.footer_text = body.value("footer_text", "");
+  cfg.guest_session_limit_seconds =
+      std::clamp(body.value("guest_session_limit_seconds", 60), 0, 86400);
   std::string err;
   if (!accounts_->SaveBrandingConfig(cfg, &err)) {
     return ErrorResponse(400, err.empty() ? "save_failed" : err);
   }
-  accounts_->RecordAuditLog("admin", "branding_update", cfg.brand_name,
-                            "Actualizó configuración de marca blanca");
+  accounts_->RecordAuditLog(
+      "admin", "branding_update", cfg.brand_name,
+      "Actualizó marca blanca y políticas (límite sin técnico: " +
+          (cfg.guest_session_limit_seconds == 0
+               ? std::string("Ilimitado")
+               : std::to_string(cfg.guest_session_limit_seconds) + "s") +
+          ")");
   return JsonResponse(200, {{"ok", true}});
 }
 

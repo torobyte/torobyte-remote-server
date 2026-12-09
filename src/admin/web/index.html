@@ -576,8 +576,24 @@
                 <label><span>URL descarga Windows (opcional, vacío = GitHub Releases)</span><input id="brand-win-url" maxlength="300" placeholder="https://..."></label>
                 <label><span>URL descarga macOS (opcional, vacío = GitHub Releases)</span><input id="brand-mac-url" maxlength="300" placeholder="https://..."></label>
                 <label><span>Texto pie de página</span><input id="brand-footer" maxlength="160" placeholder="Torobyte Servicios Informáticos"></label>
+                <div style="margin-top:8px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);">
+                  <label style="margin:0;">
+                    <span>Tiempo máximo de sesión sin cuenta de técnico (segundos)</span>
+                    <input id="brand-guest-limit" type="number" min="0" max="86400" step="1" value="60" placeholder="60">
+                  </label>
+                  <p class="muted" style="margin:6px 0 8px;font-size:12px;">
+                    Aplica únicamente cuando quien inicia el control remoto <strong>no</strong> ha iniciado sesión con cuenta de técnico. Los técnicos autenticados siempre tienen sesiones ilimitadas, incluso si el equipo remoto no está vinculado. Usa <code>0</code> para desactivar el límite.
+                  </p>
+                  <div class="quick-date-row">
+                    <button type="button" class="guest-limit-preset" data-seconds="60">1 min (60s)</button>
+                    <button type="button" class="guest-limit-preset" data-seconds="180">3 min (180s)</button>
+                    <button type="button" class="guest-limit-preset" data-seconds="300">5 min (300s)</button>
+                    <button type="button" class="guest-limit-preset" data-seconds="600">10 min (600s)</button>
+                    <button type="button" class="guest-limit-preset" data-seconds="0">Ilimitado (0)</button>
+                  </div>
+                </div>
                 <div style="display:flex;gap:10px;align-items:center;margin-top:6px;">
-                  <button id="branding-save" type="submit" class="primary">Guardar Marca Blanca</button>
+                  <button id="branding-save" type="submit" class="primary">Guardar Marca Blanca y Políticas</button>
                   <span id="branding-status" role="status"></span>
                 </div>
                 <div id="branding-error" class="error" role="alert"></div>
@@ -666,6 +682,7 @@
                   <option value="Starter">Starter</option>
                   <option value="Pro" selected>Pro</option>
                   <option value="Enterprise">Enterprise</option>
+                  <option value="De por vida">De por vida</option>
                   <option value="Trial">Prueba (Trial)</option>
                 </select>
               </label>
@@ -708,6 +725,7 @@
                   <option value="Starter">Starter</option>
                   <option value="Pro">Pro</option>
                   <option value="Enterprise">Enterprise</option>
+                  <option value="De por vida">De por vida</option>
                   <option value="Trial">Prueba (Trial)</option>
                 </select>
               </label>

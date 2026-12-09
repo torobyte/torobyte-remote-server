@@ -46,6 +46,7 @@ struct BrandingConfig {
   std::string download_win_url;
   std::string download_mac_url;
   std::string footer_text = "Torobyte Servicios Informáticos";
+  int guest_session_limit_seconds = 60;  // 0 = ilimitado
   int64_t updated_at = 0;
 };
 

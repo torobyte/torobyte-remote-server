@@ -24,7 +24,8 @@
 
 namespace {
 
-constexpr int64_t kSessionTtlSeconds = 30LL * 24 * 3600;
+constexpr int64_t kSessionTtlSeconds = 90LL * 24 * 3600;
+constexpr int64_t kSessionRenewThresholdSeconds = 45LL * 24 * 3600;
 constexpr int64_t kChatRetentionSeconds = 15LL * 24 * 3600;
 
 int64_t NowSeconds() {
@@ -353,6 +354,7 @@ void AccountStore::InitSchema() {
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN monthly_price_cents INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN notes TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN guest_session_limit_seconds INTEGER NOT NULL DEFAULT 60;", nullptr, nullptr, nullptr);
   PurgeExpiredChatLocked();
 }
 
@@ -534,7 +536,8 @@ std::optional<AccountUser> AccountStore::CreateAccount(
   const std::string company = Trim(meta.company_name).substr(0, 80);
   const std::string plan = Trim(meta.plan_name).empty() ? "Pro" : Trim(meta.plan_name).substr(0, 40);
   const int64_t max_dev = std::max<int64_t>(0, meta.max_devices);
-  const int64_t exp_at = std::max<int64_t>(0, meta.expires_at);
+  const bool is_lifetime = (plan == "De por vida" || plan == "de por vida" || plan == "Lifetime");
+  const int64_t exp_at = is_lifetime ? 0 : std::max<int64_t>(0, meta.expires_at);
   const int64_t price_c = std::max<int64_t>(0, meta.monthly_price_cents);
   const std::string notes = Trim(meta.notes).substr(0, 500);
 
@@ -661,7 +664,8 @@ bool AccountStore::UpdateAccount(int64_t user_id,
     const std::string company = Trim(meta->company_name).substr(0, 80);
     const std::string plan = Trim(meta->plan_name).empty() ? "Pro" : Trim(meta->plan_name).substr(0, 40);
     const int64_t max_dev = std::max<int64_t>(0, meta->max_devices);
-    const int64_t exp_at = std::max<int64_t>(0, meta->expires_at);
+    const bool is_lifetime = (plan == "De por vida" || plan == "de por vida" || plan == "Lifetime");
+    const int64_t exp_at = is_lifetime ? 0 : std::max<int64_t>(0, meta->expires_at);
     const int64_t price_c = std::max<int64_t>(0, meta->monthly_price_cents);
     const std::string notes = Trim(meta->notes).substr(0, 500);
     StmtGuard gm;
@@ -823,7 +827,7 @@ std::optional<AccountUser> AccountStore::Authenticate(const std::string& token) 
   StmtGuard g;
   const char* sql = R"SQL(
     SELECT u.id, u.username, u.display_name, u.active, u.created_at, u.updated_at,
-           u.company_name, u.plan_name, u.max_devices, u.expires_at
+           u.company_name, u.plan_name, u.max_devices, u.expires_at, s.expires_at
     FROM sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1
@@ -850,6 +854,17 @@ std::optional<AccountUser> AccountStore::Authenticate(const std::string& token) 
   if (u.plan_name.empty()) u.plan_name = "Pro";
   u.max_devices = sqlite3_column_int64(g.stmt, 8);
   u.expires_at = sqlite3_column_int64(g.stmt, 9);
+  const int64_t sess_exp = sqlite3_column_int64(g.stmt, 10);
+  // Sliding session renewal so active technicians never lose their session unexpectedly.
+  if (sess_exp - now < kSessionRenewThresholdSeconds) {
+    StmtGuard renew;
+    if (sqlite3_prepare_v2(db_, "UPDATE sessions SET expires_at = ? WHERE token_hash = ?;",
+                           -1, &renew.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(renew.stmt, 1, now + kSessionTtlSeconds);
+      sqlite3_bind_text(renew.stmt, 2, token_hash.c_str(), -1, SQLITE_TRANSIENT);
+      sqlite3_step(renew.stmt);
+    }
+  }
   return u;
 }
 
@@ -1809,7 +1824,8 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
   if (sqlite3_prepare_v2(
           db_,
           "SELECT brand_name, tagline, primary_color, accent_color, logo_url, "
-          "support_email, support_url, download_win_url, download_mac_url, footer_text, updated_at "
+          "support_email, support_url, download_win_url, download_mac_url, footer_text, "
+          "guest_session_limit_seconds, updated_at "
           "FROM branding_settings WHERE id = 1;",
           -1, &g.stmt, nullptr) == SQLITE_OK &&
       sqlite3_step(g.stmt) == SQLITE_ROW) {
@@ -1827,7 +1843,9 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
     cfg.download_win_url = ColumnText(g.stmt, 7);
     cfg.download_mac_url = ColumnText(g.stmt, 8);
     cfg.footer_text = v(9, cfg.footer_text);
-    cfg.updated_at = sqlite3_column_int64(g.stmt, 10);
+    cfg.guest_session_limit_seconds =
+        std::clamp(sqlite3_column_int(g.stmt, 10), 0, 86400);
+    cfg.updated_at = sqlite3_column_int64(g.stmt, 11);
   }
   return cfg;
 }
@@ -1847,20 +1865,23 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   const std::string dwin = Trim(in.download_win_url).substr(0, 300);
   const std::string dmac = Trim(in.download_mac_url).substr(0, 300);
   const std::string footer = Trim(in.footer_text).substr(0, 160);
+  const int guest_limit = std::clamp(in.guest_session_limit_seconds, 0, 86400);
 
   std::lock_guard<std::mutex> lock(mutex_);
   StmtGuard g;
   if (sqlite3_prepare_v2(
           db_,
           "INSERT INTO branding_settings(id, brand_name, tagline, primary_color, accent_color, "
-          "logo_url, support_email, support_url, download_win_url, download_mac_url, footer_text, updated_at) "
-          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+          "logo_url, support_email, support_url, download_win_url, download_mac_url, footer_text, "
+          "guest_session_limit_seconds, updated_at) "
+          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
           "ON CONFLICT(id) DO UPDATE SET "
           "brand_name=excluded.brand_name, tagline=excluded.tagline, "
           "primary_color=excluded.primary_color, accent_color=excluded.accent_color, "
           "logo_url=excluded.logo_url, support_email=excluded.support_email, "
           "support_url=excluded.support_url, download_win_url=excluded.download_win_url, "
           "download_mac_url=excluded.download_mac_url, footer_text=excluded.footer_text, "
+          "guest_session_limit_seconds=excluded.guest_session_limit_seconds, "
           "updated_at=excluded.updated_at;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
@@ -1876,7 +1897,8 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   sqlite3_bind_text(g.stmt, 8, dwin.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 9, dmac.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 10, footer.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int64(g.stmt, 11, NowSeconds());
+  sqlite3_bind_int(g.stmt, 11, guest_limit);
+  sqlite3_bind_int64(g.stmt, 12, NowSeconds());
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return false;

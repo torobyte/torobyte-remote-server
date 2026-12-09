@@ -195,7 +195,8 @@
       const u = session.user;
       const plan = u.plan_name || "Pro";
       const quota = u.max_devices > 0 ? ` · ${totalDevices}/${u.max_devices}` : "";
-      $("plan-pill").textContent = `Plan ${plan}${quota}`;
+      const isLifetime = plan.toLowerCase() === "de por vida";
+      $("plan-pill").textContent = `${isLifetime ? "★ " : ""}Plan ${plan}${quota}`;
       $("plan-pill").classList.remove("hidden");
     }
 

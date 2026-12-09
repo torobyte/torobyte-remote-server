@@ -1141,6 +1141,7 @@ body:has(#login-view:not(.hidden)) .header-context { display: none; }
 .badge-plan.enterprise { background: #ede9fe; color: #6d28d9; }
 .badge-plan.starter { background: #f1f5f9; color: #475569; }
 .badge-plan.trial { background: #fef3c7; color: #b45309; }
+.badge-plan.de-por-vida { background: linear-gradient(135deg, #fef3c7, #fde68a); color: #92400e; border: 1px solid #f59e0b66; }
 
 .badge-state {
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px;

@@ -201,7 +201,8 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                          {"support_url", b.support_url},
                          {"download_win_url", b.download_win_url},
                          {"download_mac_url", b.download_mac_url},
-                         {"footer_text", b.footer_text}});
+                         {"footer_text", b.footer_text},
+                         {"guest_session_limit_seconds", b.guest_session_limit_seconds}});
   }
 
   // Soporte Rápido public routes:
@@ -489,7 +490,11 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     return JsonResponse(200, {{"user",
                                {{"id", user->id},
                                 {"username", user->username},
-                                {"display_name", user->display_name}}},
+                                {"display_name", user->display_name},
+                                {"company_name", user->company_name},
+                                {"plan_name", user->plan_name},
+                                {"max_devices", user->max_devices},
+                                {"expires_at", user->expires_at}}},
                               {"folders", folders_json}});
   }
 

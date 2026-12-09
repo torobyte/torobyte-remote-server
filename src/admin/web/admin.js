@@ -2736,7 +2736,7 @@
 
         const planCell = document.createElement('td');
         const planBadge = document.createElement('span');
-        const planKey = (account.plan_name || 'Pro').toLowerCase();
+        const planKey = (account.plan_name || 'Pro').toLowerCase().replace(/\s+/g, '-');
         planBadge.className = `badge-plan ${planKey}`;
         planBadge.textContent = account.plan_name || 'Pro';
         planCell.append(planBadge);
@@ -2890,6 +2890,12 @@
     accEl('edit-plus30')?.addEventListener('click', () => shiftEditExpiry(30));
     accEl('edit-plus365')?.addEventListener('click', () => shiftEditExpiry(365));
     accEl('edit-noexp')?.addEventListener('click', () => { accEl('edit-expires').value = ''; });
+    accEl('new-plan')?.addEventListener('change', () => {
+      if (accEl('new-plan').value === 'De por vida') accEl('new-expires').value = '';
+    });
+    accEl('edit-plan')?.addEventListener('change', () => {
+      if (accEl('edit-plan').value === 'De por vida') accEl('edit-expires').value = '';
+    });
     accEl('edit-cancel')?.addEventListener('click', closeAccountEdit);
     accsEl('refresh')?.addEventListener('click', loadAccounts);
     document.getElementById('accounts-search')?.addEventListener('input', renderAccounts);
@@ -3063,6 +3069,8 @@
         document.getElementById('brand-win-url').value = b.download_win_url || '';
         document.getElementById('brand-mac-url').value = b.download_mac_url || '';
         document.getElementById('brand-footer').value = b.footer_text || '';
+        const guestInput = document.getElementById('brand-guest-limit');
+        if (guestInput) guestInput.value = String(b.guest_session_limit_seconds ?? 60);
         updateBrandingPreview();
       } catch (error) {
         if (loginView.classList.contains('hidden')) setMessage('branding-error', error.message || 'No se pudo cargar Marca Blanca.');
@@ -3071,6 +3079,13 @@
 
     ['brand-name', 'brand-tagline', 'brand-primary', 'brand-accent', 'brand-logo-url', 'brand-footer']
       .forEach(id => document.getElementById(id)?.addEventListener('input', updateBrandingPreview));
+
+    document.querySelectorAll('.guest-limit-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = document.getElementById('brand-guest-limit');
+        if (input) input.value = String(btn.dataset.seconds ?? '60');
+      });
+    });
 
     document.getElementById('brand-logo-file')?.addEventListener('change', event => {
       const file = event.target.files?.[0];
@@ -3107,10 +3122,11 @@
             support_url: document.getElementById('brand-url').value.trim(),
             download_win_url: document.getElementById('brand-win-url').value.trim(),
             download_mac_url: document.getElementById('brand-mac-url').value.trim(),
-            footer_text: document.getElementById('brand-footer').value.trim()
+            footer_text: document.getElementById('brand-footer').value.trim(),
+            guest_session_limit_seconds: Math.max(0, Math.min(86400, parseInt(document.getElementById('brand-guest-limit')?.value ?? '60', 10) || 0))
           })
         });
-        setMessage('branding-status', 'Marca Blanca guardada correctamente.');
+        setMessage('branding-status', 'Marca Blanca y políticas guardadas correctamente.');
         applyAdminBranding();
       } catch (error) {
         setMessage('branding-error', error.message || 'No se pudo guardar Marca Blanca.');
