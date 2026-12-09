@@ -652,9 +652,12 @@
 
       function classifyAsset(name) {
         const lower = name.toLowerCase();
+        // Soporte Rápido se distribuye únicamente mediante el enlace personalizado de cada técnico (/sr/<slug>),
+        // nunca como instalador full predeterminado en la portada pública.
+        if (lower.includes("soporte-rapido") || lower.includes("quick-support")) return null;
         const isHost = lower.includes("-host-");
 
-        if (lower.includes("win-x64") && lower.endsWith(".exe")) {
+        if (lower.includes("win-x64") && lower.endsWith(".exe") && !lower.includes("portable")) {
           return {
             bucket: isHost ? "dl-win-host" : "dl-win-full",
             autoKey: isHost ? null : "win-x64",
@@ -674,7 +677,7 @@
             order: 2
           };
         }
-        if (lower.includes("win-x86") && lower.endsWith(".exe")) {
+        if (lower.includes("win-x86") && lower.endsWith(".exe") && !lower.includes("portable")) {
           return {
             bucket: isHost ? "dl-win-host" : "dl-win-full",
             autoKey: isHost ? null : "win-x86",
