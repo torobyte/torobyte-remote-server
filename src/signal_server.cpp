@@ -1990,6 +1990,57 @@ void SignalServer::ProcessMessage(
         }
         break;
       }
+      case "access_request"_H: {
+        const std::string from_id = transmission_manager_->GetUserId(hdl);
+        const std::string target_id = j.value("target_id", std::string{});
+        const std::string request_id = j.value("request_id", std::string{});
+        std::string requester_name = j.value("requester_name", std::string{});
+        if (from_id.empty() || target_id.empty() || request_id.empty() ||
+            target_id.size() > 32 || request_id.size() > 128) {
+          break;
+        }
+        if (requester_name.size() > 80) requester_name.resize(80);
+        auto target_hdl = transmission_manager_->GetWsHandle(target_id);
+        if (target_hdl.expired()) {
+          SendMsg(hdl, {{"type", "access_response"},
+                        {"request_id", request_id},
+                        {"from_id", target_id},
+                        {"accepted", false},
+                        {"reason", "offline"}});
+          valid = true;
+          break;
+        }
+        SendMsg(target_hdl, {{"type", "access_request"},
+                             {"from_id", from_id},
+                             {"request_id", request_id},
+                             {"requester_name", requester_name}});
+        valid = true;
+        break;
+      }
+      case "access_response"_H: {
+        const std::string host_id = transmission_manager_->GetUserId(hdl);
+        const std::string to_id = j.value("to_id", std::string{});
+        const std::string request_id = j.value("request_id", std::string{});
+        const bool accepted = j.value("accepted", false);
+        std::string password = j.value("password", std::string{});
+        if (host_id.empty() || to_id.empty() || request_id.empty() ||
+            to_id.size() > 32 || request_id.size() > 128 || password.size() > 64) {
+          break;
+        }
+        auto to_hdl = transmission_manager_->GetWsHandle(to_id);
+        if (!to_hdl.expired()) {
+          json resp = {{"type", "access_response"},
+                       {"request_id", request_id},
+                       {"from_id", host_id},
+                       {"accepted", accepted}};
+          if (accepted && !password.empty()) {
+            resp["password"] = password;
+          }
+          SendMsg(to_hdl, resp);
+        }
+        valid = true;
+        break;
+      }
       default:
         LOG_WARN("Unknown signaling message type");
         break;
