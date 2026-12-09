@@ -225,6 +225,8 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
   account_controller_ = std::make_unique<AccountController>(
       account_store_.get(), presence_manager_.get());
   backup_manager_ = std::make_unique<BackupManager>(db_path, account_store_.get());
+  alert_monitor_ = std::make_unique<AlertMonitor>(
+      account_store_.get(), presence_manager_.get());
   admin_auth_ = std::make_unique<AdminAuth>();
   {
     std::filesystem::path db_dir = std::filesystem::path(db_path).parent_path();
@@ -257,6 +259,8 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
   admin_read_controller_->SetAccountStore(account_store_.get());
   admin_controller_->SetBackupManager(backup_manager_.get());
   admin_read_controller_->SetBackupManager(backup_manager_.get());
+  admin_controller_->SetAlertMonitor(alert_monitor_.get());
+  admin_read_controller_->SetAlertMonitor(alert_monitor_.get());
   admin_read_controller_->SetResourceSampler([this] { return resource_monitor_.Sample(); });
   admin_controller_->SetConnectionLimitHandler([this](int limit) {
     server_.get_io_service().post([this, limit] { ApplyConnectionLimit(limit); });

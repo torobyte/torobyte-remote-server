@@ -19,6 +19,7 @@ class NotificationService;
 class SessionRecovery;
 class AccountStore;
 class BackupManager;
+class AlertMonitor;
 
 struct AdminConnectionCapacity {
   size_t connections = 0;
@@ -88,6 +89,7 @@ class AdminController {
   void SetAuthLimiter(std::shared_ptr<DeviceAuthLimiter> limiter) { auth_limiter_ = std::move(limiter); }
   void SetAccountStore(AccountStore* accounts) { accounts_ = accounts; }
   void SetBackupManager(BackupManager* backups) { backups_ = backups; }
+  void SetAlertMonitor(AlertMonitor* alerts) { alerts_ = alerts; }
 
  private:
   AdminHttpResponse HandleAdminPage();
@@ -108,6 +110,8 @@ class AdminController {
   AdminHttpResponse HandleAudit(const AdminHttpRequest& request);
   AdminHttpResponse HandleAdminChangePassword(const AdminHttpRequest& request);
   AdminHttpResponse HandleBackups(const AdminHttpRequest& request);
+  AdminHttpResponse HandleSessionReports(const AdminHttpRequest& request);
+  AdminHttpResponse HandleAlerts(const AdminHttpRequest& request);
 
   bool IsAuthorized(const AdminHttpRequest& request);
   nlohmann::json BuildStats() const;
@@ -137,6 +141,7 @@ class AdminController {
   std::shared_ptr<DeviceAuthLimiter> auth_limiter_;
   AccountStore* accounts_ = nullptr;
   BackupManager* backups_ = nullptr;
+  AlertMonitor* alerts_ = nullptr;
 };
 
 #endif  // _ADMIN_CONTROLLER_H_

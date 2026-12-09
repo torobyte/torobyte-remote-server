@@ -56,12 +56,20 @@
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           <span>Auditoría</span>
         </a>
+        <a href="/admin/reports" data-page-link="reports">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 6-6"/></svg>
+          <span>Reportes de sesiones</span>
+        </a>
       </div>
       <div class="nav-group" role="group" aria-labelledby="nav-monitoring">
         <span id="nav-monitoring" class="nav-label" data-i18n="Monitoring">Operación</span>
         <a href="/admin/overview" data-page-link="overview">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-7 4 14L16 12h5"/></svg>
           <span>Conexiones en vivo</span>
+        </a>
+        <a href="/admin/alerts" data-page-link="alerts">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span>Alertas y Monitoreo</span>
         </a>
         <a href="/admin/resources" data-page-link="resources">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
@@ -687,6 +695,15 @@
                 </select>
               </label>
               <label>
+                <span>Rol y permisos</span>
+                <select id="account-new-role">
+                  <option value="technician" selected>Técnico (Control total)</option>
+                  <option value="company_admin">Admin de empresa</option>
+                  <option value="super_admin">Super Admin</option>
+                  <option value="viewer">Solo visualización</option>
+                </select>
+              </label>
+              <label>
                 <span>Límite de equipos (0 = ilimitado)</span>
                 <input id="account-new-max-devices" type="number" min="0" max="100000" value="0">
               </label>
@@ -729,6 +746,15 @@
                   <option value="Trial">Prueba (Trial)</option>
                 </select>
               </label>
+              <label>
+                <span>Rol y permisos</span>
+                <select id="account-edit-role">
+                  <option value="technician">Técnico (Control total)</option>
+                  <option value="company_admin">Admin de empresa</option>
+                  <option value="super_admin">Super Admin</option>
+                  <option value="viewer">Solo visualización</option>
+                </select>
+              </label>
               <label><span>Límite de equipos (0 = ilimitado)</span><input id="account-edit-max-devices" type="number" min="0" max="100000" value="0"></label>
               <label><span>Precio mensual (USD)</span><input id="account-edit-price" type="number" min="0" step="0.01" value="0"></label>
               <label><span>Vencimiento (vacío = sin vencer)</span><input id="account-edit-expires" type="date"></label>
@@ -769,6 +795,7 @@
                   <tr>
                     <th>Usuario / Nombre</th>
                     <th>Empresa</th>
+                    <th>Rol / 2FA</th>
                     <th>Plan</th>
                     <th>Uso de equipos</th>
                     <th>Mensualidad</th>
@@ -782,6 +809,157 @@
             </div>
           </section>
         </section>
+
+        <section id="reports-page" class="hidden" data-page="reports" aria-labelledby="reports-title">
+          <div class="page-heading heading-with-action">
+            <div>
+              <h1 id="reports-title">Reportes y Auditoría de Sesiones</h1>
+              <p class="section-description">Historial de horas de soporte por empresa, técnico y equipo. Exportable a CSV y PDF para facturación y control de SLA.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="reports-export-csv" type="button">Exportar CSV</button>
+              <button id="reports-print-pdf" type="button" class="primary">Imprimir / PDF</button>
+              <button id="reports-refresh" type="button">Actualizar</button>
+            </div>
+          </div>
+          <div class="kpi-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px;">
+            <div class="panel" style="padding:14px;"><div class="muted" style="font-size:12px;">Sesiones filtradas</div><strong id="rep-kpi-count" style="font-size:24px;">0</strong></div>
+            <div class="panel" style="padding:14px;"><div class="muted" style="font-size:12px;">Tiempo total facturable</div><strong id="rep-kpi-hours" style="font-size:24px;color:#0284c7;">0h 00m</strong></div>
+            <div class="panel" style="padding:14px;"><div class="muted" style="font-size:12px;">Promedio por sesión</div><strong id="rep-kpi-avg" style="font-size:24px;">0m</strong></div>
+          </div>
+          <section class="panel">
+            <form id="reports-filter-form" class="commercial-grid-form" style="margin-bottom:12px;">
+              <label><span>Desde</span><input id="rep-from" type="date"></label>
+              <label><span>Hasta</span><input id="rep-to" type="date"></label>
+              <label><span>Empresa / Carpeta</span><input id="rep-company" placeholder="Todas"></label>
+              <label><span>Técnico (usuario)</span><input id="rep-user" placeholder="Todos"></label>
+              <label><span>ID Equipo</span><input id="rep-device" placeholder="9 dígitos"></label>
+              <div style="display:flex;align-items:flex-end;gap:8px;">
+                <button type="submit" class="primary">Filtrar</button>
+                <button id="rep-clear" type="button">Limpiar</button>
+              </div>
+            </form>
+            <div id="reports-status" role="status"></div>
+            <div id="reports-error" class="error" role="alert"></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fecha / Inicio</th>
+                    <th>Técnico</th>
+                    <th>Empresa / Carpeta</th>
+                    <th>Equipo</th>
+                    <th>Duración</th>
+                    <th>Origen / Modo</th>
+                    <th>Notas de cierre</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="reports-rows"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <section id="alerts-page" class="hidden" data-page="alerts" aria-labelledby="alerts-title">
+          <div class="page-heading heading-with-action">
+            <div>
+              <h1 id="alerts-title">Monitoreo y Alertas de Equipos Críticos</h1>
+              <p class="section-description">Recibe avisos automáticos por Webhook (Discord/Slack/n8n), Telegram o Correo SMTP cuando un servidor marcado como crítico se desconecte.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="alerts-test-btn" type="button">Probar alerta ahora</button>
+              <button id="alerts-refresh" type="button">Actualizar</button>
+            </div>
+          </div>
+          <section class="panel">
+            <div class="section-heading"><h2>Canales y reglas de notificación</h2></div>
+            <form id="alerts-config-form" class="commercial-grid-form">
+              <label>
+                <span>Monitoreo automático</span>
+                <select id="alert-enabled">
+                  <option value="0">Desactivado</option>
+                  <option value="1">Activado</option>
+                </select>
+              </label>
+              <label>
+                <span>Intervalo de revisión (segundos)</span>
+                <input id="alert-interval" type="number" min="15" max="3600" value="60">
+              </label>
+              <label>
+                <span>Notificar recuperación</span>
+                <select id="alert-recovery">
+                  <option value="1">Sí, avisar al volver en línea</option>
+                  <option value="0">Solo avisar desconexión</option>
+                </select>
+              </label>
+              <label style="grid-column:1 / -1;">
+                <span>Webhook URL (Discord, Slack, n8n, WhatsApp gateway)</span>
+                <input id="alert-webhook" placeholder="https://hooks.slack.com/... o https://discord.com/api/webhooks/...">
+              </label>
+              <label>
+                <span>Telegram Bot Token (dejar vacío para mantener)</span>
+                <input id="alert-tg-token" type="password" autocomplete="new-password" placeholder="123456:ABC-DEF...">
+              </label>
+              <label>
+                <span>Telegram Chat ID</span>
+                <input id="alert-tg-chat" placeholder="ej: -1001234567890">
+              </label>
+              <label>
+                <span>SMTP Host (ej: smtp.gmail.com)</span>
+                <input id="alert-smtp-host" placeholder="smtp.tu-dominio.com">
+              </label>
+              <label>
+                <span>SMTP Puerto</span>
+                <input id="alert-smtp-port" type="number" min="1" max="65535" value="465">
+              </label>
+              <label>
+                <span>SMTP Usuario</span>
+                <input id="alert-smtp-user" placeholder="alertas@tu-dominio.com">
+              </label>
+              <label>
+                <span>SMTP Contraseña (vacío = mantener)</span>
+                <input id="alert-smtp-pass" type="password" autocomplete="new-password">
+              </label>
+              <label>
+                <span>Correo remitente (From)</span>
+                <input id="alert-smtp-from" placeholder="alertas@tu-dominio.com">
+              </label>
+              <label>
+                <span>Correo destinatario (To)</span>
+                <input id="alert-smtp-to" placeholder="soporte@tu-dominio.com">
+              </label>
+              <div style="grid-column:1 / -1;display:flex;gap:8px;align-items:center;">
+                <button type="submit" class="primary">Guardar configuración de alertas</button>
+              </div>
+            </form>
+            <div id="alerts-status" role="status"></div>
+            <div id="alerts-error" class="error" role="alert"></div>
+          </section>
+          <section class="panel">
+            <div class="section-heading"><h2>Equipos críticos vigilados</h2></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Equipo</th><th>ID</th><th>Empresa / Carpeta</th><th>Umbral</th><th>Estado actual</th><th>Estado alerta</th></tr>
+                </thead>
+                <tbody id="alerts-devices-rows"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="section-heading"><h2>Historial de eventos de alerta</h2></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Fecha</th><th>Tipo</th><th>Equipo</th><th>Mensaje</th><th>Canales</th></tr>
+                </thead>
+                <tbody id="alerts-events-rows"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
         <section id="backups-page" class="hidden" data-page="backups" aria-labelledby="backups-title">
           <div class="page-heading heading-with-action">
             <div>

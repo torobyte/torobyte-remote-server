@@ -331,7 +331,263 @@
     function setLanguage(value) {
       language = value === 'en' ? 'en' : 'es';
       try { localStorage.setItem(languageStorageKey, language); } catch (_) {}
-      translatePage();
+      // ==================== SESSION REPORTS & BILLING AUDIT ====================
+    let lastReportRows = [];
+    function formatDurationShort(sec) {
+      const s = Math.max(0, Number(sec || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+      if (m > 0) return `${m}m ${String(r).padStart(2, '0')}s`;
+      return `${r}s`;
+    }
+    function buildReportsQuery() {
+      const p = new URLSearchParams();
+      const fromD = document.getElementById('rep-from')?.value;
+      const toD = document.getElementById('rep-to')?.value;
+      const comp = (document.getElementById('rep-company')?.value || '').trim();
+      const usr = (document.getElementById('rep-user')?.value || '').trim();
+      const dev = (document.getElementById('rep-device')?.value || '').replace(/\D/g, '');
+      if (fromD) p.set('from', String(Math.floor(new Date(fromD + 'T00:00:00').getTime() / 1000)));
+      if (toD) p.set('to', String(Math.floor(new Date(toD + 'T23:59:59').getTime() / 1000)));
+      if (comp) p.set('company', comp);
+      if (usr) p.set('username', usr);
+      if (dev) p.set('device_id', dev);
+      return p.toString();
+    }
+    async function loadSessionReports() {
+      if (currentPage !== 'reports' || !loginView.classList.contains('hidden')) return;
+      try {
+        const qs = buildReportsQuery();
+        const data = await accountRequest('/api/admin/session-reports' + (qs ? '?' + qs : ''));
+        lastReportRows = data.sessions || [];
+        const totalSecs = Number(data.total_duration_seconds || 0);
+        const cnt = lastReportRows.length;
+        const elCount = document.getElementById('rep-kpi-count');
+        const elHours = document.getElementById('rep-kpi-hours');
+        const elAvg = document.getElementById('rep-kpi-avg');
+        if (elCount) elCount.textContent = String(cnt);
+        if (elHours) elHours.textContent = formatDurationShort(totalSecs);
+        if (elAvg) elAvg.textContent = cnt ? formatDurationShort(Math.round(totalSecs / cnt)) : '0s';
+        const tbody = document.getElementById('reports-rows');
+        if (!tbody) return;
+        tbody.replaceChildren();
+        if (!cnt) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 8;
+          td.className = 'muted';
+          td.textContent = 'No hay sesiones registradas para este filtro.';
+          tr.append(td);
+          tbody.append(tr);
+          return;
+        }
+        for (const r of lastReportRows) {
+          const tr = document.createElement('tr');
+          const dStr = r.started_at ? new Date(r.started_at * 1000).toLocaleString() : '—';
+          const cells = [
+            dStr,
+            `${r.display_name || r.username} (@${r.username})`,
+            `${r.company_name || '—'} / ${r.folder_name || '—'}`,
+            `${r.device_name || r.device_id} (${r.device_id})`,
+            formatDurationShort(r.duration_seconds),
+            `${r.source || 'desktop'} · ${r.view_only ? 'Solo ver' : 'Control'}`,
+            r.notes || '—'
+          ];
+          for (const txt of cells) {
+            const td = document.createElement('td');
+            td.textContent = txt;
+            tr.append(td);
+          }
+          const actTd = document.createElement('td');
+          const noteBtn = document.createElement('button');
+          noteBtn.type = 'button';
+          noteBtn.textContent = 'Nota';
+          noteBtn.addEventListener('click', async () => {
+            const nextNote = window.prompt('Notas de cierre / detalle del soporte:', r.notes || '');
+            if (nextNote === null) return;
+            try {
+              const session = await accountRequest('/api/admin/data-session');
+              await accountRequest(`/api/admin/session-reports/${r.id}/notes`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+                body: JSON.stringify({notes: nextNote})
+              });
+              setMessage('reports-status', 'Nota guardada.');
+              await loadSessionReports();
+            } catch (e) {
+              setMessage('reports-error', e.message || 'No se pudo guardar la nota.');
+            }
+          });
+          actTd.append(noteBtn);
+          tr.append(actTd);
+          tbody.append(tr);
+        }
+      } catch (e) {
+        setMessage('reports-error', e.message || 'No se pudieron cargar los reportes.');
+      }
+    }
+    document.getElementById('reports-filter-form')?.addEventListener('submit', e => { e.preventDefault(); loadSessionReports(); });
+    document.getElementById('rep-clear')?.addEventListener('click', () => {
+      document.getElementById('reports-filter-form')?.reset();
+      loadSessionReports();
+    });
+    document.getElementById('reports-refresh')?.addEventListener('click', loadSessionReports);
+    document.getElementById('reports-export-csv')?.addEventListener('click', () => {
+      const qs = buildReportsQuery();
+      window.location.href = '/api/admin/session-reports/export.csv' + (qs ? '?' + qs : '');
+    });
+    document.getElementById('reports-print-pdf')?.addEventListener('click', () => {
+      const w = window.open('', '_blank', 'width=980,height=720');
+      if (!w) return;
+      const totalSecs = lastReportRows.reduce((a, b) => a + Number(b.duration_seconds || 0), 0);
+      const escHtml = s => String(s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+      const rowsHtml = lastReportRows.map(r => `<tr>
+        <td>${escHtml(r.started_at ? new Date(r.started_at * 1000).toLocaleString() : '—')}</td>
+        <td>${escHtml(r.display_name || r.username)}</td>
+        <td>${escHtml(r.company_name || r.folder_name || '—')}</td>
+        <td>${escHtml(r.device_name || r.device_id)} (${escHtml(r.device_id)})</td>
+        <td>${escHtml(formatDurationShort(r.duration_seconds))}</td>
+        <td>${escHtml(r.notes || '')}</td>
+      </tr>`).join('');
+      w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte de Soporte — Torobyte Remoto</title>
+        <style>body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#0f172a}h1{margin:0 0 4px;color:#0b224b}
+        .meta{color:#64748b;font-size:13px;margin-bottom:18px}table{width:100%;border-collapse:collapse;font-size:12px}
+        th,td{border:1px solid #cbd5e1;padding:7px 9px;text-align:left}th{background:#f1f5f9}</style></head><body>
+        <h1>Torobyte Remoto — Reporte de Horas de Soporte</h1>
+        <div class="meta">Generado: ${escHtml(new Date().toLocaleString())} · Total sesiones: <strong>${lastReportRows.length}</strong> · Tiempo total: <strong>${escHtml(formatDurationShort(totalSecs))}</strong></div>
+        <table><thead><tr><th>Inicio</th><th>Técnico</th><th>Empresa</th><th>Equipo</th><th>Duración</th><th>Notas</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+        <script>window.onload=function(){window.print();};</script></body></html>`);
+      w.document.close();
+    });
+
+    // ==================== CRITICAL DEVICE MONITORING & ALERTS ====================
+    async function loadAlerts() {
+      if (currentPage !== 'alerts' || !loginView.classList.contains('hidden')) return;
+      try {
+        const [cfgRes, evRes] = await Promise.all([
+          accountRequest('/api/admin/alerts/config'),
+          accountRequest('/api/admin/alerts/events?limit=100')
+        ]);
+        const c = cfgRes.config || {};
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        setVal('alert-enabled', c.enabled ? '1' : '0');
+        setVal('alert-interval', String(c.check_interval_seconds || 60));
+        setVal('alert-recovery', c.notify_recovery !== false ? '1' : '0');
+        setVal('alert-webhook', c.webhook_url || '');
+        setVal('alert-tg-token', '');
+        const tgInp = document.getElementById('alert-tg-token');
+        if (tgInp) tgInp.placeholder = c.has_telegram_token ? 'Token guardado (dejar vacío para mantener)' : '123456:ABC-DEF...';
+        setVal('alert-tg-chat', c.telegram_chat_id || '');
+        setVal('alert-smtp-host', c.smtp_host || '');
+        setVal('alert-smtp-port', String(c.smtp_port || 465));
+        setVal('alert-smtp-user', c.smtp_user || '');
+        setVal('alert-smtp-pass', '');
+        const smInp = document.getElementById('alert-smtp-pass');
+        if (smInp) smInp.placeholder = c.has_smtp_pass ? 'Contraseña guardada (dejar vacío para mantener)' : '';
+        setVal('alert-smtp-from', c.smtp_from || '');
+        setVal('alert-smtp-to', c.smtp_to || '');
+
+        const devBody = document.getElementById('alerts-devices-rows');
+        if (devBody) {
+          devBody.replaceChildren();
+          const devs = evRes.critical_devices || [];
+          if (!devs.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 6; td.className = 'muted';
+            td.textContent = 'Aún no hay equipos marcados como críticos. Márcalos con 🔔 desde el Portal Técnico.';
+            tr.append(td); devBody.append(tr);
+          } else {
+            for (const d of devs) {
+              const tr = document.createElement('tr');
+              [d.device_name, d.device_id, `${d.company_name || '—'} / ${d.folder_name}`,
+               `${d.alert_offline_minutes} min`,
+               d.online ? '● En línea' : '○ Desconectado',
+               d.last_alert_state === 'offline' ? 'ALERTA ACTIVA' : 'Normal'].forEach(txt => {
+                const td = document.createElement('td'); td.textContent = txt; tr.append(td);
+              });
+              devBody.append(tr);
+            }
+          }
+        }
+        const evBody = document.getElementById('alerts-events-rows');
+        if (evBody) {
+          evBody.replaceChildren();
+          const evs = evRes.events || [];
+          if (!evs.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 5; td.className = 'muted';
+            td.textContent = 'Sin eventos de alerta registrados.';
+            tr.append(td); evBody.append(tr);
+          } else {
+            for (const e of evs) {
+              const tr = document.createElement('tr');
+              [e.created_at ? new Date(e.created_at * 1000).toLocaleString() : '—',
+               e.event_type, `${e.device_name} (${e.device_id})`, e.message, e.channel_status].forEach(txt => {
+                const td = document.createElement('td'); td.textContent = txt; tr.append(td);
+              });
+              evBody.append(tr);
+            }
+          }
+        }
+      } catch (e) {
+        setMessage('alerts-error', e.message || 'No se pudo cargar la configuración de alertas.');
+      }
+    }
+    document.getElementById('alerts-refresh')?.addEventListener('click', loadAlerts);
+    document.getElementById('alerts-config-form')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      setMessage('alerts-error', ''); setMessage('alerts-status', '');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const tgTok = document.getElementById('alert-tg-token').value.trim();
+        const smPw = document.getElementById('alert-smtp-pass').value;
+        await accountRequest('/api/admin/alerts/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({
+            enabled: document.getElementById('alert-enabled').value === '1',
+            check_interval_seconds: parseInt(document.getElementById('alert-interval').value || '60', 10) || 60,
+            notify_recovery: document.getElementById('alert-recovery').value === '1',
+            webhook_url: document.getElementById('alert-webhook').value.trim(),
+            telegram_bot_token: tgTok,
+            keep_telegram_token: tgTok === '',
+            telegram_chat_id: document.getElementById('alert-tg-chat').value.trim(),
+            smtp_host: document.getElementById('alert-smtp-host').value.trim(),
+            smtp_port: parseInt(document.getElementById('alert-smtp-port').value || '465', 10) || 465,
+            smtp_user: document.getElementById('alert-smtp-user').value.trim(),
+            smtp_pass: smPw,
+            keep_smtp_pass: smPw === '',
+            smtp_from: document.getElementById('alert-smtp-from').value.trim(),
+            smtp_to: document.getElementById('alert-smtp-to').value.trim()
+          })
+        });
+        setMessage('alerts-status', 'Configuración de alertas guardada.');
+        await loadAlerts();
+      } catch (err) {
+        setMessage('alerts-error', err.message || 'No se pudo guardar la configuración de alertas.');
+      }
+    });
+    document.getElementById('alerts-test-btn')?.addEventListener('click', async () => {
+      setMessage('alerts-error', ''); setMessage('alerts-status', 'Enviando alerta de prueba...');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const res = await accountRequest('/api/admin/alerts/test', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: '{}'
+        });
+        setMessage('alerts-status', 'Resultado de prueba: ' + (res.summary || 'Enviada'));
+        await loadAlerts();
+      } catch (err) {
+        setMessage('alerts-error', err.message || 'Error al enviar alerta de prueba.');
+      }
+    });
+
+    translatePage();
       revealActiveNavLink();
       updateRefreshControls();
       renderResources(currentResources);
@@ -375,7 +631,8 @@
       resources: 'Recursos del servidor', data: 'Gestión de datos',
       risk: 'Seguridad y riesgo', announcements: 'Anuncios',
       accounts: 'Clientes y Licencias', branding: 'Marca Blanca',
-      audit: 'Auditoría', backups: 'Respaldos y FTP', settings: 'Configuración', about: 'Acerca de'};
+      audit: 'Auditoría', reports: 'Reportes de sesiones', alerts: 'Alertas y Monitoreo',
+      backups: 'Respaldos y FTP', settings: 'Configuración', about: 'Acerca de'};
     const currentPage = Array.from(dashboardNav.querySelectorAll('[data-page-link]'))
       .find(link => link.pathname === pagePath)?.dataset.pageLink || 'commercial';
 
@@ -519,6 +776,8 @@
       if (currentPage === 'accounts') loadAccounts();
       if (currentPage === 'branding') loadBranding();
       if (currentPage === 'audit') loadAudit();
+      if (currentPage === 'reports') loadSessionReports();
+      if (currentPage === 'alerts') loadAlerts();
       if (currentPage === 'backups') loadBackups();
       applyAdminBranding();
       if (currentPage === 'risk') { loadRisk(); if (!listTimer) listTimer = setInterval(loadRisk, 5000); }
@@ -2683,6 +2942,7 @@
       accEl('edit-password').value = '';
       accEl('edit-company').value = account.company_name || '';
       accEl('edit-plan').value = account.plan_name || 'Pro';
+      if (accEl('edit-role')) accEl('edit-role').value = account.role || 'technician';
       accEl('edit-max-devices').value = String(account.max_devices ?? 0);
       accEl('edit-price').value = ((account.monthly_price_cents ?? 0) / 100).toFixed(2);
       accEl('edit-expires').value = epochToDateInput(account.expires_at);
@@ -2711,7 +2971,7 @@
       if (!filtered.length) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 8;
+        cell.colSpan = 9;
         cell.className = 'muted';
         cell.textContent = accountsList.length ? 'Sin resultados para este filtro.' : 'Todavía no hay licencias comerciales creadas.';
         row.append(cell);
@@ -2733,6 +2993,18 @@
 
         const compCell = document.createElement('td');
         compCell.textContent = account.company_name || '—';
+
+        const roleCell = document.createElement('td');
+        const roleMap = {super_admin: 'Super Admin', company_admin: 'Admin Emp.', technician: 'Técnico', viewer: 'Solo ver'};
+        const roleBadge = document.createElement('span');
+        roleBadge.className = 'badge-plan';
+        roleBadge.style.marginRight = '4px';
+        roleBadge.textContent = roleMap[account.role || 'technician'] || 'Técnico';
+        const tfaBadge = document.createElement('span');
+        tfaBadge.className = account.totp_enabled ? 'badge-state ok' : 'badge-state';
+        tfaBadge.style.fontSize = '11px';
+        tfaBadge.textContent = account.totp_enabled ? '2FA ✓' : 'Sin 2FA';
+        roleCell.append(roleBadge, tfaBadge);
 
         const planCell = document.createElement('td');
         const planBadge = document.createElement('span');
@@ -2807,8 +3079,20 @@
           if (!window.confirm(`¿Eliminar la cuenta «${account.username}» junto con todas sus empresas y equipos? Esta acción no se puede deshacer.`)) return;
           await mutateAccount(`/api/admin/accounts/${account.id}/delete`, {}, 'Cuenta eliminada.');
         });
-        actionsCell.append(editBtn, renewBtn, delBtn);
-        row.append(userCell, compCell, planCell, usageCell, priceCell, expCell, statusCell, actionsCell);
+        actionsCell.append(editBtn, renewBtn);
+        if (account.totp_enabled) {
+          const reset2faBtn = document.createElement('button');
+          reset2faBtn.type = 'button';
+          reset2faBtn.textContent = 'Reset 2FA';
+          reset2faBtn.disabled = accountsBusy;
+          reset2faBtn.addEventListener('click', async () => {
+            if (!window.confirm(`¿Restablecer 2FA de «${account.username}»?`)) return;
+            await mutateAccount(`/api/admin/accounts/${account.id}/reset-2fa`, {}, `2FA restablecido para ${account.username}.`);
+          });
+          actionsCell.append(reset2faBtn);
+        }
+        actionsCell.append(delBtn);
+        row.append(userCell, compCell, roleCell, planCell, usageCell, priceCell, expCell, statusCell, actionsCell);
         tbody.append(row);
       }
     }
@@ -2858,6 +3142,7 @@
         password: accEl('new-password').value,
         company_name: accEl('new-company').value.trim(),
         plan_name: accEl('new-plan').value,
+        role: accEl('new-role')?.value || 'technician',
         max_devices: parseInt(accEl('new-max-devices').value || '0', 10) || 0,
         monthly_price_cents: Math.round(priceUsd * 100),
         expires_at: dateInputToEpoch(accEl('new-expires').value),
@@ -2875,6 +3160,7 @@
         password: accEl('edit-password').value,
         company_name: accEl('edit-company').value.trim(),
         plan_name: accEl('edit-plan').value,
+        role: accEl('edit-role')?.value || 'technician',
         max_devices: parseInt(accEl('edit-max-devices').value || '0', 10) || 0,
         monthly_price_cents: Math.round(priceUsd * 100),
         expires_at: dateInputToEpoch(accEl('edit-expires').value),
@@ -3340,6 +3626,262 @@
         if (code === 'invalid_current_password') setMessage('admin-pw-error', 'Current password is incorrect.');
         else if (code === 'invalid_new_password') setMessage('admin-pw-error', 'New password must be 8–64 characters.');
         else setMessage('admin-pw-error', 'No se pudo actualizar la contraseña.');
+      }
+    });
+
+    // ==================== SESSION REPORTS & BILLING AUDIT ====================
+    let lastReportRows = [];
+    function formatDurationShort(sec) {
+      const s = Math.max(0, Number(sec || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+      if (m > 0) return `${m}m ${String(r).padStart(2, '0')}s`;
+      return `${r}s`;
+    }
+    function buildReportsQuery() {
+      const p = new URLSearchParams();
+      const fromD = document.getElementById('rep-from')?.value;
+      const toD = document.getElementById('rep-to')?.value;
+      const comp = (document.getElementById('rep-company')?.value || '').trim();
+      const usr = (document.getElementById('rep-user')?.value || '').trim();
+      const dev = (document.getElementById('rep-device')?.value || '').replace(/\D/g, '');
+      if (fromD) p.set('from', String(Math.floor(new Date(fromD + 'T00:00:00').getTime() / 1000)));
+      if (toD) p.set('to', String(Math.floor(new Date(toD + 'T23:59:59').getTime() / 1000)));
+      if (comp) p.set('company', comp);
+      if (usr) p.set('username', usr);
+      if (dev) p.set('device_id', dev);
+      return p.toString();
+    }
+    async function loadSessionReports() {
+      if (currentPage !== 'reports' || !loginView.classList.contains('hidden')) return;
+      try {
+        const qs = buildReportsQuery();
+        const data = await accountRequest('/api/admin/session-reports' + (qs ? '?' + qs : ''));
+        lastReportRows = data.sessions || [];
+        const totalSecs = Number(data.total_duration_seconds || 0);
+        const cnt = lastReportRows.length;
+        const elCount = document.getElementById('rep-kpi-count');
+        const elHours = document.getElementById('rep-kpi-hours');
+        const elAvg = document.getElementById('rep-kpi-avg');
+        if (elCount) elCount.textContent = String(cnt);
+        if (elHours) elHours.textContent = formatDurationShort(totalSecs);
+        if (elAvg) elAvg.textContent = cnt ? formatDurationShort(Math.round(totalSecs / cnt)) : '0s';
+        const tbody = document.getElementById('reports-rows');
+        if (!tbody) return;
+        tbody.replaceChildren();
+        if (!cnt) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 8;
+          td.className = 'muted';
+          td.textContent = 'No hay sesiones registradas para este filtro.';
+          tr.append(td);
+          tbody.append(tr);
+          return;
+        }
+        for (const r of lastReportRows) {
+          const tr = document.createElement('tr');
+          const dStr = r.started_at ? new Date(r.started_at * 1000).toLocaleString() : '—';
+          const cells = [
+            dStr,
+            `${r.display_name || r.username} (@${r.username})`,
+            `${r.company_name || '—'} / ${r.folder_name || '—'}`,
+            `${r.device_name || r.device_id} (${r.device_id})`,
+            formatDurationShort(r.duration_seconds),
+            `${r.source || 'desktop'} · ${r.view_only ? 'Solo ver' : 'Control'}`,
+            r.notes || '—'
+          ];
+          for (const txt of cells) {
+            const td = document.createElement('td');
+            td.textContent = txt;
+            tr.append(td);
+          }
+          const actTd = document.createElement('td');
+          const noteBtn = document.createElement('button');
+          noteBtn.type = 'button';
+          noteBtn.textContent = 'Nota';
+          noteBtn.addEventListener('click', async () => {
+            const nextNote = window.prompt('Notas de cierre / detalle del soporte:', r.notes || '');
+            if (nextNote === null) return;
+            try {
+              const session = await accountRequest('/api/admin/data-session');
+              await accountRequest(`/api/admin/session-reports/${r.id}/notes`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+                body: JSON.stringify({notes: nextNote})
+              });
+              setMessage('reports-status', 'Nota guardada.');
+              await loadSessionReports();
+            } catch (e) {
+              setMessage('reports-error', e.message || 'No se pudo guardar la nota.');
+            }
+          });
+          actTd.append(noteBtn);
+          tr.append(actTd);
+          tbody.append(tr);
+        }
+      } catch (e) {
+        setMessage('reports-error', e.message || 'No se pudieron cargar los reportes.');
+      }
+    }
+    document.getElementById('reports-filter-form')?.addEventListener('submit', e => { e.preventDefault(); loadSessionReports(); });
+    document.getElementById('rep-clear')?.addEventListener('click', () => {
+      document.getElementById('reports-filter-form')?.reset();
+      loadSessionReports();
+    });
+    document.getElementById('reports-refresh')?.addEventListener('click', loadSessionReports);
+    document.getElementById('reports-export-csv')?.addEventListener('click', () => {
+      const qs = buildReportsQuery();
+      window.location.href = '/api/admin/session-reports/export.csv' + (qs ? '?' + qs : '');
+    });
+    document.getElementById('reports-print-pdf')?.addEventListener('click', () => {
+      const w = window.open('', '_blank', 'width=980,height=720');
+      if (!w) return;
+      const totalSecs = lastReportRows.reduce((a, b) => a + Number(b.duration_seconds || 0), 0);
+      const escHtml = s => String(s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+      const rowsHtml = lastReportRows.map(r => `<tr>
+        <td>${escHtml(r.started_at ? new Date(r.started_at * 1000).toLocaleString() : '—')}</td>
+        <td>${escHtml(r.display_name || r.username)}</td>
+        <td>${escHtml(r.company_name || r.folder_name || '—')}</td>
+        <td>${escHtml(r.device_name || r.device_id)} (${escHtml(r.device_id)})</td>
+        <td>${escHtml(formatDurationShort(r.duration_seconds))}</td>
+        <td>${escHtml(r.notes || '')}</td>
+      </tr>`).join('');
+      w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte de Soporte — Torobyte Remoto</title>
+        <style>body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#0f172a}h1{margin:0 0 4px;color:#0b224b}
+        .meta{color:#64748b;font-size:13px;margin-bottom:18px}table{width:100%;border-collapse:collapse;font-size:12px}
+        th,td{border:1px solid #cbd5e1;padding:7px 9px;text-align:left}th{background:#f1f5f9}</style></head><body>
+        <h1>Torobyte Remoto — Reporte de Horas de Soporte</h1>
+        <div class="meta">Generado: ${escHtml(new Date().toLocaleString())} · Total sesiones: <strong>${lastReportRows.length}</strong> · Tiempo total: <strong>${escHtml(formatDurationShort(totalSecs))}</strong></div>
+        <table><thead><tr><th>Inicio</th><th>Técnico</th><th>Empresa</th><th>Equipo</th><th>Duración</th><th>Notas</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+        <script>window.onload=function(){window.print();};</script></body></html>`);
+      w.document.close();
+    });
+
+    // ==================== CRITICAL DEVICE MONITORING & ALERTS ====================
+    async function loadAlerts() {
+      if (currentPage !== 'alerts' || !loginView.classList.contains('hidden')) return;
+      try {
+        const [cfgRes, evRes] = await Promise.all([
+          accountRequest('/api/admin/alerts/config'),
+          accountRequest('/api/admin/alerts/events?limit=100')
+        ]);
+        const c = cfgRes.config || {};
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        setVal('alert-enabled', c.enabled ? '1' : '0');
+        setVal('alert-interval', String(c.check_interval_seconds || 60));
+        setVal('alert-recovery', c.notify_recovery !== false ? '1' : '0');
+        setVal('alert-webhook', c.webhook_url || '');
+        setVal('alert-tg-token', '');
+        const tgInp = document.getElementById('alert-tg-token');
+        if (tgInp) tgInp.placeholder = c.has_telegram_token ? 'Token guardado (dejar vacío para mantener)' : '123456:ABC-DEF...';
+        setVal('alert-tg-chat', c.telegram_chat_id || '');
+        setVal('alert-smtp-host', c.smtp_host || '');
+        setVal('alert-smtp-port', String(c.smtp_port || 465));
+        setVal('alert-smtp-user', c.smtp_user || '');
+        setVal('alert-smtp-pass', '');
+        const smInp = document.getElementById('alert-smtp-pass');
+        if (smInp) smInp.placeholder = c.has_smtp_pass ? 'Contraseña guardada (dejar vacío para mantener)' : '';
+        setVal('alert-smtp-from', c.smtp_from || '');
+        setVal('alert-smtp-to', c.smtp_to || '');
+
+        const devBody = document.getElementById('alerts-devices-rows');
+        if (devBody) {
+          devBody.replaceChildren();
+          const devs = evRes.critical_devices || [];
+          if (!devs.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 6; td.className = 'muted';
+            td.textContent = 'Aún no hay equipos marcados como críticos. Márcalos con 🔔 desde el Portal Técnico.';
+            tr.append(td); devBody.append(tr);
+          } else {
+            for (const d of devs) {
+              const tr = document.createElement('tr');
+              [d.device_name, d.device_id, `${d.company_name || '—'} / ${d.folder_name}`,
+               `${d.alert_offline_minutes} min`,
+               d.online ? '● En línea' : '○ Desconectado',
+               d.last_alert_state === 'offline' ? 'ALERTA ACTIVA' : 'Normal'].forEach(txt => {
+                const td = document.createElement('td'); td.textContent = txt; tr.append(td);
+              });
+              devBody.append(tr);
+            }
+          }
+        }
+        const evBody = document.getElementById('alerts-events-rows');
+        if (evBody) {
+          evBody.replaceChildren();
+          const evs = evRes.events || [];
+          if (!evs.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 5; td.className = 'muted';
+            td.textContent = 'Sin eventos de alerta registrados.';
+            tr.append(td); evBody.append(tr);
+          } else {
+            for (const e of evs) {
+              const tr = document.createElement('tr');
+              [e.created_at ? new Date(e.created_at * 1000).toLocaleString() : '—',
+               e.event_type, `${e.device_name} (${e.device_id})`, e.message, e.channel_status].forEach(txt => {
+                const td = document.createElement('td'); td.textContent = txt; tr.append(td);
+              });
+              evBody.append(tr);
+            }
+          }
+        }
+      } catch (e) {
+        setMessage('alerts-error', e.message || 'No se pudo cargar la configuración de alertas.');
+      }
+    }
+    document.getElementById('alerts-refresh')?.addEventListener('click', loadAlerts);
+    document.getElementById('alerts-config-form')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      setMessage('alerts-error', ''); setMessage('alerts-status', '');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const tgTok = document.getElementById('alert-tg-token').value.trim();
+        const smPw = document.getElementById('alert-smtp-pass').value;
+        await accountRequest('/api/admin/alerts/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({
+            enabled: document.getElementById('alert-enabled').value === '1',
+            check_interval_seconds: parseInt(document.getElementById('alert-interval').value || '60', 10) || 60,
+            notify_recovery: document.getElementById('alert-recovery').value === '1',
+            webhook_url: document.getElementById('alert-webhook').value.trim(),
+            telegram_bot_token: tgTok,
+            keep_telegram_token: tgTok === '',
+            telegram_chat_id: document.getElementById('alert-tg-chat').value.trim(),
+            smtp_host: document.getElementById('alert-smtp-host').value.trim(),
+            smtp_port: parseInt(document.getElementById('alert-smtp-port').value || '465', 10) || 465,
+            smtp_user: document.getElementById('alert-smtp-user').value.trim(),
+            smtp_pass: smPw,
+            keep_smtp_pass: smPw === '',
+            smtp_from: document.getElementById('alert-smtp-from').value.trim(),
+            smtp_to: document.getElementById('alert-smtp-to').value.trim()
+          })
+        });
+        setMessage('alerts-status', 'Configuración de alertas guardada.');
+        await loadAlerts();
+      } catch (err) {
+        setMessage('alerts-error', err.message || 'No se pudo guardar la configuración de alertas.');
+      }
+    });
+    document.getElementById('alerts-test-btn')?.addEventListener('click', async () => {
+      setMessage('alerts-error', ''); setMessage('alerts-status', 'Enviando alerta de prueba...');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const res = await accountRequest('/api/admin/alerts/test', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: '{}'
+        });
+        setMessage('alerts-status', 'Resultado de prueba: ' + (res.summary || 'Enviada'));
+        await loadAlerts();
+      } catch (err) {
+        setMessage('alerts-error', err.message || 'Error al enviar alerta de prueba.');
       }
     });
 

@@ -26,6 +26,7 @@
 #include "account_controller.h"
 #include "account_store.h"
 #include "admin_auth.h"
+#include "alert_monitor.h"
 #include "backup_manager.h"
 #include "admin_controller.h"
 #include "bounded_executor.h"
@@ -302,6 +303,7 @@ class SignalServer {
   std::unique_ptr<AccountStore> account_store_;
   std::unique_ptr<AccountController> account_controller_;
   std::unique_ptr<BackupManager> backup_manager_;
+  std::unique_ptr<AlertMonitor> alert_monitor_;
 };
 
 #endif

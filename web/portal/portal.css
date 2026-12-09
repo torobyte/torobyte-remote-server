@@ -486,3 +486,22 @@ body {
 }
 .chat-bubble .cb-meta { font-size: 10.5px; color: #64748b; margin-bottom: 2px; display: flex; justify-content: space-between; gap: 10px; }
 
+
+/* Telemetría, Diagnóstico y Reportes */
+.dev-telemetry { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.tel-pill { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; font-weight: 600; }
+.crit-tag { background: #fef2f2 !important; color: #b91c1c !important; border: 1px solid #fecaca !important; }
+.rep-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rep-table th, .rep-table td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; }
+.rep-table th { background: #f8fafc; color: #475569; font-weight: 700; }
+.diag-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; }
+.dmet { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.dmet small { font-size: 11px; color: #64748b; font-weight: 600; }
+.dmet strong { font-size: 14px; color: #0f172a; }
+.dbar { height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-top: 2px; }
+.dbar span { display: block; height: 100%; background: linear-gradient(90deg, #0ea5e9, #2563eb); border-radius: 999px; }
+.diag-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.diag-cmd-list { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow: auto; }
+.diag-cmd-item { background: #0f172a; color: #e2e8f0; border-radius: 9px; padding: 8px 10px; }
+.diag-cmd-head { font-size: 11px; color: #38bdf8; font-weight: 700; margin-bottom: 4px; }
+.diag-cmd-out { margin: 0; font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 160px; overflow: auto; }

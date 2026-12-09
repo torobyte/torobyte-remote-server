@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Portal Técnico — Torobyte Remoto</title>
   <link rel="icon" type="image/png" href="/assets/torobyte-icon.png">
-  <link rel="stylesheet" href="/portal/portal.css?v=3">
+  <link rel="stylesheet" href="/portal/portal.css?v=4">
 </head>
 <body>
   <!-- Login View -->
@@ -22,6 +22,10 @@
         <label for="login-password">Contraseña</label>
         <input id="login-password" type="password" autocomplete="current-password" placeholder="Tu contraseña" required>
       </div>
+      <div id="login-totp-wrap" class="field hidden">
+        <label for="login-totp">Código de verificación 2FA (6 dígitos)</label>
+        <input id="login-totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Ej: 482910">
+      </div>
       <div id="login-error" class="alert error hidden" role="alert"></div>
       <button id="login-submit" type="submit" class="btn primary lg">Iniciar sesión</button>
       <a href="/" class="btn" style="justify-content:center;">← Volver a descargas</a>
@@ -37,7 +41,10 @@
       </div>
       <div class="topbar-right">
         <span id="plan-pill" class="plan-pill hidden">Plan Pro</span>
+        <span id="role-pill" class="plan-pill hidden" style="background:#eef2ff;color:#3730a3;border-color:#c7d2fe;">Técnico</span>
         <span class="user-pill"><span class="dot"></span><span id="user-label">—</span></span>
+        <button id="btn-reports" type="button" class="btn sm">📊 Reportes</button>
+        <button id="btn-2fa" type="button" class="btn sm">🔒 2FA</button>
         <button id="btn-soporte-rapido" type="button" class="btn sr-btn sm">⚡ Soporte Rápido</button>
         <button id="btn-refresh" type="button" class="btn sm">Actualizar</button>
         <button id="btn-change-pw" type="button" class="btn sm">Contraseña</button>
@@ -285,6 +292,106 @@
     </div>
   </div>
 
-  <script src="/portal/portal.js?v=3"></script>
+  <!-- Modal: 2FA (TOTP Authenticator) -->
+  <div id="modal-2fa" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:460px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <h3>🔒 Autenticación en dos pasos (2FA)</h3>
+        <button type="button" class="btn sm" data-close="modal-2fa">✕</button>
+      </div>
+      <p id="tfa-status-text" style="font-size:13px;color:#475569;"></p>
+      <div id="tfa-setup-box" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="text-align:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;">
+          <img id="tfa-qr-img" alt="QR 2FA" style="width:176px;height:176px;border-radius:6px;background:#fff;padding:6px;">
+          <div style="font-size:11.5px;color:#64748b;margin-top:6px;">Escanea con Google Authenticator, Authy o Microsoft Authenticator</div>
+          <div style="margin-top:6px;font-family:monospace;font-size:13px;font-weight:700;color:#0f172a;user-select:all;" id="tfa-secret-code"></div>
+        </div>
+        <form id="form-2fa-verify" style="display:flex;gap:8px;">
+          <input id="tfa-verify-code" inputmode="numeric" maxlength="6" placeholder="Código de 6 dígitos" required style="flex:1;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;">
+          <button type="submit" class="btn primary sm">Activar 2FA</button>
+        </form>
+      </div>
+      <div id="tfa-enable-trigger" class="hidden">
+        <button id="btn-start-2fa-setup" type="button" class="btn primary">Configurar Authenticator (TOTP)</button>
+      </div>
+      <form id="form-2fa-disable" class="hidden" style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">
+        <div class="field">
+          <label for="tfa-disable-pw">Contraseña actual o código 2FA para desactivar</label>
+          <input id="tfa-disable-pw" type="password" placeholder="Tu contraseña actual">
+        </div>
+        <button type="submit" class="btn danger sm">Desactivar 2FA</button>
+      </form>
+      <div id="tfa-alert" class="alert hidden"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Session Reports (Billing & SLA) -->
+  <div id="modal-reports" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:920px;width:95vw;max-height:88vh;overflow:auto;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>
+          <h3>📊 Reportes de Horas y Sesiones</h3>
+          <small style="color:#64748b;">Historial auditable de atenciones remotas · exportable a CSV y PDF</small>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="prep-export-csv" type="button" class="btn sm">Exportar CSV</button>
+          <button id="prep-print-pdf" type="button" class="btn primary sm">Imprimir / PDF</button>
+          <button type="button" class="btn sm" data-close="modal-reports">✕</button>
+        </div>
+      </div>
+      <div class="portal-kpis" style="margin:8px 0;">
+        <div class="pkpi"><span class="pkpi-lbl">Sesiones</span><strong id="prep-kpi-count">0</strong></div>
+        <div class="pkpi"><span class="pkpi-lbl">Tiempo total</span><strong id="prep-kpi-hours">0h 00m</strong></div>
+        <div class="pkpi"><span class="pkpi-lbl">Promedio</span><strong id="prep-kpi-avg">0m</strong></div>
+      </div>
+      <form id="form-prep-filter" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+        <div class="field" style="flex:1;min-width:130px;"><label>Desde</label><input id="prep-from" type="date"></div>
+        <div class="field" style="flex:1;min-width:130px;"><label>Hasta</label><input id="prep-to" type="date"></div>
+        <div class="field" style="flex:1;min-width:140px;"><label>Empresa/Carpeta</label><input id="prep-company" placeholder="Todas"></div>
+        <div class="field" style="flex:1;min-width:120px;"><label>ID Equipo</label><input id="prep-device" placeholder="9 dígitos"></div>
+        <button type="submit" class="btn primary sm">Filtrar</button>
+      </form>
+      <div style="overflow:auto;margin-top:8px;">
+        <table class="rep-table">
+          <thead>
+            <tr><th>Inicio</th><th>Empresa / Carpeta</th><th>Equipo</th><th>Duración</th><th>Modo</th><th>Notas de cierre</th><th></th></tr>
+          </thead>
+          <tbody id="prep-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Device Diagnostics & Headless Actions -->
+  <div id="modal-diag" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:740px;width:94vw;max-height:88vh;overflow:auto;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div>
+          <h3 id="diag-title">🩺 Diagnóstico rápido</h3>
+          <small id="diag-subtitle" style="color:#64748b;">Telemetría y acciones sin abrir escritorio completo</small>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="diag-refresh" type="button" class="btn sm">Actualizar</button>
+          <button type="button" class="btn sm" data-close="modal-diag">✕</button>
+        </div>
+      </div>
+      <div id="diag-metrics" class="diag-metrics"></div>
+      <div id="diag-actions-bar" class="diag-actions">
+        <button type="button" class="btn primary sm" data-diag-cmd="remote_update">⬆ Actualizar agente</button>
+        <button type="button" class="btn sm" data-diag-cmd="diag_sysinfo">💻 Info sistema</button>
+        <button type="button" class="btn sm" data-diag-cmd="diag_net">🌐 Red / IPs</button>
+        <button type="button" class="btn sm" data-diag-cmd="diag_processes">⚙ Top procesos</button>
+        <button type="button" class="btn sm" data-diag-cmd="diag_ping" data-diag-arg="8.8.8.8">📡 Ping 8.8.8.8</button>
+      </div>
+      <form id="form-diag-shell" style="display:flex;gap:8px;">
+        <input id="diag-shell-input" placeholder="Comando rápido remoto (ej: hostname, ipconfig, df -h)..." maxlength="400" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:12.5px;">
+        <button type="submit" class="btn primary sm">Ejecutar</button>
+      </form>
+      <div id="diag-alert" class="alert hidden"></div>
+      <div id="diag-cmd-list" class="diag-cmd-list"></div>
+    </div>
+  </div>
+
+  <script src="/portal/portal.js?v=4"></script>
 </body>
 </html>

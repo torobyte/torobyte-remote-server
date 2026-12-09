@@ -14,6 +14,11 @@
   let chatPeerId = "";
   let chatPeerName = "";
   let chatPollTimer = null;
+  let diagDeviceId = "";
+  let diagDeviceName = "";
+  let diagPollTimer = null;
+  let pendingTotpSecret = "";
+  let lastPortalReports = [];
 
   const $ = (id) => document.getElementById(id);
 
@@ -61,6 +66,9 @@
       invalid_device_password: "La contraseña del equipo puede tener hasta 32 caracteres.",
       invalid_current_password: "La contraseña actual es incorrecta.",
       invalid_new_password: "La nueva contraseña debe tener entre 6 y 64 caracteres.",
+      "2fa_required": "Ingresa el código de 6 dígitos de tu app Authenticator.",
+      invalid_2fa_code: "Código 2FA incorrecto o vencido. Intenta con el código actual.",
+      viewer_readonly: "Tu rol es Solo visualización y no permite realizar cambios ni ejecutar comandos.",
     };
     return map[code] || `No se pudo completar la operación (${code || "error"}).`;
   }
@@ -93,7 +101,9 @@
       throw new Error("unauthorized");
     }
     if (!res.ok) {
-      throw new Error(data.error || `http_${res.status}`);
+      const err = new Error(data.error || `http_${res.status}`);
+      err.data = data;
+      throw err;
     }
     return data;
   }
@@ -126,14 +136,25 @@
     $("portal-view").classList.remove("hidden");
     const u = session.user || {};
     $("user-label").textContent = `${u.display_name || u.username} (@${u.username})`;
+    const roleMap = { super_admin: "Super Admin", company_admin: "Admin Empresa", technician: "Técnico", viewer: "Solo ver" };
+    if ($("role-pill")) {
+      $("role-pill").textContent = roleMap[u.role || "technician"] || "Técnico";
+      $("role-pill").classList.remove("hidden");
+    }
+    if ($("btn-2fa")) {
+      $("btn-2fa").textContent = u.totp_enabled ? "🔒 2FA ✓" : "🔓 2FA";
+    }
   }
 
-  function openWebConnection(deviceId, password, name) {
+  function openWebConnection(deviceId, password, name, opts = {}) {
     const cleanId = String(deviceId || "").replace(/\D/g, "");
     if (cleanId.length !== 9) {
       showPortalAlert("El ID del equipo debe tener 9 dígitos.");
       return;
     }
+    const isViewerRole = (session?.user?.role === "viewer");
+    const viewOnly = isViewerRole || Boolean(opts.viewOnly);
+    const folderName = opts.folderName || "";
     setTechAuthCookie(true);
     const secure = window.location.protocol === "https:" ? "; Secure" : "";
     document.cookie = "torobyte_web_launch=1; path=/; max-age=20; SameSite=Lax" + secure;
@@ -144,6 +165,7 @@
           id: cleanId,
           password: password || "",
           name: name || formatId(cleanId),
+          viewOnly,
           directPopup: true,
           expiresAt: Date.now() + 45000,
         })
@@ -154,8 +176,33 @@
     const left = Math.max(0, Math.round((window.screen.availWidth - w) / 2));
     const top = Math.max(0, Math.round((window.screen.availHeight - h) / 2));
     const features = `popup=yes,width=${w},height=${h},left=${left},top=${top},menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=no`;
-    const pop = window.open(`/web/?popup=1&t=${Date.now()}`, `tb_remote_${cleanId}`, features);
+    const pop = window.open(`/web/?popup=1${viewOnly ? "&view_only=1" : ""}&t=${Date.now()}`, `tb_remote_${cleanId}`, features);
     if (pop) pop.focus();
+    // Register auditable session report
+    const startedMs = Date.now();
+    api("/api/account/sessions/start", {
+      method: "POST",
+      body: JSON.stringify({
+        device_id: cleanId,
+        device_name: name || formatId(cleanId),
+        folder_name: folderName,
+        source: "web",
+        view_only: viewOnly,
+      }),
+    }).then((res) => {
+      const uid = res?.session?.session_uid;
+      if (!uid || !pop) return;
+      const watcher = setInterval(() => {
+        if (pop.closed) {
+          clearInterval(watcher);
+          const dur = Math.max(1, Math.round((Date.now() - startedMs) / 1000));
+          api("/api/account/sessions/end", {
+            method: "POST",
+            body: JSON.stringify({ session_uid: uid, duration_seconds: dur, notes: "" }),
+          }).catch(() => {});
+        }
+      }, 2500);
+    }).catch(() => {});
   }
 
   function render() {
@@ -333,6 +380,19 @@
 
       const left = document.createElement("div");
       left.className = "dev-left";
+      const tel = d.telemetry || null;
+      let telHtml = "";
+      if (tel) {
+        const ramPct = tel.ram_total_mb > 0 ? Math.round((tel.ram_used_mb / tel.ram_total_mb) * 100) : 0;
+        const diskPct = tel.disk_total_gb > 0 ? Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100) : 0;
+        telHtml = `<div class="dev-telemetry">
+          ${tel.os_name ? `<span class="tel-pill">${tel.os_name}</span>` : ""}
+          ${tel.app_version ? `<span class="tel-pill">v${tel.app_version}</span>` : ""}
+          <span class="tel-pill">CPU ${Math.round(tel.cpu_percent || 0)}%</span>
+          ${tel.ram_total_mb > 0 ? `<span class="tel-pill">RAM ${ramPct}%</span>` : ""}
+          ${tel.disk_total_gb > 0 ? `<span class="tel-pill">Disco ${diskPct}%</span>` : ""}
+        </div>`;
+      }
       left.innerHTML = `
         <button type="button" class="fav-star-btn" title="${d.is_favorite ? "Quitar de favoritos" : "Agregar a favoritos"}" style="background:none;border:none;cursor:pointer;font-size:18px;line-height:1;padding:2px 4px;color:${d.is_favorite ? "#f59e0b" : "#94a3b8"};">${d.is_favorite ? "★" : "☆"}</button>
         <span class="status-dot ${d.online ? "online" : ""}"></span>
@@ -340,12 +400,14 @@
           <div class="dev-title">
             <strong class="d-name"></strong>
             ${selectedFolderId <= 0 ? `<span class="tag d-folder"></span>` : ""}
+            ${d.is_critical ? `<span class="tag crit-tag" title="Alerta tras ${d.alert_offline_minutes || 5} min desconectado">🔔 Crítico (${d.alert_offline_minutes || 5}m)</span>` : ""}
           </div>
           <div class="dev-meta">
             <span>ID: ${formatId(d.device_id)}</span>
             <span class="${d.online ? "is-online" : ""}">${d.online ? "● En línea" : "○ Desconectado"}</span>
             ${d.has_password ? `<span class="has-pw">Clave guardada</span>` : ""}
           </div>
+          ${telHtml}
           ${d.notes ? `<div class="dev-notes"></div>` : ""}
         </div>
       `;
@@ -371,12 +433,35 @@
       const actions = document.createElement("div");
       actions.className = "dev-actions";
 
+      const isViewer = session?.user?.role === "viewer";
       const connBtn = document.createElement("button");
       connBtn.type = "button";
       connBtn.className = "btn primary sm";
-      connBtn.textContent = "Conectar";
-      connBtn.addEventListener("click", () => openWebConnection(d.device_id, d.password, d.name));
+      connBtn.textContent = isViewer ? "👁 Solo ver" : "Conectar";
+      connBtn.addEventListener("click", () =>
+        openWebConnection(d.device_id, d.password, d.name, { viewOnly: isViewer, folderName: d.folder_name })
+      );
       actions.append(connBtn);
+
+      if (!isViewer) {
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "btn sm";
+        viewBtn.textContent = "👁";
+        viewBtn.title = "Conectar en modo Solo ver (sin mouse ni teclado)";
+        viewBtn.addEventListener("click", () =>
+          openWebConnection(d.device_id, d.password, d.name, { viewOnly: true, folderName: d.folder_name })
+        );
+        actions.append(viewBtn);
+      }
+
+      const diagBtn = document.createElement("button");
+      diagBtn.type = "button";
+      diagBtn.className = "btn sm";
+      diagBtn.textContent = "🩺";
+      diagBtn.title = "Diagnóstico rápido, telemetría y acciones remotas";
+      diagBtn.addEventListener("click", () => openDiagnosticsModal(d.device_id, d.name));
+      actions.append(diagBtn);
 
       const chatBtn = document.createElement("button");
       chatBtn.type = "button";
@@ -386,7 +471,34 @@
       chatBtn.addEventListener("click", () => openPreChatModal(d.device_id, d.name));
       actions.append(chatBtn);
 
-      if (d.canEdit) {
+      if (d.canEdit && !isViewer) {
+        const critBtn = document.createElement("button");
+        critBtn.type = "button";
+        critBtn.className = "btn sm";
+        critBtn.textContent = d.is_critical ? "🔔" : "🔕";
+        critBtn.title = d.is_critical ? "Quitar monitoreo crítico / editar umbral" : "Marcar como equipo crítico con alerta por desconexión";
+        critBtn.addEventListener("click", async () => {
+          const nextCrit = !d.is_critical;
+          let mins = d.alert_offline_minutes || 5;
+          if (nextCrit) {
+            const ans = window.prompt("¿Tras cuántos minutos desconectado debe dispararse la alerta?", String(mins));
+            if (ans === null) return;
+            mins = Math.max(1, parseInt(ans, 10) || 5);
+          }
+          try {
+            await api(`/api/account/devices/${d.id}/critical`, {
+              method: "POST",
+              body: JSON.stringify({ is_critical: nextCrit, alert_offline_minutes: mins }),
+            });
+            await refresh();
+          } catch (e) {
+            showPortalAlert(translateError(e.message));
+          }
+        });
+        actions.append(critBtn);
+      }
+
+      if (d.canEdit && !isViewer) {
         const editBtn = document.createElement("button");
         editBtn.type = "button";
         editBtn.className = "btn sm";
@@ -517,18 +629,27 @@
     $("login-submit").disabled = true;
     $("login-error").classList.add("hidden");
     try {
+      const payload = {
+        username: $("login-username").value.trim(),
+        password: $("login-password").value,
+      };
+      const totpVal = ($("login-totp")?.value || "").trim();
+      if (totpVal) payload.totp_code = totpVal;
       const data = await api("/api/account/login", {
         method: "POST",
-        body: JSON.stringify({
-          username: $("login-username").value.trim(),
-          password: $("login-password").value,
-        }),
+        body: JSON.stringify(payload),
       });
       $("login-password").value = "";
+      if ($("login-totp")) $("login-totp").value = "";
+      if ($("login-totp-wrap")) $("login-totp-wrap").classList.add("hidden");
       saveStoredSession({ token: data.token, user: data.user });
       showPortal();
       await refresh();
     } catch (err) {
+      if (err.data?.requires_2fa || err.message === "2fa_required" || err.message === "invalid_2fa_code") {
+        $("login-totp-wrap")?.classList.remove("hidden");
+        $("login-totp")?.focus();
+      }
       $("login-error").textContent = translateError(err.message);
       $("login-error").classList.remove("hidden");
     } finally {
@@ -930,6 +1051,265 @@
       });
       await refreshPreChat();
     } catch (_) {}
+  });
+
+  // ==================== 2FA (TOTP) MODAL ====================
+  function open2faModal() {
+    const enabled = Boolean(session?.user?.totp_enabled);
+    pendingTotpSecret = "";
+    $("tfa-alert").className = "alert hidden";
+    $("tfa-setup-box").classList.add("hidden");
+    $("tfa-enable-trigger").classList.toggle("hidden", enabled);
+    $("form-2fa-disable").classList.toggle("hidden", !enabled);
+    $("tfa-status-text").textContent = enabled
+      ? "Tu cuenta está protegida con verificación en dos pasos (TOTP)."
+      : "Protege tu cuenta solicitando un código temporal de 6 dígitos (Google Authenticator / Authy) cada vez que inicies sesión.";
+    $("modal-2fa").classList.remove("hidden");
+  }
+  $("btn-2fa")?.addEventListener("click", open2faModal);
+  $("btn-start-2fa-setup")?.addEventListener("click", async () => {
+    $("tfa-alert").className = "alert hidden";
+    try {
+      const res = await api("/api/account/2fa/setup", { method: "POST", body: "{}" });
+      pendingTotpSecret = res.secret;
+      $("tfa-secret-code").textContent = res.secret;
+      $("tfa-qr-img").src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(res.otpauth_uri)}`;
+      $("tfa-enable-trigger").classList.add("hidden");
+      $("tfa-setup-box").classList.remove("hidden");
+      $("tfa-verify-code").value = "";
+      $("tfa-verify-code").focus();
+    } catch (err) {
+      $("tfa-alert").textContent = translateError(err.message);
+      $("tfa-alert").className = "alert error";
+    }
+  });
+  $("form-2fa-verify")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/account/2fa/verify", {
+        method: "POST",
+        body: JSON.stringify({ secret: pendingTotpSecret, code: $("tfa-verify-code").value.trim() }),
+      });
+      if (session?.user) { session.user.totp_enabled = true; saveStoredSession(session); showPortal(); }
+      open2faModal();
+      $("tfa-alert").textContent = "2FA activado correctamente.";
+      $("tfa-alert").className = "alert ok";
+    } catch (err) {
+      $("tfa-alert").textContent = translateError(err.message);
+      $("tfa-alert").className = "alert error";
+    }
+  });
+  $("form-2fa-disable")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const val = $("tfa-disable-pw").value.trim();
+      await api("/api/account/2fa/disable", {
+        method: "POST",
+        body: JSON.stringify({ password: val, code: val }),
+      });
+      $("tfa-disable-pw").value = "";
+      if (session?.user) { session.user.totp_enabled = false; saveStoredSession(session); showPortal(); }
+      open2faModal();
+      $("tfa-alert").textContent = "2FA desactivado.";
+      $("tfa-alert").className = "alert ok";
+    } catch (err) {
+      $("tfa-alert").textContent = translateError(err.message);
+      $("tfa-alert").className = "alert error";
+    }
+  });
+
+  // ==================== SESSION REPORTS MODAL ====================
+  function fmtDur(sec) {
+    const s = Math.max(0, Number(sec || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+    if (m > 0) return `${m}m ${String(r).padStart(2, "0")}s`;
+    return `${r}s`;
+  }
+  function buildPortalRepQs() {
+    const p = new URLSearchParams();
+    const fromD = $("prep-from")?.value;
+    const toD = $("prep-to")?.value;
+    const comp = ($("prep-company")?.value || "").trim();
+    const dev = ($("prep-device")?.value || "").replace(/\D/g, "");
+    if (fromD) p.set("from", String(Math.floor(new Date(fromD + "T00:00:00").getTime() / 1000)));
+    if (toD) p.set("to", String(Math.floor(new Date(toD + "T23:59:59").getTime() / 1000)));
+    if (comp) p.set("company", comp);
+    if (dev) p.set("device_id", dev);
+    return p.toString();
+  }
+  async function loadPortalReports() {
+    try {
+      const qs = buildPortalRepQs();
+      const data = await api("/api/account/sessions" + (qs ? "?" + qs : ""));
+      lastPortalReports = data.sessions || [];
+      const totalSecs = Number(data.total_duration_seconds || 0);
+      $("prep-kpi-count").textContent = String(lastPortalReports.length);
+      $("prep-kpi-hours").textContent = fmtDur(totalSecs);
+      $("prep-kpi-avg").textContent = lastPortalReports.length ? fmtDur(Math.round(totalSecs / lastPortalReports.length)) : "0s";
+      const tbody = $("prep-rows");
+      tbody.replaceChildren();
+      if (!lastPortalReports.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 7; td.style.cssText = "text-align:center;color:#94a3b8;padding:18px;";
+        td.textContent = "Aún no hay sesiones registradas en este periodo.";
+        tr.append(td); tbody.append(tr);
+        return;
+      }
+      for (const r of lastPortalReports) {
+        const tr = document.createElement("tr");
+        const cols = [
+          r.started_at ? new Date(r.started_at * 1000).toLocaleString("es-CL") : "—",
+          `${r.company_name || "—"} / ${r.folder_name || "—"}`,
+          `${r.device_name || r.device_id} (${formatId(r.device_id)})`,
+          fmtDur(r.duration_seconds),
+          `${r.source} · ${r.view_only ? "Solo ver" : "Control"}`,
+          r.notes || "—",
+        ];
+        for (const c of cols) { const td = document.createElement("td"); td.textContent = c; tr.append(td); }
+        const tdAct = document.createElement("td");
+        const nb = document.createElement("button");
+        nb.type = "button"; nb.className = "btn sm"; nb.textContent = "Nota";
+        nb.addEventListener("click", async () => {
+          const val = window.prompt("Nota de cierre del soporte:", r.notes || "");
+          if (val === null) return;
+          await api(`/api/account/sessions/${r.id}/notes`, { method: "POST", body: JSON.stringify({ notes: val }) });
+          await loadPortalReports();
+        });
+        tdAct.append(nb); tr.append(tdAct);
+        tbody.append(tr);
+      }
+    } catch (err) {
+      showPortalAlert(translateError(err.message));
+    }
+  }
+  $("btn-reports")?.addEventListener("click", () => {
+    $("modal-reports").classList.remove("hidden");
+    loadPortalReports();
+  });
+  $("form-prep-filter")?.addEventListener("submit", (e) => { e.preventDefault(); loadPortalReports(); });
+  $("prep-export-csv")?.addEventListener("click", async () => {
+    try {
+      const qs = buildPortalRepQs();
+      const res = await fetch("/api/account/sessions/export.csv" + (qs ? "?" + qs : ""), {
+        headers: { Authorization: `Bearer ${session.token}` },
+      });
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "torobyte-reporte-sesiones.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    } catch (_) {}
+  });
+  $("prep-print-pdf")?.addEventListener("click", () => {
+    const w = window.open("", "_blank", "width=980,height=720");
+    if (!w) return;
+    const totalSecs = lastPortalReports.reduce((a, b) => a + Number(b.duration_seconds || 0), 0);
+    const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const rows = lastPortalReports.map((r) => `<tr><td>${esc(r.started_at ? new Date(r.started_at * 1000).toLocaleString("es-CL") : "")}</td><td>${esc(r.company_name || r.folder_name)}</td><td>${esc(r.device_name || r.device_id)} (${esc(formatId(r.device_id))})</td><td>${esc(fmtDur(r.duration_seconds))}</td><td>${esc(r.notes || "")}</td></tr>`).join("");
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte de Soporte</title><style>body{font-family:system-ui,sans-serif;padding:24px;color:#0f172a}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:7px}th{background:#f1f5f9}</style></head><body><h2>Torobyte Remoto — Informe de Horas de Soporte</h2><p>Técnico: <strong>${esc(session?.user?.display_name || session?.user?.username)}</strong> · Sesiones: <strong>${lastPortalReports.length}</strong> · Total: <strong>${esc(fmtDur(totalSecs))}</strong></p><table><thead><tr><th>Inicio</th><th>Empresa</th><th>Equipo</th><th>Duración</th><th>Notas</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=function(){window.print();};</script></body></html>`);
+    w.document.close();
+  });
+
+  // ==================== DIAGNOSTICS & HEADLESS ACTIONS MODAL ====================
+  async function refreshDiagnostics() {
+    if (!diagDeviceId) return;
+    try {
+      const data = await api(`/api/account/devices/${diagDeviceId}/diagnostics`);
+      const tel = data.telemetry;
+      const metricsEl = $("diag-metrics");
+      if (!tel) {
+        metricsEl.innerHTML = `<div style="grid-column:1/-1;color:#64748b;font-size:12.5px;padding:10px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;">Sin telemetría recibida aún (requiere Torobyte Remoto v2.3.0+ en el equipo remoto). Estado de red: <strong>${data.online ? "En línea" : "Desconectado"}</strong>.</div>`;
+      } else {
+        const ramPct = tel.ram_total_mb > 0 ? Math.min(100, Math.round((tel.ram_used_mb / tel.ram_total_mb) * 100)) : 0;
+        const diskPct = tel.disk_total_gb > 0 ? Math.min(100, Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100)) : 0;
+        const cpuPct = Math.min(100, Math.round(tel.cpu_percent || 0));
+        const upH = Math.floor((tel.uptime_seconds || 0) / 3600);
+        const upM = Math.floor(((tel.uptime_seconds || 0) % 3600) / 60);
+        metricsEl.innerHTML = `
+          <div class="dmet"><small>CPU</small><strong>${cpuPct}%</strong><div class="dbar"><span style="width:${cpuPct}%"></span></div></div>
+          <div class="dmet"><small>RAM</small><strong>${(tel.ram_used_mb / 1024).toFixed(1)} / ${(tel.ram_total_mb / 1024).toFixed(1)} GB (${ramPct}%)</strong><div class="dbar"><span style="width:${ramPct}%"></span></div></div>
+          <div class="dmet"><small>Disco</small><strong>${Number(tel.disk_used_gb || 0).toFixed(0)} / ${Number(tel.disk_total_gb || 0).toFixed(0)} GB (${diskPct}%)</strong><div class="dbar"><span style="width:${diskPct}%"></span></div></div>
+          <div class="dmet"><small>Sistema / Agente</small><strong>${tel.os_name || "—"} ${tel.os_version || ""}</strong><div style="font-size:11px;color:#64748b;">App v${tel.app_version || "—"} · Uptime ${upH}h ${upM}m</div></div>
+          <div class="dmet"><small>Usuario / Host</small><strong>${tel.hostname || "—"}</strong><div style="font-size:11px;color:#64748b;">${tel.logged_user || "—"} · IP ${tel.ip_local || "—"}</div></div>
+        `;
+      }
+      const listEl = $("diag-cmd-list");
+      listEl.replaceChildren();
+      const cmds = data.commands || [];
+      if (!cmds.length) {
+        const p = document.createElement("p");
+        p.style.cssText = "font-size:12px;color:#94a3b8;text-align:center;";
+        p.textContent = "Usa los botones superiores para actualizar el agente o ejecutar diagnósticos sin abrir el escritorio.";
+        listEl.append(p);
+      } else {
+        for (const c of cmds) {
+          const item = document.createElement("div");
+          item.className = "diag-cmd-item";
+          const head = document.createElement("div");
+          head.className = "diag-cmd-head";
+          head.textContent = `#${c.id} · ${c.command_type}${c.command_arg ? " " + c.command_arg : ""} · [${c.status}] · por ${c.requested_by}`;
+          const pre = document.createElement("pre");
+          pre.className = "diag-cmd-out";
+          pre.textContent = c.output || (c.status === "pending" ? "Esperando que el equipo recoja la orden (≤15s)..." : c.status === "running" ? "Ejecutando en el equipo remoto..." : "(sin salida)");
+          item.append(head, pre);
+          listEl.append(item);
+        }
+      }
+    } catch (err) {
+      $("diag-alert").textContent = translateError(err.message);
+      $("diag-alert").className = "alert error";
+    }
+  }
+  function openDiagnosticsModal(deviceId, name) {
+    diagDeviceId = String(deviceId || "").replace(/\D/g, "");
+    diagDeviceName = name || formatId(diagDeviceId);
+    $("diag-title").textContent = `🩺 Diagnóstico · ${diagDeviceName}`;
+    $("diag-subtitle").textContent = `ID ${formatId(diagDeviceId)} · Telemetría en vivo y acciones remotas`;
+    $("diag-alert").className = "alert hidden";
+    const isViewer = session?.user?.role === "viewer";
+    $("diag-actions-bar").classList.toggle("hidden", isViewer);
+    $("form-diag-shell").classList.toggle("hidden", isViewer);
+    $("modal-diag").classList.remove("hidden");
+    refreshDiagnostics();
+    if (diagPollTimer) clearInterval(diagPollTimer);
+    diagPollTimer = setInterval(() => {
+      if (!$("modal-diag").classList.contains("hidden")) refreshDiagnostics();
+    }, 3500);
+  }
+  $("diag-refresh")?.addEventListener("click", refreshDiagnostics);
+  async function queueDiagCommand(cmdType, cmdArg = "") {
+    if (!diagDeviceId) return;
+    $("diag-alert").className = "alert hidden";
+    try {
+      await api(`/api/account/devices/${diagDeviceId}/command`, {
+        method: "POST",
+        body: JSON.stringify({ command_type: cmdType, command_arg: cmdArg }),
+      });
+      await refreshDiagnostics();
+    } catch (err) {
+      $("diag-alert").textContent = translateError(err.message);
+      $("diag-alert").className = "alert error";
+    }
+  }
+  document.querySelectorAll("[data-diag-cmd]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cmd = btn.getAttribute("data-diag-cmd");
+      const arg = btn.getAttribute("data-diag-arg") || "";
+      if (cmd === "remote_update" && !window.confirm("¿Enviar orden de actualización remota silenciosa a este equipo?")) return;
+      queueDiagCommand(cmd, arg);
+    });
+  });
+  $("form-diag-shell")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const arg = $("diag-shell-input").value.trim();
+    if (!arg) return;
+    $("diag-shell-input").value = "";
+    await queueDiagCommand("shell", arg);
   });
 
   // Auto-refresh online status every 20s while visible

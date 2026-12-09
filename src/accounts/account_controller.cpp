@@ -14,6 +14,101 @@ std::string ResourcePath(const std::string& resource) {
   return q == std::string::npos ? resource : resource.substr(0, q);
 }
 
+std::string UrlDecodeParam(const std::string& raw) {
+  std::string out;
+  out.reserve(raw.size());
+  for (size_t i = 0; i < raw.size(); ++i) {
+    if (raw[i] == '+') {
+      out.push_back(' ');
+    } else if (raw[i] == '%' && i + 2 < raw.size()) {
+      auto hex = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+      };
+      int hi = hex(raw[i + 1]);
+      int lo = hex(raw[i + 2]);
+      if (hi >= 0 && lo >= 0) {
+        out.push_back(static_cast<char>((hi << 4) | lo));
+        i += 2;
+      } else {
+        out.push_back(raw[i]);
+      }
+    } else {
+      out.push_back(raw[i]);
+    }
+  }
+  return out;
+}
+
+std::map<std::string, std::string> ParseQuery(const std::string& resource) {
+  std::map<std::string, std::string> out;
+  size_t q = resource.find('?');
+  if (q == std::string::npos) return out;
+  std::string qs = resource.substr(q + 1);
+  size_t pos = 0;
+  while (pos < qs.size()) {
+    size_t amp = qs.find('&', pos);
+    std::string pair = amp == std::string::npos ? qs.substr(pos) : qs.substr(pos, amp - pos);
+    size_t eq = pair.find('=');
+    if (eq != std::string::npos) {
+      out[UrlDecodeParam(pair.substr(0, eq))] = UrlDecodeParam(pair.substr(eq + 1));
+    }
+    if (amp == std::string::npos) break;
+    pos = amp + 1;
+  }
+  return out;
+}
+
+nlohmann::json UserToJson(const AccountUser& u) {
+  return {{"id", u.id},
+          {"username", u.username},
+          {"display_name", u.display_name},
+          {"role", u.role},
+          {"totp_enabled", u.totp_enabled},
+          {"company_name", u.company_name},
+          {"plan_name", u.plan_name},
+          {"max_devices", u.max_devices},
+          {"expires_at", u.expires_at}};
+}
+
+nlohmann::json TelemetryToJson(const DeviceTelemetryRecord& t) {
+  return {{"device_id", t.device_id},
+          {"hostname", t.hostname},
+          {"os_name", t.os_name},
+          {"os_version", t.os_version},
+          {"app_version", t.app_version},
+          {"cpu_percent", t.cpu_percent},
+          {"ram_used_mb", t.ram_used_mb},
+          {"ram_total_mb", t.ram_total_mb},
+          {"disk_used_gb", t.disk_used_gb},
+          {"disk_total_gb", t.disk_total_gb},
+          {"uptime_seconds", t.uptime_seconds},
+          {"logged_user", t.logged_user},
+          {"ip_local", t.ip_local},
+          {"updated_at", t.updated_at}};
+}
+
+nlohmann::json SessionReportToJson(const SessionReportRecord& r) {
+  return {{"id", r.id},
+          {"session_uid", r.session_uid},
+          {"user_id", r.user_id},
+          {"username", r.username},
+          {"display_name", r.display_name},
+          {"company_name", r.company_name},
+          {"folder_name", r.folder_name},
+          {"device_id", r.device_id},
+          {"device_name", r.device_name},
+          {"source", r.source},
+          {"view_only", r.view_only},
+          {"started_at", r.started_at},
+          {"ended_at", r.ended_at},
+          {"duration_seconds", r.duration_seconds},
+          {"notes", r.notes},
+          {"status", r.status}};
+}
+
 std::vector<std::string> SplitPath(const std::string& path) {
   std::vector<std::string> parts;
   size_t i = 0;
@@ -166,9 +261,21 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       return ErrorResponse(400, "invalid_json");
     }
     std::string err;
-    auto result =
-        store_->Login(GetStr(body, "username"), GetStr(body, "password"), &err);
+    auto result = store_->Login(GetStr(body, "username"),
+                                GetStr(body, "password"), &err,
+                                GetStr(body, "totp_code"));
     if (!result) {
+      if (err == "2fa_required") {
+        return JsonResponse(401, {{"ok", false},
+                                  {"requires_2fa", true},
+                                  {"error", "2fa_required"}});
+      }
+      if (err == "invalid_2fa_code") {
+        RecordLoginFailure(request.source_address);
+        return JsonResponse(401, {{"ok", false},
+                                  {"requires_2fa", true},
+                                  {"error", "invalid_2fa_code"}});
+      }
       RecordLoginFailure(request.source_address);
       const int code = (err == "account_disabled" || err == "plan_expired") ? 403 : 401;
       return ErrorResponse(code, err.empty() ? "invalid_credentials" : err);
@@ -178,14 +285,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                            result->user.username, "Inicio de sesión de técnico");
     return JsonResponse(200,
                         {{"token", result->token},
-                         {"user",
-                          {{"id", result->user.id},
-                           {"username", result->user.username},
-                           {"display_name", result->user.display_name},
-                           {"company_name", result->user.company_name},
-                           {"plan_name", result->user.plan_name},
-                           {"max_devices", result->user.max_devices},
-                           {"expires_at", result->user.expires_at}}}});
+                         {"user", UserToJson(result->user)}});
   }
 
   // GET /api/account/branding (public white-label configuration)
@@ -350,6 +450,57 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     return ErrorResponse(404, "not_found");
   }
 
+  // POST /api/account/telemetry & POST /api/account/telemetry/result (agent heartbeat + headless command execution)
+  if (parts.size() >= 3 && parts[2] == "telemetry") {
+    if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+    nlohmann::json body;
+    if (!ParseJsonBody(request.body, &body)) {
+      return ErrorResponse(400, "invalid_json");
+    }
+    if (parts.size() == 3) {
+      DeviceTelemetryRecord rec;
+      rec.device_id = GetStr(body, "device_id");
+      rec.hostname = GetStr(body, "hostname");
+      rec.os_name = GetStr(body, "os_name");
+      rec.os_version = GetStr(body, "os_version");
+      rec.app_version = GetStr(body, "app_version");
+      rec.cpu_percent = body.value("cpu_percent", 0.0);
+      rec.ram_used_mb = GetInt64(body, "ram_used_mb");
+      rec.ram_total_mb = GetInt64(body, "ram_total_mb");
+      rec.disk_used_gb = body.value("disk_used_gb", 0.0);
+      rec.disk_total_gb = body.value("disk_total_gb", 0.0);
+      rec.uptime_seconds = GetInt64(body, "uptime_seconds");
+      rec.logged_user = GetStr(body, "logged_user");
+      rec.ip_local = GetStr(body, "ip_local");
+      std::string err;
+      if (!store_->UpsertDeviceTelemetry(rec, &err)) {
+        return ErrorResponse(400, err.empty() ? "telemetry_failed" : err);
+      }
+      const auto cmds = store_->ClaimPendingCommandsForDevice(rec.device_id);
+      nlohmann::json cmd_arr = nlohmann::json::array();
+      for (const auto& c : cmds) {
+        cmd_arr.push_back({{"id", c.id},
+                           {"command_type", c.command_type},
+                           {"command_arg", c.command_arg},
+                           {"requested_by", c.requested_by}});
+      }
+      return JsonResponse(200, {{"ok", true}, {"commands", cmd_arr}});
+    }
+    if (parts.size() == 4 && parts[3] == "result") {
+      const int64_t cmd_id = GetInt64(body, "command_id");
+      const std::string dev_id = GetStr(body, "device_id");
+      const std::string st = GetStr(body, "status");
+      const std::string out = GetStr(body, "output");
+      const int exit_code = static_cast<int>(GetInt64(body, "exit_code"));
+      std::string err;
+      if (!store_->CompleteRemoteCommand(cmd_id, dev_id, st, out, exit_code, &err)) {
+        return ErrorResponse(404, err.empty() ? "not_found" : err);
+      }
+      return JsonResponse(200, {{"ok", true}});
+    }
+    return ErrorResponse(404, "not_found");
+  }
+
   // All remaining routes require Bearer authentication
   const std::string token = ExtractBearerToken(request.authorization);
   const auto user = store_->Authenticate(token);
@@ -365,14 +516,163 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
   // GET /api/account/me
   if (parts.size() == 3 && parts[2] == "me") {
     if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
-    return JsonResponse(200, {{"user",
-                               {{"id", user->id},
-                                {"username", user->username},
-                                {"display_name", user->display_name},
-                                {"company_name", user->company_name},
-                                {"plan_name", user->plan_name},
-                                {"max_devices", user->max_devices},
-                                {"expires_at", user->expires_at}}}});
+    return JsonResponse(200, {{"user", UserToJson(*user)}});
+  }
+
+  // 2FA (TOTP) self-service routes:
+  //   POST /api/account/2fa/setup
+  //   POST /api/account/2fa/verify
+  //   POST /api/account/2fa/disable
+  if (parts.size() == 4 && parts[2] == "2fa") {
+    if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+    if (parts[3] == "setup") {
+      std::string err;
+      auto setup = store_->GenerateTotpSetup(user->id, &err);
+      if (!setup) return ErrorResponse(500, err.empty() ? "setup_failed" : err);
+      return JsonResponse(200, {{"ok", true},
+                                {"secret", setup->secret},
+                                {"otpauth_uri", setup->otpauth_uri},
+                                {"issuer", setup->issuer},
+                                {"account_name", setup->account_name}});
+    }
+    nlohmann::json body;
+    if (!ParseJsonBody(request.body, &body)) return ErrorResponse(400, "invalid_json");
+    if (parts[3] == "verify") {
+      std::string err;
+      if (!store_->EnableTotp(user->id, GetStr(body, "secret"),
+                              GetStr(body, "code"), &err)) {
+        return ErrorResponse(400, err.empty() ? "invalid_2fa_code" : err);
+      }
+      store_->RecordAuditLog(user->username, "2fa_enabled", user->username,
+                             "Activó autenticación en dos pasos (TOTP)");
+      return JsonResponse(200, {{"ok", true}, {"totp_enabled", true}});
+    }
+    if (parts[3] == "disable") {
+      std::string err;
+      if (!store_->DisableTotp(user->id, GetStr(body, "password"),
+                               GetStr(body, "code"), &err)) {
+        return ErrorResponse(403, err.empty() ? "invalid_credentials" : err);
+      }
+      store_->RecordAuditLog(user->username, "2fa_disabled", user->username,
+                             "Desactivó autenticación en dos pasos (TOTP)");
+      return JsonResponse(200, {{"ok", true}, {"totp_enabled", false}});
+    }
+    return ErrorResponse(404, "not_found");
+  }
+
+  // Session Reports & Billing Audit routes:
+  //   POST /api/account/sessions/start
+  //   POST /api/account/sessions/end
+  //   GET  /api/account/sessions
+  //   GET  /api/account/sessions/export.csv
+  //   POST /api/account/sessions/<id>/notes
+  if (parts.size() >= 3 && parts[2] == "sessions") {
+    if (parts.size() == 4 && parts[3] == "start" && request.method == "POST") {
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) return ErrorResponse(400, "invalid_json");
+      std::string err;
+      const bool force_view_only = (user->role == "viewer") || GetBool(body, "view_only", false);
+      auto rec = store_->StartSessionReport(
+          *user, GetStr(body, "device_id"), GetStr(body, "device_name"),
+          GetStr(body, "folder_name"), GetStr(body, "source"), force_view_only,
+          GetStr(body, "session_uid"), &err);
+      if (!rec) return ErrorResponse(400, err.empty() ? "start_failed" : err);
+      return JsonResponse(200, {{"ok", true}, {"session", SessionReportToJson(*rec)}});
+    }
+    if (parts.size() == 4 && parts[3] == "end" && request.method == "POST") {
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) return ErrorResponse(400, "invalid_json");
+      std::string err;
+      if (!store_->EndSessionReport(GetStr(body, "session_uid"), user->id,
+                                    GetInt64(body, "duration_seconds"),
+                                    GetStr(body, "notes"), &err)) {
+        return ErrorResponse(ErrorStatus(err), err.empty() ? "end_failed" : err);
+      }
+      return JsonResponse(200, {{"ok", true}});
+    }
+    if ((parts.size() == 3 || (parts.size() == 4 && parts[3] == "export.csv")) &&
+        request.method == "GET") {
+      const auto q = ParseQuery(request.resource);
+      SessionReportFilter f;
+      auto get_q_i64 = [&](const char* k) -> int64_t {
+        auto it = q.find(k);
+        if (it == q.end()) return 0;
+        int64_t v = 0;
+        return ParseInt64(it->second, &v) ? v : 0;
+      };
+      f.from_ts = get_q_i64("from");
+      f.to_ts = get_q_i64("to");
+      if (auto it = q.find("company"); it != q.end()) f.company_name = it->second;
+      if (auto it = q.find("device_id"); it != q.end()) f.device_id = it->second;
+      if (auto it = q.find("limit"); it != q.end()) {
+        int64_t lim = 300;
+        if (ParseInt64(it->second, &lim)) f.limit = static_cast<int>(lim);
+      }
+      // RBAC scoping: super_admin sees all, company_admin sees company, others see own sessions.
+      if (user->role == "super_admin") {
+        if (auto it = q.find("username"); it != q.end()) f.username = it->second;
+      } else if (user->role == "company_admin" && !user->company_name.empty()) {
+        f.restrict_company_name = user->company_name;
+      } else {
+        f.restrict_user_id = user->id;
+      }
+      const auto rows = store_->ListSessionReports(f);
+      if (parts.size() == 4 && parts[3] == "export.csv") {
+        AdminHttpResponse resp;
+        resp.status = 200;
+        resp.content_type = "text/csv; charset=utf-8";
+        resp.headers.push_back({"Cache-Control", "no-store"});
+        resp.headers.push_back({"Content-Disposition",
+                                "attachment; filename=\"torobyte-reporte-sesiones.csv\""});
+        resp.body = AccountStore::BuildSessionReportsCsv(rows);
+        return resp;
+      }
+      nlohmann::json arr = nlohmann::json::array();
+      int64_t total_secs = 0;
+      for (const auto& r : rows) {
+        total_secs += r.duration_seconds;
+        arr.push_back(SessionReportToJson(r));
+      }
+      return JsonResponse(200, {{"ok", true},
+                                {"sessions", arr},
+                                {"total_count", static_cast<int64_t>(rows.size())},
+                                {"total_duration_seconds", total_secs}});
+    }
+    if (parts.size() == 5 && parts[4] == "notes" &&
+        (request.method == "POST" || request.method == "PUT")) {
+      int64_t report_id = 0;
+      if (!ParseInt64(parts[3], &report_id)) return ErrorResponse(400, "invalid_id");
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) return ErrorResponse(400, "invalid_json");
+      std::string err;
+      const bool admin_override = (user->role == "super_admin");
+      if (!store_->UpdateSessionReportNotes(report_id, user->id, admin_override,
+                                            GetStr(body, "notes"), &err)) {
+        return ErrorResponse(ErrorStatus(err), err.empty() ? "update_failed" : err);
+      }
+      return JsonResponse(200, {{"ok", true}});
+    }
+    return ErrorResponse(404, "not_found");
+  }
+
+  // GET /api/account/alerts (recent critical device alerts for technician)
+  if (parts.size() == 3 && parts[2] == "alerts" && request.method == "GET") {
+    const auto events = (user->role == "super_admin")
+                            ? store_->ListAlertEvents(50)
+                            : store_->ListAlertEventsForUser(user->id, 50);
+    nlohmann::json arr = nlohmann::json::array();
+    for (const auto& e : events) {
+      arr.push_back({{"id", e.id},
+                     {"device_id", e.device_id},
+                     {"device_name", e.device_name},
+                     {"company_name", e.company_name},
+                     {"folder_name", e.folder_name},
+                     {"event_type", e.event_type},
+                     {"message", e.message},
+                     {"channel_status", e.channel_status},
+                     {"created_at", e.created_at}});
+    }
+    return JsonResponse(200, {{"ok", true}, {"events", arr}});
   }
 
   // GET / POST /api/account/soporte-rapido (technician's personalized Soporte Rápido link)
@@ -455,6 +755,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
   if (parts.size() == 3 && parts[2] == "addressbook") {
     if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
     const auto folders = store_->GetAddressBook(user->id);
+    const auto tel_map = store_->GetAllTelemetryMap();
     nlohmann::json folders_json = nlohmann::json::array();
     for (const auto& folder : folders) {
       nlohmann::json shares_json = nlohmann::json::array();
@@ -467,15 +768,24 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       nlohmann::json devices_json = nlohmann::json::array();
       for (const auto& dev : folder.devices) {
         const bool online = presence_ ? presence_->IsOnline(dev.device_id) : false;
-        devices_json.push_back({{"id", dev.id},
-                                {"folder_id", dev.folder_id},
-                                {"name", dev.name},
-                                {"device_id", dev.device_id},
-                                {"password", dev.password},
-                                {"has_password", !dev.password.empty()},
-                                {"notes", dev.notes},
-                                {"is_favorite", dev.is_favorite},
-                                {"online", online}});
+        nlohmann::json dj = {{"id", dev.id},
+                             {"folder_id", dev.folder_id},
+                             {"name", dev.name},
+                             {"device_id", dev.device_id},
+                             {"password", dev.password},
+                             {"has_password", !dev.password.empty()},
+                             {"notes", dev.notes},
+                             {"is_favorite", dev.is_favorite},
+                             {"is_critical", dev.is_critical},
+                             {"alert_offline_minutes", dev.alert_offline_minutes},
+                             {"last_alert_state", dev.last_alert_state},
+                             {"last_alert_at", dev.last_alert_at},
+                             {"online", online}};
+        auto it_tel = tel_map.find(dev.device_id);
+        if (it_tel != tel_map.end()) {
+          dj["telemetry"] = TelemetryToJson(it_tel->second);
+        }
+        devices_json.push_back(std::move(dj));
       }
       folders_json.push_back(
           {{"id", folder.id},
@@ -487,14 +797,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
            {"shares", shares_json},
            {"devices", devices_json}});
     }
-    return JsonResponse(200, {{"user",
-                               {{"id", user->id},
-                                {"username", user->username},
-                                {"display_name", user->display_name},
-                                {"company_name", user->company_name},
-                                {"plan_name", user->plan_name},
-                                {"max_devices", user->max_devices},
-                                {"expires_at", user->expires_at}}},
+    return JsonResponse(200, {{"user", UserToJson(*user)},
                               {"folders", folders_json}});
   }
 
@@ -649,6 +952,78 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
         return ErrorResponse(ErrorStatus(err), err);
       }
       return JsonResponse(200, {{"ok", true}});
+    }
+
+    // POST /api/account/devices/<id>/critical
+    if (parts.size() == 5 && parts[4] == "critical" && request.method == "POST") {
+      if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) {
+        return ErrorResponse(400, "invalid_json");
+      }
+      std::string err;
+      const bool is_crit = GetBool(body, "is_critical", false);
+      const int mins = static_cast<int>(GetInt64(body, "alert_offline_minutes", 5));
+      if (!store_->SetDeviceCritical(user->id, dev_row_id, is_crit, mins, &err)) {
+        return ErrorResponse(ErrorStatus(err), err);
+      }
+      return JsonResponse(200, {{"ok", true}});
+    }
+
+    // GET /api/account/devices/<device_id>/diagnostics (9-digit device_id telemetry + command history)
+    if (parts.size() == 5 && parts[4] == "diagnostics" && request.method == "GET") {
+      const std::string dev9 = AccountStore::NormalizeDeviceId(parts[3]);
+      if (dev9.size() != 9) return ErrorResponse(400, "invalid_device_id");
+      if (user->role != "super_admin" && !store_->UserHasAccessToDevice(user->id, dev9, false)) {
+        return ErrorResponse(403, "forbidden");
+      }
+      const auto tel = store_->GetDeviceTelemetry(dev9);
+      const auto cmds = store_->ListDeviceCommands(dev9, 25);
+      nlohmann::json cmd_arr = nlohmann::json::array();
+      for (const auto& c : cmds) {
+        cmd_arr.push_back({{"id", c.id},
+                           {"requested_by", c.requested_by},
+                           {"command_type", c.command_type},
+                           {"command_arg", c.command_arg},
+                           {"status", c.status},
+                           {"output", c.output},
+                           {"exit_code", c.exit_code},
+                           {"created_at", c.created_at},
+                           {"updated_at", c.updated_at}});
+      }
+      return JsonResponse(200,
+                          {{"ok", true},
+                           {"online", presence_ ? presence_->IsOnline(dev9) : false},
+                           {"telemetry", tel ? TelemetryToJson(*tel) : nlohmann::json(nullptr)},
+                           {"commands", cmd_arr}});
+    }
+
+    // POST /api/account/devices/<device_id>/command (headless remote action: update / diagnostics / shell)
+    if (parts.size() == 5 && parts[4] == "command" && request.method == "POST") {
+      if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
+      const std::string dev9 = AccountStore::NormalizeDeviceId(parts[3]);
+      if (dev9.size() != 9) return ErrorResponse(400, "invalid_device_id");
+      if (user->role != "super_admin" && !store_->UserHasAccessToDevice(user->id, dev9, false)) {
+        return ErrorResponse(403, "forbidden");
+      }
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) {
+        return ErrorResponse(400, "invalid_json");
+      }
+      std::string err;
+      auto rec = store_->CreateRemoteCommand(
+          dev9, user->username, GetStr(body, "command_type"),
+          GetStr(body, "command_arg"), &err);
+      if (!rec) return ErrorResponse(400, err.empty() ? "command_failed" : err);
+      store_->RecordAuditLog(user->username, "remote_command", dev9,
+                             rec->command_type + (rec->command_arg.empty() ? "" : (": " + rec->command_arg)));
+      return JsonResponse(200, {{"ok", true},
+                                {"command",
+                                 {{"id", rec->id},
+                                  {"command_type", rec->command_type},
+                                  {"command_arg", rec->command_arg},
+                                  {"status", rec->status},
+                                  {"created_at", rec->created_at}}}});
     }
 
     // DELETE /api/account/devices/<id> or POST /api/account/devices/<id>/delete

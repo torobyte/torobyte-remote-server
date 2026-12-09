@@ -45,13 +45,23 @@
     splash.querySelector("strong").textContent = target.name || target.id;
     document.body.appendChild(splash);
 
+    const wantViewOnly = Boolean(target.viewOnly) || window.location.search.includes("view_only=1");
     // Floating quick Fullscreen + Close bar (top-right, subtle)
     const fsBar = document.createElement("div");
     fsBar.id = "tb-popup-bar";
     fsBar.innerHTML = `
+      ${wantViewOnly ? `<span style="background:#1e3a8a;color:#e0f2fe;padding:4px 9px;border-radius:6px;font-size:11.5px;font-weight:700;">👁 Solo ver</span>` : ""}
       <button id="tb-btn-fs" type="button" title="Pantalla completa">⛶ Pantalla completa</button>
     `;
     document.body.appendChild(fsBar);
+    if (wantViewOnly) {
+      const enforceViewOnly = () => {
+        if (window.CrossDeskControl && !window.CrossDeskControl.viewOnly) {
+          window.CrossDeskControl.setViewOnly(true);
+        }
+      };
+      setInterval(enforceViewOnly, 400);
+    }
 
     const fsBtn = document.getElementById("tb-btn-fs");
     function syncFsLabel() {

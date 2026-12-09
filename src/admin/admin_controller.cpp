@@ -1,5 +1,6 @@
 #include "admin_controller.h"
 #include "account_store.h"
+#include "alert_monitor.h"
 #include "backup_manager.h"
 #include "session_recovery.h"
 #include "notification_service.h"
@@ -59,7 +60,8 @@ bool IsAdminPagePath(std::string path) {
   if (!path.empty() && path.back() == '/') path.pop_back();
   return path == "/admin" || path == "/admin/overview" ||
          path == "/admin/commercial" || path == "/admin/branding" ||
-         path == "/admin/audit" ||
+         path == "/admin/audit" || path == "/admin/reports" ||
+         path == "/admin/alerts" ||
          path == "/admin/resources" || path == "/admin/data" ||
          path == "/admin/settings" || path == "/admin/about" ||
          path == "/admin/announcements" || path == "/admin/risk" ||
@@ -420,6 +422,14 @@ AdminHttpResponse AdminController::Handle(const AdminHttpRequest& request) {
   if (path == "/api/admin/backups" ||
       path.rfind("/api/admin/backups/", 0) == 0) {
     return HandleBackups(request);
+  }
+  if (path == "/api/admin/session-reports" ||
+      path.rfind("/api/admin/session-reports/", 0) == 0) {
+    return HandleSessionReports(request);
+  }
+  if (path == "/api/admin/alerts" ||
+      path.rfind("/api/admin/alerts/", 0) == 0) {
+    return HandleAlerts(request);
   }
 
   if (NotificationService::IsAdminRoute(path)) {
@@ -1104,6 +1114,8 @@ AdminHttpResponse AdminController::HandleAccounts(
                       {"username", u.username},
                       {"display_name", u.display_name},
                       {"active", u.active},
+                      {"role", u.role},
+                      {"totp_enabled", u.totp_enabled},
                       {"company_name", u.company_name},
                       {"plan_name", u.plan_name},
                       {"max_devices", u.max_devices},
@@ -1144,6 +1156,8 @@ AdminHttpResponse AdminController::HandleAccounts(
     meta.company_name = get_str("company_name");
     meta.plan_name = get_str("plan_name");
     if (meta.plan_name.empty()) meta.plan_name = "Pro";
+    meta.role = get_str("role");
+    if (meta.role.empty()) meta.role = "technician";
     meta.max_devices = body.value("max_devices", int64_t{0});
     meta.expires_at = body.value("expires_at", int64_t{0});
     meta.monthly_price_cents = body.value("monthly_price_cents", int64_t{0});
@@ -1164,6 +1178,8 @@ AdminHttpResponse AdminController::HandleAccounts(
                                 {"username", created->username},
                                 {"display_name", created->display_name},
                                 {"active", created->active},
+                                {"role", created->role},
+                                {"totp_enabled", created->totp_enabled},
                                 {"company_name", created->company_name},
                                 {"plan_name", created->plan_name},
                                 {"max_devices", created->max_devices},
@@ -1196,12 +1212,15 @@ AdminHttpResponse AdminController::HandleAccounts(
       if (!pw_str.empty()) new_pw = pw_str;
       std::optional<AccountCommercialMeta> meta;
       if (body.contains("company_name") || body.contains("plan_name") ||
-          body.contains("max_devices") || body.contains("expires_at") ||
-          body.contains("monthly_price_cents") || body.contains("notes")) {
+          body.contains("role") || body.contains("max_devices") ||
+          body.contains("expires_at") || body.contains("monthly_price_cents") ||
+          body.contains("notes")) {
         AccountCommercialMeta m;
         m.company_name = get_str("company_name");
         m.plan_name = get_str("plan_name");
         if (m.plan_name.empty()) m.plan_name = "Pro";
+        m.role = get_str("role");
+        if (m.role.empty()) m.role = "technician";
         m.max_devices = body.value("max_devices", int64_t{0});
         m.expires_at = body.value("expires_at", int64_t{0});
         m.monthly_price_cents = body.value("monthly_price_cents", int64_t{0});
@@ -1216,6 +1235,17 @@ AdminHttpResponse AdminController::HandleAccounts(
       }
       accounts_->RecordAuditLog("admin", "account_update", "id:" + std::to_string(user_id),
                                 active ? "Cuenta actualizada (activa)" : "Cuenta suspendida");
+      return JsonResponse(200, {{"ok", true}});
+    }
+
+    if (action == "reset-2fa") {
+      std::string err;
+      if (!accounts_->ResetTotpAdmin(user_id, &err)) {
+        int status = err == "not_found" ? 404 : 400;
+        return ErrorResponse(status, err.empty() ? "reset_failed" : err);
+      }
+      accounts_->RecordAuditLog("admin", "account_reset_2fa", "id:" + std::to_string(user_id),
+                                "Restableció 2FA (TOTP) de la cuenta");
       return JsonResponse(200, {{"ok", true}});
     }
 
@@ -1458,6 +1488,208 @@ AdminHttpResponse AdminController::HandleBackups(
                                 {"detail", err}});
     }
     return JsonResponse(200, {{"ok", true}, {"filename", filename}});
+  }
+
+  return ErrorResponse(404, "not_found");
+}
+
+AdminHttpResponse AdminController::HandleSessionReports(
+    const AdminHttpRequest& request) {
+  if (!accounts_) return ErrorResponse(503, "accounts_unavailable");
+  const std::string path = ResourcePath(request.resource);
+
+  if ((path == "/api/admin/session-reports" ||
+       path == "/api/admin/session-reports/export.csv") &&
+      request.method == "GET") {
+    auto params = ParseQueryParams(ResourceQuery(request.resource));
+    SessionReportFilter f;
+    auto parse_i64 = [&](const char* k) -> int64_t {
+      auto it = params.find(k);
+      if (it == params.end() || it->second.empty()) return 0;
+      try {
+        return std::stoll(it->second);
+      } catch (...) {
+        return 0;
+      }
+    };
+    f.from_ts = parse_i64("from");
+    f.to_ts = parse_i64("to");
+    if (auto it = params.find("company"); it != params.end()) f.company_name = it->second;
+    if (auto it = params.find("username"); it != params.end()) f.username = it->second;
+    if (auto it = params.find("device_id"); it != params.end()) f.device_id = it->second;
+    f.limit = static_cast<int>(QuerySizeParam(params, "limit", 300, 2000));
+    const auto rows = accounts_->ListSessionReports(f);
+    if (path == "/api/admin/session-reports/export.csv") {
+      AdminHttpResponse resp;
+      resp.status = 200;
+      resp.content_type = "text/csv; charset=utf-8";
+      resp.headers.push_back({"Cache-Control", "no-store"});
+      resp.headers.push_back(
+          {"Content-Disposition",
+           "attachment; filename=\"torobyte-auditoria-sesiones.csv\""});
+      resp.body = AccountStore::BuildSessionReportsCsv(rows);
+      return resp;
+    }
+    nlohmann::json arr = nlohmann::json::array();
+    int64_t total_secs = 0;
+    for (const auto& r : rows) {
+      total_secs += r.duration_seconds;
+      arr.push_back({{"id", r.id},
+                     {"session_uid", r.session_uid},
+                     {"user_id", r.user_id},
+                     {"username", r.username},
+                     {"display_name", r.display_name},
+                     {"company_name", r.company_name},
+                     {"folder_name", r.folder_name},
+                     {"device_id", r.device_id},
+                     {"device_name", r.device_name},
+                     {"source", r.source},
+                     {"view_only", r.view_only},
+                     {"started_at", r.started_at},
+                     {"ended_at", r.ended_at},
+                     {"duration_seconds", r.duration_seconds},
+                     {"notes", r.notes},
+                     {"status", r.status}});
+    }
+    return JsonResponse(200, {{"ok", true},
+                              {"sessions", arr},
+                              {"total_count", static_cast<int64_t>(rows.size())},
+                              {"total_duration_seconds", total_secs}});
+  }
+
+  // POST /api/admin/session-reports/<id>/notes
+  const std::string prefix = "/api/admin/session-reports/";
+  if (path.rfind(prefix, 0) == 0 && request.method == "POST") {
+    const auto token = AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+    if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+      return ErrorResponse(403, "invalid_csrf");
+    }
+    std::string tail = path.substr(prefix.size());
+    size_t slash = tail.find('/');
+    if (slash == std::string::npos || tail.substr(slash + 1) != "notes") {
+      return ErrorResponse(404, "not_found");
+    }
+    size_t parsed_id = 0;
+    if (!ParseSize(tail.substr(0, slash), &parsed_id) || parsed_id == 0) {
+      return ErrorResponse(400, "invalid_id");
+    }
+    auto body = nlohmann::json::parse(request.body, nullptr, false);
+    if (body.is_discarded() || !body.is_object()) return ErrorResponse(400, "invalid_json");
+    std::string err;
+    if (!accounts_->UpdateSessionReportNotes(
+            static_cast<int64_t>(parsed_id), 0, true,
+            body.value("notes", std::string{}), &err)) {
+      return ErrorResponse(err == "not_found" ? 404 : 400, err);
+    }
+    return JsonResponse(200, {{"ok", true}});
+  }
+  return ErrorResponse(404, "not_found");
+}
+
+AdminHttpResponse AdminController::HandleAlerts(
+    const AdminHttpRequest& request) {
+  if (!accounts_) return ErrorResponse(503, "accounts_unavailable");
+  const std::string path = ResourcePath(request.resource);
+
+  if (path == "/api/admin/alerts/config" && request.method == "GET") {
+    const auto c = accounts_->GetAlertConfig();
+    return JsonResponse(200,
+                        {{"ok", true},
+                         {"config",
+                          {{"enabled", c.enabled},
+                           {"check_interval_seconds", c.check_interval_seconds},
+                           {"webhook_url", c.webhook_url},
+                           {"has_telegram_token", c.has_telegram_token},
+                           {"telegram_chat_id", c.telegram_chat_id},
+                           {"smtp_host", c.smtp_host},
+                           {"smtp_port", c.smtp_port},
+                           {"smtp_user", c.smtp_user},
+                           {"has_smtp_pass", c.has_smtp_pass},
+                           {"smtp_from", c.smtp_from},
+                           {"smtp_to", c.smtp_to},
+                           {"notify_recovery", c.notify_recovery},
+                           {"updated_at", c.updated_at}}}});
+  }
+
+  if (path == "/api/admin/alerts/events" && request.method == "GET") {
+    auto params = ParseQueryParams(ResourceQuery(request.resource));
+    const size_t limit = QuerySizeParam(params, "limit", 100, 500);
+    const auto events = accounts_->ListAlertEvents(static_cast<int>(limit));
+    const auto watches = accounts_->ListCriticalDevices();
+    nlohmann::json ev_arr = nlohmann::json::array();
+    for (const auto& e : events) {
+      ev_arr.push_back({{"id", e.id},
+                        {"device_id", e.device_id},
+                        {"device_name", e.device_name},
+                        {"company_name", e.company_name},
+                        {"folder_name", e.folder_name},
+                        {"event_type", e.event_type},
+                        {"message", e.message},
+                        {"channel_status", e.channel_status},
+                        {"created_at", e.created_at}});
+    }
+    nlohmann::json w_arr = nlohmann::json::array();
+    for (const auto& w : watches) {
+      w_arr.push_back({{"device_row_id", w.device_row_id},
+                       {"device_id", w.device_id},
+                       {"device_name", w.device_name},
+                       {"folder_name", w.folder_name},
+                       {"owner_username", w.owner_username},
+                       {"company_name", w.company_name},
+                       {"alert_offline_minutes", w.alert_offline_minutes},
+                       {"last_alert_state", w.last_alert_state},
+                       {"online", presence_ ? presence_->IsOnline(w.device_id) : false}});
+    }
+    return JsonResponse(200, {{"ok", true},
+                              {"events", ev_arr},
+                              {"critical_devices", w_arr}});
+  }
+
+  if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+  const auto token = AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+  if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+    return ErrorResponse(403, "invalid_csrf");
+  }
+  if (request.content_type != "application/json" &&
+      request.content_type != "application/json; charset=utf-8") {
+    return ErrorResponse(415, "json_required");
+  }
+
+  if (path == "/api/admin/alerts/config") {
+    auto body = nlohmann::json::parse(request.body, nullptr, false);
+    if (body.is_discarded() || !body.is_object()) {
+      return ErrorResponse(400, "invalid_json");
+    }
+    AlertConfig cfg;
+    cfg.enabled = body.value("enabled", false);
+    cfg.check_interval_seconds = body.value("check_interval_seconds", 60);
+    cfg.webhook_url = body.value("webhook_url", std::string{});
+    cfg.telegram_bot_token = body.value("telegram_bot_token", std::string{});
+    cfg.telegram_chat_id = body.value("telegram_chat_id", std::string{});
+    cfg.smtp_host = body.value("smtp_host", std::string{});
+    cfg.smtp_port = body.value("smtp_port", 465);
+    cfg.smtp_user = body.value("smtp_user", std::string{});
+    cfg.smtp_pass = body.value("smtp_pass", std::string{});
+    cfg.smtp_from = body.value("smtp_from", std::string{});
+    cfg.smtp_to = body.value("smtp_to", std::string{});
+    cfg.notify_recovery = body.value("notify_recovery", true);
+    const bool keep_tg = body.value("keep_telegram_token", cfg.telegram_bot_token.empty());
+    const bool keep_smtp = body.value("keep_smtp_pass", cfg.smtp_pass.empty());
+    std::string err;
+    if (!accounts_->SaveAlertConfig(cfg, keep_tg, keep_smtp, &err)) {
+      return ErrorResponse(400, err.empty() ? "save_failed" : err);
+    }
+    accounts_->RecordAuditLog("admin", "alerts_config_update", "monitoring",
+                              cfg.enabled ? "Activó alertas de equipos críticos"
+                                          : "Desactivó alertas de equipos críticos");
+    return JsonResponse(200, {{"ok", true}});
+  }
+
+  if (path == "/api/admin/alerts/test") {
+    if (!alerts_) return ErrorResponse(503, "alerts_unavailable");
+    std::string summary;
+    const bool ok = alerts_->SendTestAlert(&summary);
+    return JsonResponse(200, {{"ok", ok}, {"summary", summary}});
   }
 
   return ErrorResponse(404, "not_found");

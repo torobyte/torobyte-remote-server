@@ -2,6 +2,7 @@
 #define _TOROBYTE_ACCOUNT_STORE_H_
 
 #include <cstdint>
+#include <map>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -14,6 +15,8 @@ struct AccountUser {
   std::string username;
   std::string display_name;
   bool active = true;
+  std::string role = "technician";  // super_admin, company_admin, technician, viewer
+  bool totp_enabled = false;
   std::string company_name;
   std::string plan_name = "Pro";
   int64_t max_devices = 0;          // 0 = ilimitado
@@ -29,6 +32,7 @@ struct AccountUser {
 struct AccountCommercialMeta {
   std::string company_name;
   std::string plan_name = "Pro";
+  std::string role = "technician";
   int64_t max_devices = 0;
   int64_t expires_at = 0;
   int64_t monthly_price_cents = 0;
@@ -102,6 +106,10 @@ struct AccountSavedDevice {
   std::string password;
   std::string notes;
   bool is_favorite = false;
+  bool is_critical = false;
+  int alert_offline_minutes = 5;
+  std::string last_alert_state = "ok";
+  int64_t last_alert_at = 0;
   int64_t created_at = 0;
   int64_t updated_at = 0;
 };
@@ -141,6 +149,115 @@ struct ChatMessageRecord {
   std::string sender_name;
   std::string text;
   int64_t created_at = 0;
+};
+
+struct TotpSetupInfo {
+  std::string secret;
+  std::string otpauth_uri;
+  std::string issuer;
+  std::string account_name;
+};
+
+struct SessionReportRecord {
+  int64_t id = 0;
+  std::string session_uid;
+  int64_t user_id = 0;
+  std::string username;
+  std::string display_name;
+  std::string company_name;
+  std::string folder_name;
+  std::string device_id;
+  std::string device_name;
+  std::string source = "desktop";  // desktop, web, mobile
+  bool view_only = false;
+  int64_t started_at = 0;
+  int64_t ended_at = 0;
+  int64_t duration_seconds = 0;
+  std::string notes;
+  std::string status = "active";  // active, completed
+};
+
+struct SessionReportFilter {
+  int64_t from_ts = 0;
+  int64_t to_ts = 0;
+  std::string company_name;
+  std::string username;
+  std::string device_id;
+  int64_t restrict_user_id = 0;        // >0 filters by user_id
+  std::string restrict_company_name;   // non-empty filters by company_name
+  int limit = 300;
+};
+
+struct DeviceTelemetryRecord {
+  std::string device_id;
+  std::string hostname;
+  std::string os_name;
+  std::string os_version;
+  std::string app_version;
+  double cpu_percent = 0.0;
+  int64_t ram_used_mb = 0;
+  int64_t ram_total_mb = 0;
+  double disk_used_gb = 0.0;
+  double disk_total_gb = 0.0;
+  int64_t uptime_seconds = 0;
+  std::string logged_user;
+  std::string ip_local;
+  int64_t updated_at = 0;
+};
+
+struct RemoteCommandRecord {
+  int64_t id = 0;
+  std::string device_id;
+  std::string requested_by;
+  std::string command_type;  // remote_update, diag_ping, diag_net, diag_sysinfo, diag_processes, shell
+  std::string command_arg;
+  std::string status = "pending";  // pending, running, completed, failed
+  std::string output;
+  int exit_code = 0;
+  int64_t created_at = 0;
+  int64_t updated_at = 0;
+};
+
+struct AlertConfig {
+  bool enabled = false;
+  int check_interval_seconds = 60;
+  std::string webhook_url;
+  std::string telegram_bot_token;
+  bool has_telegram_token = false;
+  std::string telegram_chat_id;
+  std::string smtp_host;
+  int smtp_port = 465;
+  std::string smtp_user;
+  std::string smtp_pass;
+  bool has_smtp_pass = false;
+  std::string smtp_from;
+  std::string smtp_to;
+  bool notify_recovery = true;
+  int64_t updated_at = 0;
+};
+
+struct AlertEventRecord {
+  int64_t id = 0;
+  std::string device_id;
+  std::string device_name;
+  std::string company_name;
+  std::string folder_name;
+  std::string event_type;  // offline, recovery, test
+  std::string message;
+  std::string channel_status;
+  int64_t created_at = 0;
+};
+
+struct CriticalDeviceWatch {
+  int64_t device_row_id = 0;
+  std::string device_id;
+  std::string device_name;
+  std::string folder_name;
+  std::string owner_username;
+  std::string company_name;
+  int alert_offline_minutes = 5;
+  std::string last_alert_state = "ok";
+  int64_t last_alert_at = 0;
 };
 
 class AccountStore {
@@ -196,12 +313,24 @@ class AccountStore {
   };
   std::optional<LoginResult> Login(const std::string& username,
                                    const std::string& password,
-                                   std::string* error);
+                                   std::string* error,
+                                   const std::string& totp_code = "");
   bool Logout(const std::string& token);
   std::optional<AccountUser> Authenticate(const std::string& token);
   bool ChangeOwnPassword(int64_t user_id, const std::string& current_token,
                          const std::string& current_password,
                          const std::string& new_password, std::string* error);
+
+  // Two-Factor Authentication (TOTP RFC 6238)
+  std::optional<TotpSetupInfo> GenerateTotpSetup(int64_t user_id, std::string* error);
+  bool EnableTotp(int64_t user_id, const std::string& secret,
+                  const std::string& code, std::string* error);
+  bool DisableTotp(int64_t user_id, const std::string& password,
+                   const std::string& code, std::string* error);
+  bool ResetTotpAdmin(int64_t user_id, std::string* error);
+  static bool VerifyTotpCode(const std::string& base32_secret,
+                             const std::string& code, int64_t now_seconds = 0);
+  static std::string NormalizeRole(const std::string& raw);
 
   // Backup / FTP configuration
   BackupConfig GetBackupConfig() const;
@@ -246,6 +375,66 @@ class AccountStore {
   bool DeleteDevice(int64_t user_id, int64_t device_row_id, std::string* error);
   bool SetDeviceFavorite(int64_t user_id, int64_t device_row_id,
                          bool is_favorite, std::string* error);
+  bool SetDeviceCritical(int64_t user_id, int64_t device_row_id,
+                         bool is_critical, int alert_offline_minutes,
+                         std::string* error);
+  bool UserHasAccessToDevice(int64_t user_id, const std::string& device_id,
+                             bool require_edit = false,
+                             std::string* folder_name_out = nullptr,
+                             std::string* device_name_out = nullptr) const;
+
+  // Session Reports & Billing Audit
+  std::optional<SessionReportRecord> StartSessionReport(
+      const AccountUser& user, const std::string& device_id,
+      const std::string& device_name, const std::string& folder_name,
+      const std::string& source, bool view_only,
+      const std::string& requested_uid, std::string* error);
+  bool EndSessionReport(const std::string& session_uid, int64_t user_id,
+                        int64_t duration_seconds, const std::string& notes,
+                        std::string* error);
+  bool UpdateSessionReportNotes(int64_t report_id, int64_t actor_user_id,
+                                bool is_admin_override,
+                                const std::string& notes, std::string* error);
+  std::vector<SessionReportRecord> ListSessionReports(
+      const SessionReportFilter& filter) const;
+  static std::string BuildSessionReportsCsv(
+      const std::vector<SessionReportRecord>& rows);
+
+  // Device Telemetry & Headless Remote Commands
+  bool UpsertDeviceTelemetry(const DeviceTelemetryRecord& rec, std::string* error);
+  std::optional<DeviceTelemetryRecord> GetDeviceTelemetry(
+      const std::string& device_id) const;
+  std::map<std::string, DeviceTelemetryRecord> GetAllTelemetryMap() const;
+  std::optional<RemoteCommandRecord> CreateRemoteCommand(
+      const std::string& device_id, const std::string& requested_by,
+      const std::string& command_type, const std::string& command_arg,
+      std::string* error);
+  std::vector<RemoteCommandRecord> ClaimPendingCommandsForDevice(
+      const std::string& device_id);
+  bool CompleteRemoteCommand(int64_t command_id, const std::string& device_id,
+                             const std::string& status,
+                             const std::string& output, int exit_code,
+                             std::string* error);
+  std::vector<RemoteCommandRecord> ListDeviceCommands(
+      const std::string& device_id, int limit = 25) const;
+
+  // Critical Device Monitoring & Alerting
+  std::vector<CriticalDeviceWatch> ListCriticalDevices() const;
+  void UpdateDeviceAlertState(int64_t device_row_id, const std::string& state,
+                              int64_t alerted_at);
+  AlertConfig GetAlertConfig() const;
+  bool SaveAlertConfig(const AlertConfig& cfg, bool keep_telegram_token,
+                       bool keep_smtp_pass, std::string* error);
+  void RecordAlertEvent(const std::string& device_id,
+                        const std::string& device_name,
+                        const std::string& company_name,
+                        const std::string& folder_name,
+                        const std::string& event_type,
+                        const std::string& message,
+                        const std::string& channel_status);
+  std::vector<AlertEventRecord> ListAlertEvents(int limit = 100) const;
+  std::vector<AlertEventRecord> ListAlertEventsForUser(int64_t user_id,
+                                                       int limit = 50) const;
 
   // Pre-connection & persistent device chat (15-day automatic retention)
   std::optional<ChatMessageRecord> SendChatMessage(

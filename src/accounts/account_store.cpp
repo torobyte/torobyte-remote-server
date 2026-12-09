@@ -5,11 +5,15 @@
 #include <cctype>
 #include <chrono>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <map>
 #include <set>
+#include <sstream>
 #include <openssl/evp.h>
+#include <openssl/hmac.h>
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 #include <stdexcept>
@@ -355,6 +359,101 @@ void AccountStore::InitSchema() {
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN monthly_price_cents INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN notes TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN guest_session_limit_seconds INTEGER NOT NULL DEFAULT 60;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'technician';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN totp_secret_enc TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_devices ADD COLUMN is_critical INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_devices ADD COLUMN alert_offline_minutes INTEGER NOT NULL DEFAULT 5;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_devices ADD COLUMN last_alert_state TEXT NOT NULL DEFAULT 'ok';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_devices ADD COLUMN last_alert_at INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+
+  ExecSql(db_, R"SQL(
+    CREATE TABLE IF NOT EXISTS session_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_uid TEXT NOT NULL UNIQUE,
+      user_id INTEGER NOT NULL DEFAULT 0,
+      username TEXT NOT NULL DEFAULT '',
+      display_name TEXT NOT NULL DEFAULT '',
+      company_name TEXT NOT NULL DEFAULT '',
+      folder_name TEXT NOT NULL DEFAULT '',
+      device_id TEXT NOT NULL,
+      device_name TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'desktop',
+      view_only INTEGER NOT NULL DEFAULT 0,
+      started_at INTEGER NOT NULL,
+      ended_at INTEGER NOT NULL DEFAULT 0,
+      duration_seconds INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active'
+    );
+    CREATE INDEX IF NOT EXISTS idx_sr_started ON session_reports(started_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sr_user ON session_reports(user_id, started_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sr_company ON session_reports(company_name, started_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sr_device ON session_reports(device_id, started_at DESC);
+
+    CREATE TABLE IF NOT EXISTS device_telemetry (
+      device_id TEXT PRIMARY KEY,
+      hostname TEXT NOT NULL DEFAULT '',
+      os_name TEXT NOT NULL DEFAULT '',
+      os_version TEXT NOT NULL DEFAULT '',
+      app_version TEXT NOT NULL DEFAULT '',
+      cpu_percent REAL NOT NULL DEFAULT 0,
+      ram_used_mb INTEGER NOT NULL DEFAULT 0,
+      ram_total_mb INTEGER NOT NULL DEFAULT 0,
+      disk_used_gb REAL NOT NULL DEFAULT 0,
+      disk_total_gb REAL NOT NULL DEFAULT 0,
+      uptime_seconds INTEGER NOT NULL DEFAULT 0,
+      logged_user TEXT NOT NULL DEFAULT '',
+      ip_local TEXT NOT NULL DEFAULT '',
+      updated_at INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS remote_commands (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_id TEXT NOT NULL,
+      requested_by TEXT NOT NULL,
+      command_type TEXT NOT NULL,
+      command_arg TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      output TEXT NOT NULL DEFAULT '',
+      exit_code INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_rc_device_status ON remote_commands(device_id, status, id);
+
+    CREATE TABLE IF NOT EXISTS alert_config (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      enabled INTEGER NOT NULL DEFAULT 0,
+      check_interval_seconds INTEGER NOT NULL DEFAULT 60,
+      webhook_url TEXT NOT NULL DEFAULT '',
+      telegram_bot_token_enc TEXT NOT NULL DEFAULT '',
+      telegram_chat_id TEXT NOT NULL DEFAULT '',
+      smtp_host TEXT NOT NULL DEFAULT '',
+      smtp_port INTEGER NOT NULL DEFAULT 465,
+      smtp_user TEXT NOT NULL DEFAULT '',
+      smtp_pass_enc TEXT NOT NULL DEFAULT '',
+      smtp_from TEXT NOT NULL DEFAULT '',
+      smtp_to TEXT NOT NULL DEFAULT '',
+      notify_recovery INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL DEFAULT 0
+    );
+    INSERT OR IGNORE INTO alert_config(id) VALUES(1);
+
+    CREATE TABLE IF NOT EXISTS alert_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_id TEXT NOT NULL,
+      device_name TEXT NOT NULL DEFAULT '',
+      company_name TEXT NOT NULL DEFAULT '',
+      folder_name TEXT NOT NULL DEFAULT '',
+      event_type TEXT NOT NULL,
+      message TEXT NOT NULL DEFAULT '',
+      channel_status TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ae_created ON alert_events(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_ae_device ON alert_events(device_id, created_at DESC);
+  )SQL");
   PurgeExpiredChatLocked();
 }
 
@@ -479,7 +578,7 @@ std::vector<AccountUser> AccountStore::ListAccounts() const {
               JOIN folders f ON f.id = d.folder_id
               WHERE f.owner_user_id = u.id) AS device_count,
            u.company_name, u.plan_name, u.max_devices, u.expires_at,
-           u.monthly_price_cents, u.notes
+           u.monthly_price_cents, u.notes, u.role, u.totp_enabled
     FROM users u
     ORDER BY u.username ASC;
   )SQL";
@@ -503,6 +602,8 @@ std::vector<AccountUser> AccountStore::ListAccounts() const {
     u.expires_at = sqlite3_column_int64(g.stmt, 11);
     u.monthly_price_cents = sqlite3_column_int64(g.stmt, 12);
     u.notes = ColumnText(g.stmt, 13);
+    u.role = NormalizeRole(ColumnText(g.stmt, 14));
+    u.totp_enabled = sqlite3_column_int(g.stmt, 15) != 0;
     result.push_back(std::move(u));
   }
   return result;
@@ -535,6 +636,7 @@ std::optional<AccountUser> AccountStore::CreateAccount(
   }
   const std::string company = Trim(meta.company_name).substr(0, 80);
   const std::string plan = Trim(meta.plan_name).empty() ? "Pro" : Trim(meta.plan_name).substr(0, 40);
+  const std::string role = NormalizeRole(meta.role);
   const int64_t max_dev = std::max<int64_t>(0, meta.max_devices);
   const bool is_lifetime = (plan == "De por vida" || plan == "de por vida" || plan == "Lifetime");
   const int64_t exp_at = is_lifetime ? 0 : std::max<int64_t>(0, meta.expires_at);
@@ -547,9 +649,9 @@ std::optional<AccountUser> AccountStore::CreateAccount(
   if (sqlite3_prepare_v2(
           db_,
           "INSERT INTO users(username, display_name, password_salt, password_hash, active, "
-          "company_name, plan_name, max_devices, expires_at, monthly_price_cents, notes, "
+          "company_name, plan_name, role, max_devices, expires_at, monthly_price_cents, notes, "
           "created_at, updated_at) "
-          "VALUES(?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?);",
+          "VALUES(?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
     return std::nullopt;
@@ -560,12 +662,13 @@ std::optional<AccountUser> AccountStore::CreateAccount(
   sqlite3_bind_text(g.stmt, 4, hashed->hash.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 5, company.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 6, plan.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int64(g.stmt, 7, max_dev);
-  sqlite3_bind_int64(g.stmt, 8, exp_at);
-  sqlite3_bind_int64(g.stmt, 9, price_c);
-  sqlite3_bind_text(g.stmt, 10, notes.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int64(g.stmt, 11, now);
+  sqlite3_bind_text(g.stmt, 7, role.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 8, max_dev);
+  sqlite3_bind_int64(g.stmt, 9, exp_at);
+  sqlite3_bind_int64(g.stmt, 10, price_c);
+  sqlite3_bind_text(g.stmt, 11, notes.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_int64(g.stmt, 12, now);
+  sqlite3_bind_int64(g.stmt, 13, now);
 
   int rc = sqlite3_step(g.stmt);
   if (rc != SQLITE_DONE) {
@@ -582,6 +685,8 @@ std::optional<AccountUser> AccountStore::CreateAccount(
   user.username = username;
   user.display_name = display_name;
   user.active = true;
+  user.role = role;
+  user.totp_enabled = false;
   user.company_name = company;
   user.plan_name = plan;
   user.max_devices = max_dev;
@@ -663,6 +768,7 @@ bool AccountStore::UpdateAccount(int64_t user_id,
   if (meta.has_value()) {
     const std::string company = Trim(meta->company_name).substr(0, 80);
     const std::string plan = Trim(meta->plan_name).empty() ? "Pro" : Trim(meta->plan_name).substr(0, 40);
+    const std::string role = NormalizeRole(meta->role);
     const int64_t max_dev = std::max<int64_t>(0, meta->max_devices);
     const bool is_lifetime = (plan == "De por vida" || plan == "de por vida" || plan == "Lifetime");
     const int64_t exp_at = is_lifetime ? 0 : std::max<int64_t>(0, meta->expires_at);
@@ -671,16 +777,17 @@ bool AccountStore::UpdateAccount(int64_t user_id,
     StmtGuard gm;
     if (sqlite3_prepare_v2(
             db_,
-            "UPDATE users SET company_name = ?, plan_name = ?, max_devices = ?, "
+            "UPDATE users SET company_name = ?, plan_name = ?, role = ?, max_devices = ?, "
             "expires_at = ?, monthly_price_cents = ?, notes = ? WHERE id = ?;",
             -1, &gm.stmt, nullptr) == SQLITE_OK) {
       sqlite3_bind_text(gm.stmt, 1, company.c_str(), -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(gm.stmt, 2, plan.c_str(), -1, SQLITE_TRANSIENT);
-      sqlite3_bind_int64(gm.stmt, 3, max_dev);
-      sqlite3_bind_int64(gm.stmt, 4, exp_at);
-      sqlite3_bind_int64(gm.stmt, 5, price_c);
-      sqlite3_bind_text(gm.stmt, 6, notes.c_str(), -1, SQLITE_TRANSIENT);
-      sqlite3_bind_int64(gm.stmt, 7, user_id);
+      sqlite3_bind_text(gm.stmt, 3, role.c_str(), -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int64(gm.stmt, 4, max_dev);
+      sqlite3_bind_int64(gm.stmt, 5, exp_at);
+      sqlite3_bind_int64(gm.stmt, 6, price_c);
+      sqlite3_bind_text(gm.stmt, 7, notes.c_str(), -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int64(gm.stmt, 8, user_id);
       sqlite3_step(gm.stmt);
     }
   }
@@ -718,7 +825,7 @@ bool AccountStore::DeleteAccount(int64_t user_id, std::string* error) {
 
 std::optional<AccountStore::LoginResult> AccountStore::Login(
     const std::string& raw_username, const std::string& password,
-    std::string* error) {
+    std::string* error, const std::string& totp_code) {
   const std::string username = NormalizeUsername(raw_username);
   if (username.empty() || password.empty() ||
       !DevicePassword::ValidInput(password)) {
@@ -728,13 +835,15 @@ std::optional<AccountStore::LoginResult> AccountStore::Login(
 
   std::optional<AccountUser> user;
   std::optional<DevicePasswordRecord> record;
+  std::string totp_secret_enc;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     StmtGuard g;
     if (sqlite3_prepare_v2(
             db_,
             "SELECT id, username, display_name, password_salt, password_hash, active, "
-            "created_at, updated_at, company_name, plan_name, max_devices, expires_at "
+            "created_at, updated_at, company_name, plan_name, max_devices, expires_at, "
+            "role, totp_enabled, totp_secret_enc "
             "FROM users WHERE username = ?;",
             -1, &g.stmt, nullptr) == SQLITE_OK) {
       sqlite3_bind_text(g.stmt, 1, username.c_str(), -1, SQLITE_TRANSIENT);
@@ -754,6 +863,9 @@ std::optional<AccountStore::LoginResult> AccountStore::Login(
         if (u.plan_name.empty()) u.plan_name = "Pro";
         u.max_devices = sqlite3_column_int64(g.stmt, 10);
         u.expires_at = sqlite3_column_int64(g.stmt, 11);
+        u.role = NormalizeRole(ColumnText(g.stmt, 12));
+        u.totp_enabled = sqlite3_column_int(g.stmt, 13) != 0;
+        totp_secret_enc = ColumnText(g.stmt, 14);
         user = std::move(u);
         record = std::move(r);
       }
@@ -773,6 +885,18 @@ std::optional<AccountStore::LoginResult> AccountStore::Login(
   if (user->expires_at > 0 && NowSeconds() > user->expires_at) {
     if (error) *error = "plan_expired";
     return std::nullopt;
+  }
+  if (user->totp_enabled && !totp_secret_enc.empty()) {
+    const std::string code_clean = Trim(totp_code);
+    if (code_clean.empty()) {
+      if (error) *error = "2fa_required";
+      return std::nullopt;
+    }
+    const std::string secret = DecryptSecret(totp_secret_enc);
+    if (secret.empty() || !VerifyTotpCode(secret, code_clean)) {
+      if (error) *error = "invalid_2fa_code";
+      return std::nullopt;
+    }
   }
 
   unsigned char raw_token[32]{};
@@ -827,7 +951,8 @@ std::optional<AccountUser> AccountStore::Authenticate(const std::string& token) 
   StmtGuard g;
   const char* sql = R"SQL(
     SELECT u.id, u.username, u.display_name, u.active, u.created_at, u.updated_at,
-           u.company_name, u.plan_name, u.max_devices, u.expires_at, s.expires_at
+           u.company_name, u.plan_name, u.max_devices, u.expires_at, s.expires_at,
+           u.role, u.totp_enabled
     FROM sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1
@@ -855,6 +980,8 @@ std::optional<AccountUser> AccountStore::Authenticate(const std::string& token) 
   u.max_devices = sqlite3_column_int64(g.stmt, 8);
   u.expires_at = sqlite3_column_int64(g.stmt, 9);
   const int64_t sess_exp = sqlite3_column_int64(g.stmt, 10);
+  u.role = NormalizeRole(ColumnText(g.stmt, 11));
+  u.totp_enabled = sqlite3_column_int(g.stmt, 12) != 0;
   // Sliding session renewal so active technicians never lose their session unexpectedly.
   if (sess_exp - now < kSessionRenewThresholdSeconds) {
     StmtGuard renew;
@@ -1159,10 +1286,12 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
 
     StmtGuard gd;
     const char* dev_sql = R"SQL(
-      SELECT id, folder_id, name, device_id, password_enc, notes, is_favorite, created_at, updated_at
+      SELECT id, folder_id, name, device_id, password_enc, notes, is_favorite,
+             is_critical, alert_offline_minutes, last_alert_state, last_alert_at,
+             created_at, updated_at
       FROM saved_devices
       WHERE folder_id = ?
-      ORDER BY is_favorite DESC, LOWER(name) ASC, id ASC;
+      ORDER BY is_favorite DESC, is_critical DESC, LOWER(name) ASC, id ASC;
     )SQL";
     if (sqlite3_prepare_v2(db_, dev_sql, -1, &gd.stmt, nullptr) == SQLITE_OK) {
       sqlite3_bind_int64(gd.stmt, 1, folder.id);
@@ -1175,8 +1304,13 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
         d.password = DecryptSecret(ColumnText(gd.stmt, 4));
         d.notes = ColumnText(gd.stmt, 5);
         d.is_favorite = sqlite3_column_int(gd.stmt, 6) != 0;
-        d.created_at = sqlite3_column_int64(gd.stmt, 7);
-        d.updated_at = sqlite3_column_int64(gd.stmt, 8);
+        d.is_critical = sqlite3_column_int(gd.stmt, 7) != 0;
+        d.alert_offline_minutes = std::max(1, sqlite3_column_int(gd.stmt, 8));
+        d.last_alert_state = ColumnText(gd.stmt, 9);
+        if (d.last_alert_state.empty()) d.last_alert_state = "ok";
+        d.last_alert_at = sqlite3_column_int64(gd.stmt, 10);
+        d.created_at = sqlite3_column_int64(gd.stmt, 11);
+        d.updated_at = sqlite3_column_int64(gd.stmt, 12);
         folder.devices.push_back(std::move(d));
       }
     }
