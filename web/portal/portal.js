@@ -8,6 +8,12 @@
   let selectedFolderId = 0;
   let shareFolderId = 0;
   let searchQuery = "";
+  let onlineOnly = false;
+  let gridMode = false;
+  let srProfile = null;
+  let chatPeerId = "";
+  let chatPeerName = "";
+  let chatPollTimer = null;
 
   const $ = (id) => document.getElementById(id);
 
@@ -39,6 +45,10 @@
     const map = {
       invalid_credentials: "Usuario o contraseña incorrectos.",
       account_disabled: "Esta cuenta está deshabilitada.",
+      plan_expired: "Tu licencia venció. Contacta al administrador para renovarla.",
+      device_limit_reached: "Alcanzaste el límite de equipos de tu plan actual.",
+      slug_taken: "Ese identificador de enlace ya está en uso por otro técnico.",
+      invalid_slug: "El identificador debe tener entre 3 y 48 caracteres (letras, números o guiones).",
       too_many_attempts: "Demasiados intentos fallidos. Espera unos minutos.",
       unauthorized: "Tu sesión expiró. Vuelve a iniciar sesión.",
       forbidden: "No tienes permisos para modificar esta empresa.",
@@ -178,6 +188,16 @@
     $("folder-all").classList.toggle("active", selectedFolderId === 0);
     if ($("fav-count")) $("fav-count").textContent = String(totalFavorites);
     if ($("folder-favorites")) $("folder-favorites").classList.toggle("active", selectedFolderId === -1);
+    if ($("kpi-p-online")) $("kpi-p-online").textContent = String(totalOnline);
+    if ($("kpi-p-total")) $("kpi-p-total").textContent = String(totalDevices);
+    if ($("kpi-p-fav")) $("kpi-p-fav").textContent = String(totalFavorites);
+    if (session && session.user && $("plan-pill")) {
+      const u = session.user;
+      const plan = u.plan_name || "Pro";
+      const quota = u.max_devices > 0 ? ` · ${totalDevices}/${u.max_devices}` : "";
+      $("plan-pill").textContent = `Plan ${plan}${quota}`;
+      $("plan-pill").classList.remove("hidden");
+    }
 
     const ownedWrap = $("owned-folders");
     ownedWrap.replaceChildren();
@@ -188,9 +208,10 @@
       ownedWrap.append(p);
     }
     for (const f of owned) {
+      const isSr = f.name === "Soporte Rápido";
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "folder-item" + (selectedFolderId === f.id ? " active" : "");
+      btn.className = "folder-item" + (isSr ? " sr-folder" : "") + (selectedFolderId === f.id ? " active" : "");
       const shareCount = (f.shares || []).length;
       btn.innerHTML = `
         <div style="min-width:0;">
@@ -199,7 +220,7 @@
         </div>
         <span class="fcount ${f._online > 0 ? "online" : ""}">${f._online}/${(f.devices || []).length}</span>
       `;
-      btn.querySelector(".fname").textContent = f.name;
+      btn.querySelector(".fname").textContent = isSr ? `⚡ ${f.name}` : f.name;
       btn.addEventListener("click", () => {
         selectedFolderId = f.id;
         render();
@@ -287,10 +308,12 @@
           const hay = `${d.name} ${d.device_id} ${f.name} ${d.notes || ""}`.toLowerCase();
           if (!hay.includes(q)) continue;
         }
+        if (onlineOnly && !d.online) continue;
         visibleDevices.push({ ...d, folder_name: f.name, canEdit });
       }
     }
     visibleDevices.sort((a, b) => (b.is_favorite ? 1 : 0) - (a.is_favorite ? 1 : 0));
+    list.classList.toggle("grid-view", gridMode);
 
     if (!visibleDevices.length) {
       const empty = document.createElement("div");
@@ -349,9 +372,17 @@
       const connBtn = document.createElement("button");
       connBtn.type = "button";
       connBtn.className = "btn primary sm";
-      connBtn.textContent = "Conectar por Web";
+      connBtn.textContent = "Conectar";
       connBtn.addEventListener("click", () => openWebConnection(d.device_id, d.password, d.name));
       actions.append(connBtn);
+
+      const chatBtn = document.createElement("button");
+      chatBtn.type = "button";
+      chatBtn.className = "btn sm";
+      chatBtn.textContent = "Chat";
+      chatBtn.title = "Chat previo con historial de 15 días";
+      chatBtn.addEventListener("click", () => openPreChatModal(d.device_id, d.name));
+      actions.append(chatBtn);
 
       if (d.canEdit) {
         const editBtn = document.createElement("button");
@@ -682,7 +713,210 @@
   });
 
   document.querySelectorAll("[data-close]").forEach((btn) => {
-    btn.addEventListener("click", () => $(btn.dataset.close).classList.add("hidden"));
+    btn.addEventListener("click", () => {
+      $(btn.dataset.close).classList.add("hidden");
+      if (btn.dataset.close === "modal-chat" && chatPollTimer) {
+        clearInterval(chatPollTimer);
+        chatPollTimer = null;
+      }
+    });
+  });
+
+  // View toggle + online filter pills
+  $("pill-all")?.addEventListener("click", () => {
+    onlineOnly = false;
+    $("pill-all").classList.add("active");
+    $("pill-online").classList.remove("active");
+    render();
+  });
+  $("pill-online")?.addEventListener("click", () => {
+    onlineOnly = true;
+    $("pill-online").classList.add("active");
+    $("pill-all").classList.remove("active");
+    render();
+  });
+  $("view-list")?.addEventListener("click", () => {
+    gridMode = false;
+    $("view-list").classList.add("active");
+    $("view-grid").classList.remove("active");
+    render();
+  });
+  $("view-grid")?.addEventListener("click", () => {
+    gridMode = true;
+    $("view-grid").classList.add("active");
+    $("view-list").classList.remove("active");
+    render();
+  });
+
+  // White-label branding application
+  async function applyWhiteLabelBranding() {
+    try {
+      const res = await fetch("/api/account/branding", { cache: "no-store" });
+      if (!res.ok) return;
+      const b = await res.json();
+      if (b.primary_color) document.documentElement.style.setProperty("--primary", b.primary_color);
+      if (b.accent_color) document.documentElement.style.setProperty("--brand-navy-2", b.accent_color);
+      if (b.brand_name) {
+        document.title = `Portal Técnico — ${b.brand_name}`;
+        const h1 = document.querySelector("#login-view h1");
+        if (h1) h1.textContent = `Portal Técnico · ${b.brand_name}`;
+      }
+      if (b.logo_url) {
+        const l1 = $("portal-brand-logo");
+        if (l1) l1.src = b.logo_url;
+        const l2 = document.querySelector("#login-view img");
+        if (l2) l2.src = b.logo_url;
+      }
+    } catch (_) {}
+  }
+
+  // Soporte Rápido customizer modal
+  function updateSrPreviewUrl() {
+    const slug = ($("sr-slug").value || "").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
+    const url = `${window.location.origin}/sr/${slug || "soporte"}`;
+    $("sr-public-url").value = url;
+    $("sr-open-url").href = url;
+    if ($("kpi-p-sr") && slug) $("kpi-p-sr").textContent = `/sr/${slug}`;
+  }
+
+  async function loadSoporteRapidoProfile() {
+    if (!session) return;
+    try {
+      const res = await api("/api/account/soporte-rapido");
+      srProfile = res.profile || null;
+      if (srProfile && $("kpi-p-sr")) {
+        $("kpi-p-sr").textContent = srProfile.enabled ? `/sr/${srProfile.slug}` : "Pausado";
+      }
+    } catch (_) {}
+  }
+
+  async function openSrModal() {
+    $("sr-alert").className = "alert hidden";
+    if (!srProfile) await loadSoporteRapidoProfile();
+    if (srProfile) {
+      $("sr-slug").value = srProfile.slug || "";
+      $("sr-title").value = srProfile.title || "";
+      $("sr-welcome").value = srProfile.welcome_message || "";
+      $("sr-color").value = srProfile.accent_color || "#0284c7";
+      $("sr-enabled").value = srProfile.enabled ? "1" : "0";
+      $("sr-logo").value = srProfile.logo_url || "";
+    }
+    updateSrPreviewUrl();
+    $("modal-sr").classList.remove("hidden");
+  }
+
+  $("btn-soporte-rapido")?.addEventListener("click", openSrModal);
+  $("kpi-sr-card")?.addEventListener("click", openSrModal);
+  $("sr-slug")?.addEventListener("input", updateSrPreviewUrl);
+  $("sr-copy-url")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("sr-public-url").value);
+      $("sr-copy-url").textContent = "Copiado ✓";
+      setTimeout(() => ($("sr-copy-url").textContent = "Copiar enlace"), 1800);
+    } catch (_) {}
+  });
+  $("form-sr")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const alertEl = $("sr-alert");
+    alertEl.className = "alert hidden";
+    try {
+      const res = await api("/api/account/soporte-rapido", {
+        method: "POST",
+        body: JSON.stringify({
+          slug: $("sr-slug").value.trim(),
+          title: $("sr-title").value.trim(),
+          welcome_message: $("sr-welcome").value.trim(),
+          accent_color: $("sr-color").value,
+          enabled: $("sr-enabled").value === "1",
+          logo_url: $("sr-logo").value.trim(),
+        }),
+      });
+      srProfile = res.profile;
+      updateSrPreviewUrl();
+      alertEl.textContent = "Enlace de Soporte Rápido guardado correctamente.";
+      alertEl.className = "alert ok";
+    } catch (err) {
+      alertEl.textContent = translateError(err.message);
+      alertEl.className = "alert error";
+    }
+  });
+
+  // Pre-connection 15-day chat from Portal Técnico
+  function portalTechChatId() {
+    const uid = Number(session?.user?.id || 1);
+    return String(900000000 + (uid % 99999999));
+  }
+
+  async function refreshPreChat() {
+    if (!chatPeerId) return;
+    try {
+      const myId = portalTechChatId();
+      const data = await api("/api/account/chat/poll", {
+        method: "POST",
+        body: JSON.stringify({ my_id: myId, peer_id: chatPeerId, since_id: 0 }),
+      });
+      const feed = $("chat-messages");
+      feed.replaceChildren();
+      const msgs = data.messages || [];
+      if (!msgs.length) {
+        const p = document.createElement("p");
+        p.style.cssText = "color:#94a3b8;font-size:12.5px;text-align:center;margin:auto;";
+        p.textContent = "Inicia una conversación previa con el usuario antes de tomar el control remoto.";
+        feed.append(p);
+        return;
+      }
+      for (const m of msgs) {
+        const div = document.createElement("div");
+        const mine = m.sender_id === myId;
+        div.className = "chat-bubble" + (mine ? " mine" : "");
+        const dt = m.created_at ? new Date(m.created_at * 1000).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" }) : "";
+        const meta = document.createElement("div");
+        meta.className = "cb-meta";
+        const sSpan = document.createElement("strong");
+        sSpan.textContent = mine ? "Tú" : (m.sender_name || formatId(chatPeerId));
+        const tSpan = document.createElement("span");
+        tSpan.textContent = dt;
+        meta.append(sSpan, tSpan);
+        const body = document.createElement("div");
+        body.textContent = m.text;
+        div.append(meta, body);
+        feed.append(div);
+      }
+      feed.scrollTop = feed.scrollHeight;
+    } catch (_) {}
+  }
+
+  function openPreChatModal(deviceId, name) {
+    chatPeerId = String(deviceId || "").replace(/\D/g, "");
+    chatPeerName = name || formatId(chatPeerId);
+    $("chat-modal-title").textContent = `Chat · ${chatPeerName} (${formatId(chatPeerId)})`;
+    $("chat-input").value = "";
+    $("modal-chat").classList.remove("hidden");
+    refreshPreChat();
+    if (chatPollTimer) clearInterval(chatPollTimer);
+    chatPollTimer = setInterval(() => {
+      if (!$("modal-chat").classList.contains("hidden")) refreshPreChat();
+    }, 3000);
+    $("chat-input").focus();
+  }
+
+  $("form-chat")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = $("chat-input").value.trim();
+    if (!text || !chatPeerId) return;
+    $("chat-input").value = "";
+    try {
+      await api("/api/account/chat/send", {
+        method: "POST",
+        body: JSON.stringify({
+          sender_id: portalTechChatId(),
+          recipient_id: chatPeerId,
+          sender_name: session?.user?.display_name || session?.user?.username || "Técnico",
+          text,
+        }),
+      });
+      await refreshPreChat();
+    } catch (_) {}
   });
 
   // Auto-refresh online status every 20s while visible
@@ -691,10 +925,12 @@
   }, 20000);
 
   // Boot
+  applyWhiteLabelBranding();
   session = loadStoredSession();
   if (session) {
     showPortal();
     refresh();
+    loadSoporteRapidoProfile();
   } else {
     showLogin("");
   }

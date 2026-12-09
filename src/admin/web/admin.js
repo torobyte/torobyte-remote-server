@@ -371,10 +371,13 @@
     new ResizeObserver(revealActiveNavLink).observe(dashboardNav);
 
     const pagePath = window.location.pathname.replace(/\/$/, '');
-    const pageLabels = {overview: 'Overview', resources: 'Server resources', data: 'Data management',
-      risk: 'Risk controls', announcements: 'Announcements', accounts: 'Technician accounts', backups: 'Backups & FTP', settings: 'Settings', about: 'About'};
+    const pageLabels = {commercial: 'Panel Comercial', overview: 'Conexiones en vivo',
+      resources: 'Recursos del servidor', data: 'Gestión de datos',
+      risk: 'Seguridad y riesgo', announcements: 'Anuncios',
+      accounts: 'Clientes y Licencias', branding: 'Marca Blanca',
+      audit: 'Auditoría', backups: 'Respaldos y FTP', settings: 'Configuración', about: 'Acerca de'};
     const currentPage = Array.from(dashboardNav.querySelectorAll('[data-page-link]'))
-      .find(link => link.pathname === pagePath)?.dataset.pageLink || 'overview';
+      .find(link => link.pathname === pagePath)?.dataset.pageLink || 'commercial';
 
     function updateDocumentTitle() {
       const title = loginView.classList.contains('hidden') ? pageLabels[currentPage] : 'Admin Login';
@@ -512,8 +515,12 @@
       loadRuntimeSettings();
       if (currentPage === 'about') loadUpdate();
       if (currentPage === 'announcements') loadAnnouncements();
+      if (currentPage === 'commercial') loadCommercial();
       if (currentPage === 'accounts') loadAccounts();
+      if (currentPage === 'branding') loadBranding();
+      if (currentPage === 'audit') loadAudit();
       if (currentPage === 'backups') loadBackups();
+      applyAdminBranding();
       if (currentPage === 'risk') { loadRisk(); if (!listTimer) listTimer = setInterval(loadRisk, 5000); }
       if ((currentPage === 'resources' || currentPage === 'settings') && !currentResources) refreshResources();
       if (currentPage === 'overview') refreshLists();
@@ -2615,6 +2622,55 @@
       return result;
     }
 
+    function dateInputToEpoch(str) {
+      if (!str) return 0;
+      const d = new Date(str + 'T23:59:59Z');
+      return Number.isFinite(d.getTime()) ? Math.floor(d.getTime() / 1000) : 0;
+    }
+
+    function epochToDateInput(epoch) {
+      if (!epoch || epoch <= 0) return '';
+      const d = new Date(epoch * 1000);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function formatMoney(cents) {
+      const val = (Number(cents || 0) / 100);
+      return '$' + val.toLocaleString('es-CL', {minimumFractionDigits: 0, maximumFractionDigits: 2});
+    }
+
+    function formatEpochDateTime(epoch) {
+      if (!epoch) return '—';
+      try {
+        return new Date(epoch * 1000).toLocaleString('es-CL', {dateStyle: 'short', timeStyle: 'short'});
+      } catch {
+        return new Date(epoch * 1000).toISOString();
+      }
+    }
+
+    function accountLicenseStatus(account) {
+      const now = Math.floor(Date.now() / 1000);
+      if (!account.active) return {key: 'suspended', cls: 'bad', label: 'Suspendida'};
+      if (account.expires_at > 0 && now > account.expires_at) return {key: 'expired', cls: 'bad', label: 'Vencida'};
+      if (account.expires_at > 0 && account.expires_at - now <= 15 * 86400) {
+        const days = Math.max(1, Math.ceil((account.expires_at - now) / 86400));
+        return {key: 'expiring', cls: 'warn', label: `Vence en ${days}d`};
+      }
+      return {key: 'active', cls: 'ok', label: 'Activa'};
+    }
+
+    function downloadCsv(filename, headers, rows) {
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [headers.map(esc).join(',')];
+      for (const r of rows) lines.push(r.map(esc).join(','));
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8;'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
     function closeAccountEdit() {
       accEl('edit-panel').classList.add('hidden');
       accEl('edit-form').reset();
@@ -2625,58 +2681,134 @@
       accEl('edit-username').value = account.username;
       accEl('edit-display').value = account.display_name;
       accEl('edit-password').value = '';
+      accEl('edit-company').value = account.company_name || '';
+      accEl('edit-plan').value = account.plan_name || 'Pro';
+      accEl('edit-max-devices').value = String(account.max_devices ?? 0);
+      accEl('edit-price').value = ((account.monthly_price_cents ?? 0) / 100).toFixed(2);
+      accEl('edit-expires').value = epochToDateInput(account.expires_at);
       accEl('edit-active').value = account.active ? '1' : '0';
+      accEl('edit-notes').value = account.notes || '';
       accEl('edit-panel').classList.remove('hidden');
       accEl('edit-display').focus();
+      accEl('edit-panel').scrollIntoView({behavior: 'smooth', block: 'nearest'});
     }
 
     function renderAccounts() {
       const tbody = accsEl('rows');
+      if (!tbody) return;
       tbody.replaceChildren();
-      if (!accountsList.length) {
+      const q = (document.getElementById('accounts-search')?.value || '').trim().toLowerCase();
+      const stFilter = document.getElementById('accounts-filter-status')?.value || 'all';
+      const filtered = accountsList.filter(account => {
+        const st = accountLicenseStatus(account).key;
+        if (stFilter !== 'all' && st !== stFilter) return false;
+        if (!q) return true;
+        return (account.username || '').toLowerCase().includes(q) ||
+               (account.display_name || '').toLowerCase().includes(q) ||
+               (account.company_name || '').toLowerCase().includes(q) ||
+               (account.plan_name || '').toLowerCase().includes(q);
+      });
+      if (!filtered.length) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 6;
+        cell.colSpan = 8;
         cell.className = 'muted';
-        cell.textContent = t('No technician accounts created yet.');
+        cell.textContent = accountsList.length ? 'Sin resultados para este filtro.' : 'Todavía no hay licencias comerciales creadas.';
         row.append(cell);
         tbody.append(row);
         return;
       }
-      for (const account of accountsList) {
+      for (const account of filtered) {
         const row = document.createElement('tr');
+        const st = accountLicenseStatus(account);
+
         const userCell = document.createElement('td');
-        userCell.textContent = account.username;
-        const nameCell = document.createElement('td');
-        nameCell.textContent = account.display_name;
+        const uStrong = document.createElement('strong');
+        uStrong.textContent = account.display_name;
+        const uSub = document.createElement('div');
+        uSub.className = 'muted';
+        uSub.style.fontSize = '12px';
+        uSub.textContent = '@' + account.username;
+        userCell.append(uStrong, uSub);
+
+        const compCell = document.createElement('td');
+        compCell.textContent = account.company_name || '—';
+
+        const planCell = document.createElement('td');
+        const planBadge = document.createElement('span');
+        const planKey = (account.plan_name || 'Pro').toLowerCase();
+        planBadge.className = `badge-plan ${planKey}`;
+        planBadge.textContent = account.plan_name || 'Pro';
+        planCell.append(planBadge);
+
+        const usageCell = document.createElement('td');
+        const curDev = Number(account.device_count ?? 0);
+        const maxDev = Number(account.max_devices ?? 0);
+        const usageTxt = document.createElement('div');
+        usageTxt.textContent = maxDev > 0 ? `${curDev} / ${maxDev} eq.` : `${curDev} eq. (Ilim.)`;
+        usageCell.append(usageTxt);
+        if (maxDev > 0) {
+          const pct = Math.min(100, Math.round((curDev / maxDev) * 100));
+          const bar = document.createElement('div');
+          bar.className = 'quota-bar' + (pct >= 100 ? ' full' : '');
+          const fill = document.createElement('span');
+          fill.style.width = `${pct}%`;
+          bar.append(fill);
+          usageCell.append(bar);
+        }
+
+        const priceCell = document.createElement('td');
+        priceCell.textContent = account.monthly_price_cents > 0 ? `${formatMoney(account.monthly_price_cents)}/mes` : '—';
+
+        const expCell = document.createElement('td');
+        expCell.textContent = account.expires_at > 0 ? epochToDateInput(account.expires_at) : 'Sin venc.';
+
         const statusCell = document.createElement('td');
         const badge = document.createElement('span');
-        badge.className = account.active ? 'badge online' : 'badge offline';
-        badge.textContent = t(account.active ? 'Active' : 'Disabled');
+        badge.className = `badge-state ${st.cls}`;
+        badge.textContent = st.label;
         statusCell.append(badge);
-        const foldersCell = document.createElement('td');
-        foldersCell.textContent = String(account.folder_count ?? 0);
-        const devicesCell = document.createElement('td');
-        devicesCell.textContent = String(account.device_count ?? 0);
+
         const actionsCell = document.createElement('td');
         actionsCell.style.display = 'flex';
         actionsCell.style.gap = '6px';
+        actionsCell.style.flexWrap = 'wrap';
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
-        editBtn.textContent = t('Edit');
+        editBtn.textContent = 'Editar';
         editBtn.disabled = accountsBusy;
         editBtn.addEventListener('click', () => openAccountEdit(account));
+
+        const renewBtn = document.createElement('button');
+        renewBtn.type = 'button';
+        renewBtn.textContent = '+30d';
+        renewBtn.title = 'Renovar licencia +30 días';
+        renewBtn.disabled = accountsBusy;
+        renewBtn.addEventListener('click', async () => {
+          const base = Math.max(Math.floor(Date.now() / 1000), Number(account.expires_at || 0));
+          await mutateAccount(`/api/admin/accounts/${account.id}/update`, {
+            display_name: account.display_name,
+            active: true,
+            company_name: account.company_name || '',
+            plan_name: account.plan_name || 'Pro',
+            max_devices: Number(account.max_devices || 0),
+            monthly_price_cents: Number(account.monthly_price_cents || 0),
+            expires_at: base + 30 * 86400,
+            notes: account.notes || ''
+          }, `Licencia de ${account.username} renovada +30 días.`);
+        });
+
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'danger';
-        delBtn.textContent = t('Delete');
+        delBtn.textContent = 'Eliminar';
         delBtn.disabled = accountsBusy;
         delBtn.addEventListener('click', async () => {
-          if (!window.confirm(t('Delete account "{username}" and all of their owned folders/devices? This cannot be undone.', {username: account.username}))) return;
-          await mutateAccount(`/api/admin/accounts/${account.id}/delete`, {}, 'Account deleted.');
+          if (!window.confirm(`¿Eliminar la cuenta «${account.username}» junto con todas sus empresas y equipos? Esta acción no se puede deshacer.`)) return;
+          await mutateAccount(`/api/admin/accounts/${account.id}/delete`, {}, 'Cuenta eliminada.');
         });
-        actionsCell.append(editBtn, delBtn);
-        row.append(userCell, nameCell, statusCell, foldersCell, devicesCell, actionsCell);
+        actionsCell.append(editBtn, renewBtn, delBtn);
+        row.append(userCell, compCell, planCell, usageCell, priceCell, expCell, statusCell, actionsCell);
         tbody.append(row);
       }
     }
@@ -2719,25 +2851,320 @@
 
     accEl('create-form').addEventListener('submit', async event => {
       event.preventDefault();
+      const priceUsd = parseFloat(accEl('new-price').value || '0') || 0;
       await mutateAccount('/api/admin/accounts', {
         username: accEl('new-username').value.trim(),
         display_name: accEl('new-display').value.trim(),
-        password: accEl('new-password').value
-      }, 'Account created.', () => accEl('create-form').reset());
+        password: accEl('new-password').value,
+        company_name: accEl('new-company').value.trim(),
+        plan_name: accEl('new-plan').value,
+        max_devices: parseInt(accEl('new-max-devices').value || '0', 10) || 0,
+        monthly_price_cents: Math.round(priceUsd * 100),
+        expires_at: dateInputToEpoch(accEl('new-expires').value),
+        notes: accEl('new-notes').value.trim()
+      }, 'Licencia creada correctamente.', () => accEl('create-form').reset());
     });
 
     accEl('edit-form').addEventListener('submit', async event => {
       event.preventDefault();
       const id = accEl('edit-id').value;
+      const priceUsd = parseFloat(accEl('edit-price').value || '0') || 0;
       await mutateAccount(`/api/admin/accounts/${id}/update`, {
         display_name: accEl('edit-display').value.trim(),
         active: accEl('edit-active').value === '1',
-        password: accEl('edit-password').value
-      }, 'Account updated.', closeAccountEdit);
+        password: accEl('edit-password').value,
+        company_name: accEl('edit-company').value.trim(),
+        plan_name: accEl('edit-plan').value,
+        max_devices: parseInt(accEl('edit-max-devices').value || '0', 10) || 0,
+        monthly_price_cents: Math.round(priceUsd * 100),
+        expires_at: dateInputToEpoch(accEl('edit-expires').value),
+        notes: accEl('edit-notes').value.trim()
+      }, 'Licencia actualizada correctamente.', closeAccountEdit);
     });
 
-    accEl('edit-cancel').addEventListener('click', closeAccountEdit);
-    accsEl('refresh').addEventListener('click', loadAccounts);
+    function shiftEditExpiry(days) {
+      const cur = dateInputToEpoch(accEl('edit-expires').value);
+      const base = Math.max(Math.floor(Date.now() / 1000), cur);
+      accEl('edit-expires').value = epochToDateInput(base + days * 86400);
+    }
+    accEl('edit-plus30')?.addEventListener('click', () => shiftEditExpiry(30));
+    accEl('edit-plus365')?.addEventListener('click', () => shiftEditExpiry(365));
+    accEl('edit-noexp')?.addEventListener('click', () => { accEl('edit-expires').value = ''; });
+    accEl('edit-cancel')?.addEventListener('click', closeAccountEdit);
+    accsEl('refresh')?.addEventListener('click', loadAccounts);
+    document.getElementById('accounts-search')?.addEventListener('input', renderAccounts);
+    document.getElementById('accounts-filter-status')?.addEventListener('change', renderAccounts);
+    document.getElementById('accounts-export-csv')?.addEventListener('click', () => {
+      downloadCsv('torobyte-clientes-licencias.csv',
+        ['Usuario', 'Nombre', 'Empresa', 'Plan', 'Equipos', 'Limite', 'PrecioMensualUSD', 'Vencimiento', 'Estado', 'Notas'],
+        accountsList.map(a => [
+          a.username, a.display_name, a.company_name || '', a.plan_name || 'Pro',
+          a.device_count || 0, a.max_devices || 'Ilimitado',
+          ((a.monthly_price_cents || 0) / 100).toFixed(2),
+          a.expires_at ? epochToDateInput(a.expires_at) : 'Sin vencimiento',
+          accountLicenseStatus(a).label, a.notes || ''
+        ]));
+    });
+
+    // ==================== COMMERCIAL EXECUTIVE DASHBOARD ====================
+    async function loadCommercial() {
+      if (currentPage !== 'commercial' || !loginView.classList.contains('hidden')) return;
+      try {
+        const [com, acc, statsData] = await Promise.all([
+          accountRequest('/api/admin/commercial'),
+          accountRequest('/api/admin/accounts'),
+          accountRequest('/api/admin/stats').catch(() => ({}))
+        ]);
+        const s = com.summary || {};
+        document.getElementById('kpi-mrr').textContent = formatMoney(s.mrr_cents || 0);
+        document.getElementById('kpi-active').textContent = String(s.active_accounts || 0);
+        document.getElementById('kpi-total-sub').textContent = `de ${s.total_accounts || 0} registradas (${s.suspended_accounts || 0} suspendidas)`;
+        document.getElementById('kpi-companies').textContent = String(s.total_companies || 0);
+        document.getElementById('kpi-folders-sub').textContent = `${s.total_folders || 0} carpetas sincronizadas`;
+        document.getElementById('kpi-devices').textContent = String(s.total_devices || 0);
+        document.getElementById('kpi-online-sub').textContent = `${statsData.online_device_count ?? 0} equipos en línea · ${statsData.active_connection_count ?? 0} sesiones`;
+        document.getElementById('kpi-sr').textContent = String(s.active_sr_links || 0);
+        const alertsTotal = Number(s.expired_accounts || 0) + Number(s.expiring_7d_accounts || 0);
+        document.getElementById('kpi-alerts').textContent = String(alertsTotal);
+        document.getElementById('kpi-alerts-sub').textContent = `${s.expired_accounts || 0} vencidas · ${s.expiring_7d_accounts || 0} por vencer (7d)`;
+
+        // Plan distribution bars
+        const plansEl = document.getElementById('commercial-plans');
+        plansEl.replaceChildren();
+        const breakdown = s.plan_breakdown || {};
+        const entries = Object.entries(breakdown);
+        const total = Math.max(1, Number(s.total_accounts || 1));
+        if (!entries.length) {
+          const p = document.createElement('p');
+          p.className = 'muted';
+          p.textContent = 'Crea cuentas comerciales en «Clientes y Licencias» para ver la distribución por plan.';
+          plansEl.append(p);
+        } else {
+          for (const [plan, count] of entries) {
+            const pct = Math.round((Number(count) / total) * 100);
+            const row = document.createElement('div');
+            row.className = 'plan-row';
+            row.innerHTML = `<div class="plan-row-head"><span>${plan}</span><span>${count} (${pct}%)</span></div><div class="plan-track"><div class="plan-fill" style="width:${pct}%"></div></div>`;
+            plansEl.append(row);
+          }
+        }
+
+        // Expiring / expired alerts
+        const expEl = document.getElementById('commercial-expiring');
+        expEl.replaceChildren();
+        const alerts = (acc.accounts || []).filter(a => {
+          const k = accountLicenseStatus(a).key;
+          return k === 'expired' || k === 'expiring';
+        });
+        if (!alerts.length) {
+          const p = document.createElement('p');
+          p.className = 'muted';
+          p.textContent = 'Todas las licencias están al día. No hay vencimientos próximos.';
+          expEl.append(p);
+        } else {
+          for (const a of alerts.slice(0, 8)) {
+            const st = accountLicenseStatus(a);
+            const item = document.createElement('div');
+            item.className = `alert-item ${st.key === 'expired' ? 'expired' : 'soon'}`;
+            const left = document.createElement('div');
+            const title = document.createElement('strong');
+            title.textContent = `${a.display_name}${a.company_name ? ' · ' + a.company_name : ''}`;
+            const sub = document.createElement('div');
+            sub.className = 'muted';
+            sub.style.fontSize = '12px';
+            sub.textContent = `${a.plan_name || 'Pro'} · Vence: ${epochToDateInput(a.expires_at)} (${st.label})`;
+            left.append(title, sub);
+            const link = document.createElement('a');
+            link.href = '/admin/accounts';
+            link.className = 'btn-link';
+            link.textContent = 'Gestionar';
+            item.append(left, link);
+            expEl.append(item);
+          }
+        }
+
+        // Recent audit log
+        const auditBody = document.getElementById('commercial-audit-rows');
+        auditBody.replaceChildren();
+        const logs = com.recent_audit || [];
+        if (!logs.length) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 5;
+          td.className = 'muted';
+          td.textContent = 'Aún no hay eventos registrados.';
+          tr.append(td);
+          auditBody.append(tr);
+        } else {
+          for (const e of logs.slice(0, 12)) {
+            const tr = document.createElement('tr');
+            for (const val of [formatEpochDateTime(e.created_at), e.actor, e.action, e.target, e.detail]) {
+              const td = document.createElement('td');
+              td.textContent = val || '—';
+              tr.append(td);
+            }
+            auditBody.append(tr);
+          }
+        }
+      } catch (error) {
+        if (loginView.classList.contains('hidden')) setMessage('dashboard-error', error.message || 'Error al cargar el panel comercial.');
+      }
+    }
+    document.getElementById('commercial-refresh')?.addEventListener('click', loadCommercial);
+
+    // ==================== WHITE-LABEL BRANDING ====================
+    function updateBrandingPreview() {
+      const name = document.getElementById('brand-name')?.value.trim() || 'Torobyte Remoto';
+      const tagline = document.getElementById('brand-tagline')?.value.trim() || '';
+      const primary = document.getElementById('brand-primary')?.value || '#0284c7';
+      const accent = document.getElementById('brand-accent')?.value || '#0b224b';
+      const logo = document.getElementById('brand-logo-url')?.value.trim() || '/admin/assets/crossdesk-logo.png';
+      const footer = document.getElementById('brand-footer')?.value.trim() || '';
+      const head = document.getElementById('brand-preview-head');
+      if (head) head.style.background = `linear-gradient(135deg, ${accent}, ${primary})`;
+      const btn = document.getElementById('brand-preview-btn');
+      if (btn) btn.style.background = primary;
+      const img = document.getElementById('brand-preview-logo');
+      if (img) img.src = logo;
+      const nEl = document.getElementById('brand-preview-name');
+      if (nEl) nEl.textContent = name;
+      const tEl = document.getElementById('brand-preview-tagline');
+      if (tEl) tEl.textContent = tagline;
+      const fEl = document.getElementById('brand-preview-footer');
+      if (fEl) fEl.textContent = footer;
+    }
+
+    async function applyAdminBranding() {
+      try {
+        const res = await fetch('/api/account/branding', {cache: 'no-store'});
+        if (!res.ok) return;
+        const b = await res.json();
+        if (b.primary_color) document.documentElement.style.setProperty('--action', b.primary_color);
+        if (b.accent_color) document.documentElement.style.setProperty('--brand-navy-2', b.accent_color);
+        if (b.brand_name) {
+          const el = document.getElementById('header-brand-name');
+          if (el) el.textContent = b.brand_name;
+        }
+      } catch {}
+    }
+
+    async function loadBranding() {
+      if (currentPage !== 'branding' || !loginView.classList.contains('hidden')) return;
+      try {
+        const data = await accountRequest('/api/admin/branding');
+        const b = data.branding || {};
+        document.getElementById('brand-name').value = b.brand_name || 'Torobyte Remoto';
+        document.getElementById('brand-tagline').value = b.tagline || '';
+        document.getElementById('brand-primary').value = b.primary_color || '#0284c7';
+        document.getElementById('brand-accent').value = b.accent_color || '#0b224b';
+        document.getElementById('brand-logo-url').value = b.logo_url || '/assets/torobyte-logo.png';
+        document.getElementById('brand-email').value = b.support_email || '';
+        document.getElementById('brand-url').value = b.support_url || '';
+        document.getElementById('brand-win-url').value = b.download_win_url || '';
+        document.getElementById('brand-mac-url').value = b.download_mac_url || '';
+        document.getElementById('brand-footer').value = b.footer_text || '';
+        updateBrandingPreview();
+      } catch (error) {
+        if (loginView.classList.contains('hidden')) setMessage('branding-error', error.message || 'No se pudo cargar Marca Blanca.');
+      }
+    }
+
+    ['brand-name', 'brand-tagline', 'brand-primary', 'brand-accent', 'brand-logo-url', 'brand-footer']
+      .forEach(id => document.getElementById(id)?.addEventListener('input', updateBrandingPreview));
+
+    document.getElementById('brand-logo-file')?.addEventListener('change', event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (file.size > 220 * 1024) {
+        setMessage('branding-error', 'El logo debe pesar menos de 220 KB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById('brand-logo-url').value = String(reader.result || '');
+        setMessage('branding-error', '');
+        updateBrandingPreview();
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('branding-form')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      setMessage('branding-error', '');
+      setMessage('branding-status', '');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        await accountRequest('/api/admin/branding', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({
+            brand_name: document.getElementById('brand-name').value.trim(),
+            tagline: document.getElementById('brand-tagline').value.trim(),
+            primary_color: document.getElementById('brand-primary').value,
+            accent_color: document.getElementById('brand-accent').value,
+            logo_url: document.getElementById('brand-logo-url').value.trim(),
+            support_email: document.getElementById('brand-email').value.trim(),
+            support_url: document.getElementById('brand-url').value.trim(),
+            download_win_url: document.getElementById('brand-win-url').value.trim(),
+            download_mac_url: document.getElementById('brand-mac-url').value.trim(),
+            footer_text: document.getElementById('brand-footer').value.trim()
+          })
+        });
+        setMessage('branding-status', 'Marca Blanca guardada correctamente.');
+        applyAdminBranding();
+      } catch (error) {
+        setMessage('branding-error', error.message || 'No se pudo guardar Marca Blanca.');
+      }
+    });
+    document.getElementById('branding-refresh')?.addEventListener('click', loadBranding);
+
+    // ==================== AUDIT LOG ====================
+    let auditLogsCache = [];
+    function renderAuditLogs() {
+      const tbody = document.getElementById('audit-rows');
+      if (!tbody) return;
+      tbody.replaceChildren();
+      const q = (document.getElementById('audit-search')?.value || '').trim().toLowerCase();
+      const rows = auditLogsCache.filter(e => !q ||
+        (e.actor || '').toLowerCase().includes(q) ||
+        (e.action || '').toLowerCase().includes(q) ||
+        (e.target || '').toLowerCase().includes(q) ||
+        (e.detail || '').toLowerCase().includes(q));
+      if (!rows.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 5;
+        td.className = 'muted';
+        td.textContent = 'Sin eventos de auditoría.';
+        tr.append(td);
+        tbody.append(tr);
+        return;
+      }
+      for (const e of rows) {
+        const tr = document.createElement('tr');
+        for (const val of [formatEpochDateTime(e.created_at), e.actor, e.action, e.target, e.detail]) {
+          const td = document.createElement('td');
+          td.textContent = val || '—';
+          tr.append(td);
+        }
+        tbody.append(tr);
+      }
+    }
+    async function loadAudit() {
+      if (currentPage !== 'audit' || !loginView.classList.contains('hidden')) return;
+      try {
+        const data = await accountRequest('/api/admin/audit?limit=300');
+        auditLogsCache = data.logs || [];
+        renderAuditLogs();
+      } catch {}
+    }
+    document.getElementById('audit-search')?.addEventListener('input', renderAuditLogs);
+    document.getElementById('audit-refresh')?.addEventListener('click', loadAudit);
+    document.getElementById('audit-export-csv')?.addEventListener('click', () => {
+      downloadCsv('torobyte-auditoria.csv',
+        ['Fecha', 'Actor', 'Evento', 'Objetivo', 'Detalle'],
+        auditLogsCache.map(e => [formatEpochDateTime(e.created_at), e.actor, e.action, e.target, e.detail]));
+    });
 
     Object.assign(spanish, {
       'Backups & FTP': 'Respaldos y FTP',

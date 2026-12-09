@@ -7,6 +7,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <set>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <openssl/sha.h>
@@ -281,6 +283,44 @@ void AccountStore::InitSchema() {
     CREATE INDEX IF NOT EXISTS idx_chat_peer_b ON chat_messages(peer_b, id);
     CREATE INDEX IF NOT EXISTS idx_chat_created ON chat_messages(created_at);
 
+    CREATE TABLE IF NOT EXISTS branding_settings (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      brand_name TEXT NOT NULL DEFAULT 'Torobyte Remoto',
+      tagline TEXT NOT NULL DEFAULT 'Soporte y control remoto corporativo',
+      primary_color TEXT NOT NULL DEFAULT '#0284c7',
+      accent_color TEXT NOT NULL DEFAULT '#0b224b',
+      logo_url TEXT NOT NULL DEFAULT '/assets/torobyte-logo.png',
+      support_email TEXT NOT NULL DEFAULT 'soporte@torobyte.com',
+      support_url TEXT NOT NULL DEFAULT 'https://remoto.torobyte.com',
+      download_win_url TEXT NOT NULL DEFAULT '',
+      download_mac_url TEXT NOT NULL DEFAULT '',
+      footer_text TEXT NOT NULL DEFAULT 'Torobyte Servicios Informáticos',
+      updated_at INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target TEXT NOT NULL DEFAULT '',
+      detail TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS soporte_rapido_profiles (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      slug TEXT NOT NULL UNIQUE,
+      token TEXT NOT NULL UNIQUE,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      title TEXT NOT NULL DEFAULT '',
+      welcome_message TEXT NOT NULL DEFAULT '',
+      accent_color TEXT NOT NULL DEFAULT '#0284c7',
+      logo_url TEXT NOT NULL DEFAULT '',
+      updated_at INTEGER NOT NULL DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS backup_settings (
       id INTEGER PRIMARY KEY CHECK(id = 1),
       enabled INTEGER NOT NULL DEFAULT 0,
@@ -307,6 +347,12 @@ void AccountStore::InitSchema() {
       db_,
       "ALTER TABLE saved_devices ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;",
       nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN company_name TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN plan_name TEXT NOT NULL DEFAULT 'Pro';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN max_devices INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN monthly_price_cents INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN notes TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
   PurgeExpiredChatLocked();
 }
 
@@ -429,7 +475,9 @@ std::vector<AccountUser> AccountStore::ListAccounts() const {
            (SELECT COUNT(*) FROM folders f WHERE f.owner_user_id = u.id) AS folder_count,
            (SELECT COUNT(*) FROM saved_devices d
               JOIN folders f ON f.id = d.folder_id
-              WHERE f.owner_user_id = u.id) AS device_count
+              WHERE f.owner_user_id = u.id) AS device_count,
+           u.company_name, u.plan_name, u.max_devices, u.expires_at,
+           u.monthly_price_cents, u.notes
     FROM users u
     ORDER BY u.username ASC;
   )SQL";
@@ -446,6 +494,13 @@ std::vector<AccountUser> AccountStore::ListAccounts() const {
     u.updated_at = sqlite3_column_int64(g.stmt, 5);
     u.folder_count = sqlite3_column_int64(g.stmt, 6);
     u.device_count = sqlite3_column_int64(g.stmt, 7);
+    u.company_name = ColumnText(g.stmt, 8);
+    u.plan_name = ColumnText(g.stmt, 9);
+    if (u.plan_name.empty()) u.plan_name = "Pro";
+    u.max_devices = sqlite3_column_int64(g.stmt, 10);
+    u.expires_at = sqlite3_column_int64(g.stmt, 11);
+    u.monthly_price_cents = sqlite3_column_int64(g.stmt, 12);
+    u.notes = ColumnText(g.stmt, 13);
     result.push_back(std::move(u));
   }
   return result;
@@ -453,7 +508,8 @@ std::vector<AccountUser> AccountStore::ListAccounts() const {
 
 std::optional<AccountUser> AccountStore::CreateAccount(
     const std::string& raw_username, const std::string& raw_display_name,
-    const std::string& password, std::string* error) {
+    const std::string& password, std::string* error,
+    const AccountCommercialMeta& meta) {
   const std::string username = NormalizeUsername(raw_username);
   const std::string display_name =
       Trim(raw_display_name).empty() ? username : Trim(raw_display_name);
@@ -475,14 +531,22 @@ std::optional<AccountUser> AccountStore::CreateAccount(
     if (error) *error = "hash_failed";
     return std::nullopt;
   }
+  const std::string company = Trim(meta.company_name).substr(0, 80);
+  const std::string plan = Trim(meta.plan_name).empty() ? "Pro" : Trim(meta.plan_name).substr(0, 40);
+  const int64_t max_dev = std::max<int64_t>(0, meta.max_devices);
+  const int64_t exp_at = std::max<int64_t>(0, meta.expires_at);
+  const int64_t price_c = std::max<int64_t>(0, meta.monthly_price_cents);
+  const std::string notes = Trim(meta.notes).substr(0, 500);
 
   std::lock_guard<std::mutex> lock(mutex_);
   const int64_t now = NowSeconds();
   StmtGuard g;
   if (sqlite3_prepare_v2(
           db_,
-          "INSERT INTO users(username, display_name, password_salt, password_hash, active, created_at, updated_at) "
-          "VALUES(?, ?, ?, ?, 1, ?, ?);",
+          "INSERT INTO users(username, display_name, password_salt, password_hash, active, "
+          "company_name, plan_name, max_devices, expires_at, monthly_price_cents, notes, "
+          "created_at, updated_at) "
+          "VALUES(?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?);",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
     return std::nullopt;
@@ -491,8 +555,14 @@ std::optional<AccountUser> AccountStore::CreateAccount(
   sqlite3_bind_text(g.stmt, 2, display_name.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 3, hashed->salt.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 4, hashed->hash.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int64(g.stmt, 5, now);
-  sqlite3_bind_int64(g.stmt, 6, now);
+  sqlite3_bind_text(g.stmt, 5, company.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 6, plan.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 7, max_dev);
+  sqlite3_bind_int64(g.stmt, 8, exp_at);
+  sqlite3_bind_int64(g.stmt, 9, price_c);
+  sqlite3_bind_text(g.stmt, 10, notes.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 11, now);
+  sqlite3_bind_int64(g.stmt, 12, now);
 
   int rc = sqlite3_step(g.stmt);
   if (rc != SQLITE_DONE) {
@@ -509,6 +579,12 @@ std::optional<AccountUser> AccountStore::CreateAccount(
   user.username = username;
   user.display_name = display_name;
   user.active = true;
+  user.company_name = company;
+  user.plan_name = plan;
+  user.max_devices = max_dev;
+  user.expires_at = exp_at;
+  user.monthly_price_cents = price_c;
+  user.notes = notes;
   user.created_at = now;
   user.updated_at = now;
   return user;
@@ -518,7 +594,8 @@ bool AccountStore::UpdateAccount(int64_t user_id,
                                  const std::string& raw_display_name,
                                  bool active,
                                  const std::optional<std::string>& new_password,
-                                 std::string* error) {
+                                 std::string* error,
+                                 const std::optional<AccountCommercialMeta>& meta) {
   const std::string display_name = Trim(raw_display_name);
   if (!ValidLabel(display_name, 1, 80)) {
     if (error) *error = "invalid_display_name";
@@ -580,6 +657,30 @@ bool AccountStore::UpdateAccount(int64_t user_id,
     return false;
   }
 
+  if (meta.has_value()) {
+    const std::string company = Trim(meta->company_name).substr(0, 80);
+    const std::string plan = Trim(meta->plan_name).empty() ? "Pro" : Trim(meta->plan_name).substr(0, 40);
+    const int64_t max_dev = std::max<int64_t>(0, meta->max_devices);
+    const int64_t exp_at = std::max<int64_t>(0, meta->expires_at);
+    const int64_t price_c = std::max<int64_t>(0, meta->monthly_price_cents);
+    const std::string notes = Trim(meta->notes).substr(0, 500);
+    StmtGuard gm;
+    if (sqlite3_prepare_v2(
+            db_,
+            "UPDATE users SET company_name = ?, plan_name = ?, max_devices = ?, "
+            "expires_at = ?, monthly_price_cents = ?, notes = ? WHERE id = ?;",
+            -1, &gm.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_text(gm.stmt, 1, company.c_str(), -1, SQLITE_TRANSIENT);
+      sqlite3_bind_text(gm.stmt, 2, plan.c_str(), -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int64(gm.stmt, 3, max_dev);
+      sqlite3_bind_int64(gm.stmt, 4, exp_at);
+      sqlite3_bind_int64(gm.stmt, 5, price_c);
+      sqlite3_bind_text(gm.stmt, 6, notes.c_str(), -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int64(gm.stmt, 7, user_id);
+      sqlite3_step(gm.stmt);
+    }
+  }
+
   if (!active || hashed) {
     StmtGuard s;
     if (sqlite3_prepare_v2(db_, "DELETE FROM sessions WHERE user_id = ?;", -1,
@@ -628,7 +729,8 @@ std::optional<AccountStore::LoginResult> AccountStore::Login(
     StmtGuard g;
     if (sqlite3_prepare_v2(
             db_,
-            "SELECT id, username, display_name, password_salt, password_hash, active, created_at, updated_at "
+            "SELECT id, username, display_name, password_salt, password_hash, active, "
+            "created_at, updated_at, company_name, plan_name, max_devices, expires_at "
             "FROM users WHERE username = ?;",
             -1, &g.stmt, nullptr) == SQLITE_OK) {
       sqlite3_bind_text(g.stmt, 1, username.c_str(), -1, SQLITE_TRANSIENT);
@@ -643,6 +745,11 @@ std::optional<AccountStore::LoginResult> AccountStore::Login(
         u.active = sqlite3_column_int(g.stmt, 5) != 0;
         u.created_at = sqlite3_column_int64(g.stmt, 6);
         u.updated_at = sqlite3_column_int64(g.stmt, 7);
+        u.company_name = ColumnText(g.stmt, 8);
+        u.plan_name = ColumnText(g.stmt, 9);
+        if (u.plan_name.empty()) u.plan_name = "Pro";
+        u.max_devices = sqlite3_column_int64(g.stmt, 10);
+        u.expires_at = sqlite3_column_int64(g.stmt, 11);
         user = std::move(u);
         record = std::move(r);
       }
@@ -657,6 +764,10 @@ std::optional<AccountStore::LoginResult> AccountStore::Login(
   }
   if (!user->active) {
     if (error) *error = "account_disabled";
+    return std::nullopt;
+  }
+  if (user->expires_at > 0 && NowSeconds() > user->expires_at) {
+    if (error) *error = "plan_expired";
     return std::nullopt;
   }
 
@@ -711,16 +822,19 @@ std::optional<AccountUser> AccountStore::Authenticate(const std::string& token) 
   std::lock_guard<std::mutex> lock(mutex_);
   StmtGuard g;
   const char* sql = R"SQL(
-    SELECT u.id, u.username, u.display_name, u.active, u.created_at, u.updated_at
+    SELECT u.id, u.username, u.display_name, u.active, u.created_at, u.updated_at,
+           u.company_name, u.plan_name, u.max_devices, u.expires_at
     FROM sessions s
     JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1;
+    WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1
+      AND (u.expires_at = 0 OR u.expires_at > ?);
   )SQL";
   if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) {
     return std::nullopt;
   }
   sqlite3_bind_text(g.stmt, 1, token_hash.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_int64(g.stmt, 2, now);
+  sqlite3_bind_int64(g.stmt, 3, now);
   if (sqlite3_step(g.stmt) != SQLITE_ROW) {
     return std::nullopt;
   }
@@ -731,6 +845,11 @@ std::optional<AccountUser> AccountStore::Authenticate(const std::string& token) 
   u.active = sqlite3_column_int(g.stmt, 3) != 0;
   u.created_at = sqlite3_column_int64(g.stmt, 4);
   u.updated_at = sqlite3_column_int64(g.stmt, 5);
+  u.company_name = ColumnText(g.stmt, 6);
+  u.plan_name = ColumnText(g.stmt, 7);
+  if (u.plan_name.empty()) u.plan_name = "Pro";
+  u.max_devices = sqlite3_column_int64(g.stmt, 8);
+  u.expires_at = sqlite3_column_int64(g.stmt, 9);
   return u;
 }
 
@@ -1239,6 +1358,30 @@ std::optional<int64_t> AccountStore::CreateDevice(
     if (error) *error = "forbidden";
     return std::nullopt;
   }
+  // Enforce commercial max_devices quota for the folder's owner account (0 = unlimited).
+  {
+    StmtGuard q;
+    const char* quota_sql = R"SQL(
+      SELECT u.max_devices,
+             (SELECT COUNT(*) FROM saved_devices d
+                JOIN folders f2 ON f2.id = d.folder_id
+                WHERE f2.owner_user_id = u.id)
+      FROM folders f
+      JOIN users u ON u.id = f.owner_user_id
+      WHERE f.id = ?;
+    )SQL";
+    if (sqlite3_prepare_v2(db_, quota_sql, -1, &q.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(q.stmt, 1, folder_id);
+      if (sqlite3_step(q.stmt) == SQLITE_ROW) {
+        const int64_t max_dev = sqlite3_column_int64(q.stmt, 0);
+        const int64_t cur_dev = sqlite3_column_int64(q.stmt, 1);
+        if (max_dev > 0 && cur_dev >= max_dev) {
+          if (error) *error = "device_limit_reached";
+          return std::nullopt;
+        }
+      }
+    }
+  }
 
   const std::string enc_password = EncryptSecret(password);
   const int64_t now = NowSeconds();
@@ -1569,4 +1712,544 @@ std::vector<ChatMessageRecord> AccountStore::FetchChatMessages(
     result.push_back(std::move(rec));
   }
   return result;
+}
+
+namespace {
+std::string NormalizeSlug(const std::string& raw) {
+  std::string out;
+  bool last_dash = false;
+  for (unsigned char c : raw) {
+    if (std::isalnum(c)) {
+      out.push_back(static_cast<char>(std::tolower(c)));
+      last_dash = false;
+    } else if ((c == '-' || c == '_' || c == '.' || c == ' ') && !out.empty() && !last_dash) {
+      out.push_back('-');
+      last_dash = true;
+    }
+    if (out.size() >= 48) break;
+  }
+  while (!out.empty() && out.back() == '-') out.pop_back();
+  return out;
+}
+
+std::string SanitizeColor(const std::string& raw, const std::string& fallback) {
+  std::string s = Trim(raw);
+  if (s.size() == 7 && s[0] == '#') {
+    bool ok = true;
+    for (size_t i = 1; i < 7; ++i) {
+      if (!std::isxdigit(static_cast<unsigned char>(s[i]))) { ok = false; break; }
+    }
+    if (ok) return s;
+  }
+  return fallback;
+}
+}  // namespace
+
+CommercialSummary AccountStore::GetCommercialSummary() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  CommercialSummary s;
+  const int64_t now = NowSeconds();
+  const int64_t in_7d = now + 7LL * 24 * 3600;
+  std::map<std::string, int64_t> plans;
+  std::set<std::string> companies;
+
+  {
+    StmtGuard g;
+    if (sqlite3_prepare_v2(
+            db_,
+            "SELECT active, company_name, plan_name, expires_at, monthly_price_cents "
+            "FROM users;",
+            -1, &g.stmt, nullptr) == SQLITE_OK) {
+      while (sqlite3_step(g.stmt) == SQLITE_ROW) {
+        ++s.total_accounts;
+        const bool active = sqlite3_column_int(g.stmt, 0) != 0;
+        const std::string company = Trim(ColumnText(g.stmt, 1));
+        std::string plan = Trim(ColumnText(g.stmt, 2));
+        if (plan.empty()) plan = "Pro";
+        const int64_t exp = sqlite3_column_int64(g.stmt, 3);
+        const int64_t price = sqlite3_column_int64(g.stmt, 4);
+        if (!company.empty()) companies.insert(NormalizeUsername(company));
+        plans[plan]++;
+        const bool expired = (exp > 0 && now > exp);
+        if (!active) {
+          ++s.suspended_accounts;
+        } else if (expired) {
+          ++s.expired_accounts;
+        } else {
+          ++s.active_accounts;
+          s.mrr_cents += std::max<int64_t>(0, price);
+          if (exp > 0 && exp <= in_7d) ++s.expiring_7d_accounts;
+        }
+      }
+    }
+  }
+  s.total_companies = static_cast<int64_t>(companies.size());
+  for (const auto& [k, v] : plans) s.plan_breakdown[k] = v;
+
+  auto count_query = [&](const char* sql) -> int64_t {
+    StmtGuard g;
+    if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) == SQLITE_OK &&
+        sqlite3_step(g.stmt) == SQLITE_ROW) {
+      return sqlite3_column_int64(g.stmt, 0);
+    }
+    return 0;
+  };
+  s.total_folders = count_query("SELECT COUNT(*) FROM folders;");
+  s.total_devices = count_query("SELECT COUNT(*) FROM saved_devices;");
+  s.active_sr_links = count_query(
+      "SELECT COUNT(*) FROM soporte_rapido_profiles p "
+      "JOIN users u ON u.id = p.user_id WHERE p.enabled = 1 AND u.active = 1;");
+  return s;
+}
+
+BrandingConfig AccountStore::GetBrandingConfig() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  BrandingConfig cfg;
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "SELECT brand_name, tagline, primary_color, accent_color, logo_url, "
+          "support_email, support_url, download_win_url, download_mac_url, footer_text, updated_at "
+          "FROM branding_settings WHERE id = 1;",
+          -1, &g.stmt, nullptr) == SQLITE_OK &&
+      sqlite3_step(g.stmt) == SQLITE_ROW) {
+    auto v = [&](int col, const std::string& def) {
+      std::string t = ColumnText(g.stmt, col);
+      return t.empty() ? def : t;
+    };
+    cfg.brand_name = v(0, cfg.brand_name);
+    cfg.tagline = v(1, cfg.tagline);
+    cfg.primary_color = SanitizeColor(ColumnText(g.stmt, 2), cfg.primary_color);
+    cfg.accent_color = SanitizeColor(ColumnText(g.stmt, 3), cfg.accent_color);
+    cfg.logo_url = v(4, cfg.logo_url);
+    cfg.support_email = ColumnText(g.stmt, 5);
+    cfg.support_url = ColumnText(g.stmt, 6);
+    cfg.download_win_url = ColumnText(g.stmt, 7);
+    cfg.download_mac_url = ColumnText(g.stmt, 8);
+    cfg.footer_text = v(9, cfg.footer_text);
+    cfg.updated_at = sqlite3_column_int64(g.stmt, 10);
+  }
+  return cfg;
+}
+
+bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* error) {
+  const std::string brand = Trim(in.brand_name).substr(0, 80);
+  if (brand.empty()) {
+    if (error) *error = "invalid_brand_name";
+    return false;
+  }
+  const std::string tagline = Trim(in.tagline).substr(0, 160);
+  const std::string primary = SanitizeColor(in.primary_color, "#0284c7");
+  const std::string accent = SanitizeColor(in.accent_color, "#0b224b");
+  const std::string logo = Trim(in.logo_url).substr(0, 350000);
+  const std::string email = Trim(in.support_email).substr(0, 120);
+  const std::string surl = Trim(in.support_url).substr(0, 240);
+  const std::string dwin = Trim(in.download_win_url).substr(0, 300);
+  const std::string dmac = Trim(in.download_mac_url).substr(0, 300);
+  const std::string footer = Trim(in.footer_text).substr(0, 160);
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "INSERT INTO branding_settings(id, brand_name, tagline, primary_color, accent_color, "
+          "logo_url, support_email, support_url, download_win_url, download_mac_url, footer_text, updated_at) "
+          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+          "ON CONFLICT(id) DO UPDATE SET "
+          "brand_name=excluded.brand_name, tagline=excluded.tagline, "
+          "primary_color=excluded.primary_color, accent_color=excluded.accent_color, "
+          "logo_url=excluded.logo_url, support_email=excluded.support_email, "
+          "support_url=excluded.support_url, download_win_url=excluded.download_win_url, "
+          "download_mac_url=excluded.download_mac_url, footer_text=excluded.footer_text, "
+          "updated_at=excluded.updated_at;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  sqlite3_bind_text(g.stmt, 1, brand.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 2, tagline.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 3, primary.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 4, accent.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 5, logo.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 6, email.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 7, surl.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 8, dwin.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 9, dmac.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 10, footer.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 11, NowSeconds());
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  return true;
+}
+
+void AccountStore::RecordAuditLog(const std::string& actor,
+                                  const std::string& action,
+                                  const std::string& target,
+                                  const std::string& detail) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  const int64_t now = NowSeconds();
+  {
+    StmtGuard prune;
+    if (sqlite3_prepare_v2(db_, "DELETE FROM audit_logs WHERE created_at < ?;",
+                           -1, &prune.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(prune.stmt, 1, now - 90LL * 24 * 3600);
+      sqlite3_step(prune.stmt);
+    }
+  }
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "INSERT INTO audit_logs(actor, action, target, detail, created_at) "
+          "VALUES(?, ?, ?, ?, ?);",
+          -1, &g.stmt, nullptr) == SQLITE_OK) {
+    sqlite3_bind_text(g.stmt, 1, actor.substr(0, 64).c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 2, action.substr(0, 64).c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 3, target.substr(0, 120).c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(g.stmt, 4, detail.substr(0, 400).c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(g.stmt, 5, now);
+    sqlite3_step(g.stmt);
+  }
+}
+
+std::vector<AuditLogEntry> AccountStore::ListAuditLogs(int limit) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  std::vector<AuditLogEntry> out;
+  if (limit <= 0 || limit > 500) limit = 100;
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "SELECT id, actor, action, target, detail, created_at "
+          "FROM audit_logs ORDER BY id DESC LIMIT ?;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    return out;
+  }
+  sqlite3_bind_int(g.stmt, 1, limit);
+  while (sqlite3_step(g.stmt) == SQLITE_ROW) {
+    AuditLogEntry e;
+    e.id = sqlite3_column_int64(g.stmt, 0);
+    e.actor = ColumnText(g.stmt, 1);
+    e.action = ColumnText(g.stmt, 2);
+    e.target = ColumnText(g.stmt, 3);
+    e.detail = ColumnText(g.stmt, 4);
+    e.created_at = sqlite3_column_int64(g.stmt, 5);
+    out.push_back(std::move(e));
+  }
+  return out;
+}
+
+std::optional<SoporteRapidoProfile> AccountStore::GetOrCreateSoporteRapidoProfile(
+    int64_t user_id) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  auto load = [&]() -> std::optional<SoporteRapidoProfile> {
+    StmtGuard g;
+    const char* sql = R"SQL(
+      SELECT p.user_id, u.username, u.display_name, p.slug, p.token, p.enabled,
+             p.title, p.welcome_message, p.accent_color, p.logo_url, p.updated_at
+      FROM soporte_rapido_profiles p
+      JOIN users u ON u.id = p.user_id
+      WHERE p.user_id = ?;
+    )SQL";
+    if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) return std::nullopt;
+    sqlite3_bind_int64(g.stmt, 1, user_id);
+    if (sqlite3_step(g.stmt) != SQLITE_ROW) return std::nullopt;
+    SoporteRapidoProfile p;
+    p.user_id = sqlite3_column_int64(g.stmt, 0);
+    p.owner_username = ColumnText(g.stmt, 1);
+    p.owner_display_name = ColumnText(g.stmt, 2);
+    p.slug = ColumnText(g.stmt, 3);
+    p.token = ColumnText(g.stmt, 4);
+    p.enabled = sqlite3_column_int(g.stmt, 5) != 0;
+    p.title = ColumnText(g.stmt, 6);
+    p.welcome_message = ColumnText(g.stmt, 7);
+    p.accent_color = SanitizeColor(ColumnText(g.stmt, 8), "#0284c7");
+    p.logo_url = ColumnText(g.stmt, 9);
+    p.updated_at = sqlite3_column_int64(g.stmt, 10);
+    return p;
+  };
+  if (auto existing = load()) return existing;
+
+  std::string username, display_name;
+  {
+    StmtGuard uq;
+    if (sqlite3_prepare_v2(db_, "SELECT username, display_name FROM users WHERE id = ?;",
+                           -1, &uq.stmt, nullptr) != SQLITE_OK) return std::nullopt;
+    sqlite3_bind_int64(uq.stmt, 1, user_id);
+    if (sqlite3_step(uq.stmt) != SQLITE_ROW) return std::nullopt;
+    username = ColumnText(uq.stmt, 0);
+    display_name = ColumnText(uq.stmt, 1);
+  }
+  std::string base_slug = NormalizeSlug(username);
+  if (base_slug.size() < 3) base_slug = "tecnico-" + std::to_string(user_id);
+  std::string slug = base_slug;
+  unsigned char raw_tok[16]{};
+  if (RAND_bytes(raw_tok, sizeof(raw_tok)) != 1) return std::nullopt;
+  const std::string token = HexEncode(raw_tok, sizeof(raw_tok));
+  const std::string title = "Soporte Rápido — " + (display_name.empty() ? username : display_name);
+  const std::string welcome = "Ejecuta este archivo portátil y presiona Permitir cuando tu técnico solicite conexión.";
+  const int64_t now = NowSeconds();
+
+  for (int attempt = 0; attempt < 5; ++attempt) {
+    StmtGuard ins;
+    if (sqlite3_prepare_v2(
+            db_,
+            "INSERT INTO soporte_rapido_profiles(user_id, slug, token, enabled, title, welcome_message, accent_color, logo_url, updated_at) "
+            "VALUES(?, ?, ?, 1, ?, ?, '#0284c7', '', ?);",
+            -1, &ins.stmt, nullptr) != SQLITE_OK) {
+      return std::nullopt;
+    }
+    sqlite3_bind_int64(ins.stmt, 1, user_id);
+    sqlite3_bind_text(ins.stmt, 2, slug.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(ins.stmt, 3, token.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(ins.stmt, 4, title.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(ins.stmt, 5, welcome.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(ins.stmt, 6, now);
+    if (sqlite3_step(ins.stmt) == SQLITE_DONE) return load();
+    slug = base_slug + "-" + std::to_string(user_id + attempt + 1);
+  }
+  return load();
+}
+
+std::optional<SoporteRapidoProfile> AccountStore::UpdateSoporteRapidoProfile(
+    int64_t user_id, const std::string& raw_slug, bool enabled,
+    const std::string& raw_title, const std::string& raw_welcome,
+    const std::string& raw_accent, const std::string& raw_logo,
+    std::string* error) {
+  auto cur = GetOrCreateSoporteRapidoProfile(user_id);
+  if (!cur) {
+    if (error) *error = "not_found";
+    return std::nullopt;
+  }
+  const std::string slug = NormalizeSlug(raw_slug);
+  if (slug.size() < 3 || slug.size() > 48) {
+    if (error) *error = "invalid_slug";
+    return std::nullopt;
+  }
+  const std::string title = Trim(raw_title).substr(0, 100);
+  const std::string welcome = Trim(raw_welcome).substr(0, 400);
+  const std::string accent = SanitizeColor(raw_accent, "#0284c7");
+  const std::string logo = Trim(raw_logo).substr(0, 250000);
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "UPDATE soporte_rapido_profiles "
+          "SET slug = ?, enabled = ?, title = ?, welcome_message = ?, accent_color = ?, logo_url = ?, updated_at = ? "
+          "WHERE user_id = ?;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return std::nullopt;
+  }
+  sqlite3_bind_text(g.stmt, 1, slug.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(g.stmt, 2, enabled ? 1 : 0);
+  sqlite3_bind_text(g.stmt, 3, title.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 4, welcome.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 5, accent.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 6, logo.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 7, NowSeconds());
+  sqlite3_bind_int64(g.stmt, 8, user_id);
+  int rc = sqlite3_step(g.stmt);
+  if (rc != SQLITE_DONE) {
+    if (error) {
+      *error = (rc == SQLITE_CONSTRAINT || rc == SQLITE_CONSTRAINT_UNIQUE)
+                   ? "slug_taken"
+                   : "db_error";
+    }
+    return std::nullopt;
+  }
+  cur->slug = slug;
+  cur->enabled = enabled;
+  cur->title = title;
+  cur->welcome_message = welcome;
+  cur->accent_color = accent;
+  cur->logo_url = logo;
+  cur->updated_at = NowSeconds();
+  return cur;
+}
+
+std::optional<SoporteRapidoProfile> AccountStore::FindSoporteRapidoBySlug(
+    const std::string& raw_slug) const {
+  const std::string slug = NormalizeSlug(raw_slug);
+  if (slug.empty()) return std::nullopt;
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  const char* sql = R"SQL(
+    SELECT p.user_id, u.username, u.display_name, p.slug, p.token, p.enabled,
+           p.title, p.welcome_message, p.accent_color, p.logo_url, p.updated_at
+    FROM soporte_rapido_profiles p
+    JOIN users u ON u.id = p.user_id
+    WHERE p.slug = ? AND p.enabled = 1 AND u.active = 1
+      AND (u.expires_at = 0 OR u.expires_at > ?);
+  )SQL";
+  if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) return std::nullopt;
+  sqlite3_bind_text(g.stmt, 1, slug.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 2, NowSeconds());
+  if (sqlite3_step(g.stmt) != SQLITE_ROW) return std::nullopt;
+  SoporteRapidoProfile p;
+  p.user_id = sqlite3_column_int64(g.stmt, 0);
+  p.owner_username = ColumnText(g.stmt, 1);
+  p.owner_display_name = ColumnText(g.stmt, 2);
+  p.slug = ColumnText(g.stmt, 3);
+  p.token = ColumnText(g.stmt, 4);
+  p.enabled = sqlite3_column_int(g.stmt, 5) != 0;
+  p.title = ColumnText(g.stmt, 6);
+  p.welcome_message = ColumnText(g.stmt, 7);
+  p.accent_color = SanitizeColor(ColumnText(g.stmt, 8), "#0284c7");
+  p.logo_url = ColumnText(g.stmt, 9);
+  p.updated_at = sqlite3_column_int64(g.stmt, 10);
+  return p;
+}
+
+std::optional<SoporteRapidoProfile> AccountStore::FindSoporteRapidoByToken(
+    const std::string& token) const {
+  if (token.size() < 16 || token.size() > 64) return std::nullopt;
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  const char* sql = R"SQL(
+    SELECT p.user_id, u.username, u.display_name, p.slug, p.token, p.enabled,
+           p.title, p.welcome_message, p.accent_color, p.logo_url, p.updated_at
+    FROM soporte_rapido_profiles p
+    JOIN users u ON u.id = p.user_id
+    WHERE p.token = ? AND p.enabled = 1 AND u.active = 1
+      AND (u.expires_at = 0 OR u.expires_at > ?);
+  )SQL";
+  if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) return std::nullopt;
+  sqlite3_bind_text(g.stmt, 1, token.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 2, NowSeconds());
+  if (sqlite3_step(g.stmt) != SQLITE_ROW) return std::nullopt;
+  SoporteRapidoProfile p;
+  p.user_id = sqlite3_column_int64(g.stmt, 0);
+  p.owner_username = ColumnText(g.stmt, 1);
+  p.owner_display_name = ColumnText(g.stmt, 2);
+  p.slug = ColumnText(g.stmt, 3);
+  p.token = ColumnText(g.stmt, 4);
+  p.enabled = sqlite3_column_int(g.stmt, 5) != 0;
+  p.title = ColumnText(g.stmt, 6);
+  p.welcome_message = ColumnText(g.stmt, 7);
+  p.accent_color = SanitizeColor(ColumnText(g.stmt, 8), "#0284c7");
+  p.logo_url = ColumnText(g.stmt, 9);
+  p.updated_at = sqlite3_column_int64(g.stmt, 10);
+  return p;
+}
+
+bool AccountStore::CheckinSoporteRapidoDevice(const std::string& token,
+                                              const std::string& raw_device_id,
+                                              const std::string& raw_device_name,
+                                              const std::string& password,
+                                              const std::string& platform,
+                                              std::string* owner_name_out,
+                                              std::string* error) {
+  auto prof = FindSoporteRapidoByToken(token);
+  if (!prof) {
+    if (error) *error = "invalid_token";
+    return false;
+  }
+  const std::string device_id = NormalizeDeviceId(raw_device_id);
+  if (device_id.size() != 9) {
+    if (error) *error = "invalid_device_id";
+    return false;
+  }
+  std::string name = Trim(raw_device_name).substr(0, 80);
+  if (name.empty()) name = "Cliente " + device_id.substr(0, 3) + " " + device_id.substr(3, 3) + " " + device_id.substr(6);
+  const std::string enc_pw = EncryptSecret(password.substr(0, 32));
+  const std::string notes = "Soporte Rápido (" + (platform.empty() ? "Portable" : platform.substr(0, 24)) + ")";
+  const int64_t now = NowSeconds();
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  // 1. Find or create folder named "Soporte Rápido" owned by this technician.
+  int64_t folder_id = 0;
+  {
+    StmtGuard fq;
+    if (sqlite3_prepare_v2(
+            db_,
+            "SELECT id FROM folders WHERE owner_user_id = ? AND name = 'Soporte Rápido' LIMIT 1;",
+            -1, &fq.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(fq.stmt, 1, prof->user_id);
+      if (sqlite3_step(fq.stmt) == SQLITE_ROW) {
+        folder_id = sqlite3_column_int64(fq.stmt, 0);
+      }
+    }
+  }
+  if (folder_id == 0) {
+    StmtGuard fc;
+    if (sqlite3_prepare_v2(
+            db_,
+            "INSERT INTO folders(owner_user_id, name, created_at, updated_at) "
+            "VALUES(?, 'Soporte Rápido', ?, ?);",
+            -1, &fc.stmt, nullptr) != SQLITE_OK) {
+      if (error) *error = "db_error";
+      return false;
+    }
+    sqlite3_bind_int64(fc.stmt, 1, prof->user_id);
+    sqlite3_bind_int64(fc.stmt, 2, now);
+    sqlite3_bind_int64(fc.stmt, 3, now);
+    if (sqlite3_step(fc.stmt) != SQLITE_DONE) {
+      if (error) *error = "db_error";
+      return false;
+    }
+    folder_id = sqlite3_last_insert_rowid(db_);
+  }
+
+  // 2. Upsert device inside "Soporte Rápido" folder.
+  int64_t existing_row_id = 0;
+  {
+    StmtGuard dq;
+    if (sqlite3_prepare_v2(
+            db_,
+            "SELECT id FROM saved_devices WHERE folder_id = ? AND device_id = ? LIMIT 1;",
+            -1, &dq.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(dq.stmt, 1, folder_id);
+      sqlite3_bind_text(dq.stmt, 2, device_id.c_str(), -1, SQLITE_TRANSIENT);
+      if (sqlite3_step(dq.stmt) == SQLITE_ROW) {
+        existing_row_id = sqlite3_column_int64(dq.stmt, 0);
+      }
+    }
+  }
+  if (existing_row_id > 0) {
+    StmtGuard upd;
+    if (sqlite3_prepare_v2(
+            db_,
+            "UPDATE saved_devices SET name = ?, password_enc = ?, notes = ?, updated_at = ? WHERE id = ?;",
+            -1, &upd.stmt, nullptr) != SQLITE_OK) {
+      if (error) *error = "db_error";
+      return false;
+    }
+    sqlite3_bind_text(upd.stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(upd.stmt, 2, enc_pw.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(upd.stmt, 3, notes.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(upd.stmt, 4, now);
+    sqlite3_bind_int64(upd.stmt, 5, existing_row_id);
+    if (sqlite3_step(upd.stmt) != SQLITE_DONE) {
+      if (error) *error = "db_error";
+      return false;
+    }
+  } else {
+    StmtGuard ins;
+    if (sqlite3_prepare_v2(
+            db_,
+            "INSERT INTO saved_devices(folder_id, name, device_id, password_enc, notes, is_favorite, created_at, updated_at) "
+            "VALUES(?, ?, ?, ?, ?, 0, ?, ?);",
+            -1, &ins.stmt, nullptr) != SQLITE_OK) {
+      if (error) *error = "db_error";
+      return false;
+    }
+    sqlite3_bind_int64(ins.stmt, 1, folder_id);
+    sqlite3_bind_text(ins.stmt, 2, name.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(ins.stmt, 3, device_id.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(ins.stmt, 4, enc_pw.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(ins.stmt, 5, notes.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(ins.stmt, 6, now);
+    sqlite3_bind_int64(ins.stmt, 7, now);
+    if (sqlite3_step(ins.stmt) != SQLITE_DONE) {
+      if (error) *error = "db_error";
+      return false;
+    }
+  }
+  if (owner_name_out) {
+    *owner_name_out = prof->owner_display_name.empty() ? prof->owner_username
+                                                       : prof->owner_display_name;
+  }
+  return true;
 }

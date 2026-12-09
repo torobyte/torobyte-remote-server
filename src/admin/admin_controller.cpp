@@ -58,6 +58,8 @@ void AddCapacityFields(nlohmann::json& result, const AdminConnectionCapacity& ca
 bool IsAdminPagePath(std::string path) {
   if (!path.empty() && path.back() == '/') path.pop_back();
   return path == "/admin" || path == "/admin/overview" ||
+         path == "/admin/commercial" || path == "/admin/branding" ||
+         path == "/admin/audit" ||
          path == "/admin/resources" || path == "/admin/data" ||
          path == "/admin/settings" || path == "/admin/about" ||
          path == "/admin/announcements" || path == "/admin/risk" ||
@@ -402,6 +404,15 @@ AdminHttpResponse AdminController::Handle(const AdminHttpRequest& request) {
   if (path == "/api/admin/accounts" ||
       path.rfind("/api/admin/accounts/", 0) == 0) {
     return HandleAccounts(request);
+  }
+  if (path == "/api/admin/commercial") {
+    return HandleCommercial(request);
+  }
+  if (path == "/api/admin/branding") {
+    return HandleBranding(request);
+  }
+  if (path == "/api/admin/audit") {
+    return HandleAudit(request);
   }
   if (path == "/api/admin/change-password") {
     return HandleAdminChangePassword(request);
@@ -1093,6 +1104,12 @@ AdminHttpResponse AdminController::HandleAccounts(
                       {"username", u.username},
                       {"display_name", u.display_name},
                       {"active", u.active},
+                      {"company_name", u.company_name},
+                      {"plan_name", u.plan_name},
+                      {"max_devices", u.max_devices},
+                      {"expires_at", u.expires_at},
+                      {"monthly_price_cents", u.monthly_price_cents},
+                      {"notes", u.notes},
                       {"folder_count", u.folder_count},
                       {"device_count", u.device_count},
                       {"created_at", u.created_at},
@@ -1123,19 +1140,36 @@ AdminHttpResponse AdminController::HandleAccounts(
   };
 
   if (path == "/api/admin/accounts") {
+    AccountCommercialMeta meta;
+    meta.company_name = get_str("company_name");
+    meta.plan_name = get_str("plan_name");
+    if (meta.plan_name.empty()) meta.plan_name = "Pro";
+    meta.max_devices = body.value("max_devices", int64_t{0});
+    meta.expires_at = body.value("expires_at", int64_t{0});
+    meta.monthly_price_cents = body.value("monthly_price_cents", int64_t{0});
+    meta.notes = get_str("notes");
     std::string err;
     auto created = accounts_->CreateAccount(
-        get_str("username"), get_str("display_name"), get_str("password"), &err);
+        get_str("username"), get_str("display_name"), get_str("password"), &err, meta);
     if (!created) {
       int status = err == "username_exists" ? 409 : 400;
       return ErrorResponse(status, err.empty() ? "create_failed" : err);
     }
+    accounts_->RecordAuditLog("admin", "account_create", created->username,
+                              "Plan: " + created->plan_name +
+                                  (created->company_name.empty() ? "" : (" · Empresa: " + created->company_name)));
     return JsonResponse(201, {{"ok", true},
                               {"account",
                                {{"id", created->id},
                                 {"username", created->username},
                                 {"display_name", created->display_name},
                                 {"active", created->active},
+                                {"company_name", created->company_name},
+                                {"plan_name", created->plan_name},
+                                {"max_devices", created->max_devices},
+                                {"expires_at", created->expires_at},
+                                {"monthly_price_cents", created->monthly_price_cents},
+                                {"notes", created->notes},
                                 {"folder_count", 0},
                                 {"device_count", 0},
                                 {"created_at", created->created_at},
@@ -1160,12 +1194,28 @@ AdminHttpResponse AdminController::HandleAccounts(
       std::optional<std::string> new_pw;
       std::string pw_str = get_str("password");
       if (!pw_str.empty()) new_pw = pw_str;
+      std::optional<AccountCommercialMeta> meta;
+      if (body.contains("company_name") || body.contains("plan_name") ||
+          body.contains("max_devices") || body.contains("expires_at") ||
+          body.contains("monthly_price_cents") || body.contains("notes")) {
+        AccountCommercialMeta m;
+        m.company_name = get_str("company_name");
+        m.plan_name = get_str("plan_name");
+        if (m.plan_name.empty()) m.plan_name = "Pro";
+        m.max_devices = body.value("max_devices", int64_t{0});
+        m.expires_at = body.value("expires_at", int64_t{0});
+        m.monthly_price_cents = body.value("monthly_price_cents", int64_t{0});
+        m.notes = get_str("notes");
+        meta = std::move(m);
+      }
       std::string err;
       if (!accounts_->UpdateAccount(user_id, get_str("display_name"), active,
-                                    new_pw, &err)) {
+                                    new_pw, &err, meta)) {
         int status = err == "not_found" ? 404 : 400;
         return ErrorResponse(status, err.empty() ? "update_failed" : err);
       }
+      accounts_->RecordAuditLog("admin", "account_update", "id:" + std::to_string(user_id),
+                                active ? "Cuenta actualizada (activa)" : "Cuenta suspendida");
       return JsonResponse(200, {{"ok", true}});
     }
 
@@ -1175,11 +1225,117 @@ AdminHttpResponse AdminController::HandleAccounts(
         int status = err == "not_found" ? 404 : 400;
         return ErrorResponse(status, err.empty() ? "delete_failed" : err);
       }
+      accounts_->RecordAuditLog("admin", "account_delete", "id:" + std::to_string(user_id),
+                                "Cuenta eliminada");
       return JsonResponse(200, {{"ok", true}});
     }
   }
 
   return ErrorResponse(404, "not_found");
+}
+
+AdminHttpResponse AdminController::HandleCommercial(
+    const AdminHttpRequest& request) {
+  if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
+  if (!accounts_) return ErrorResponse(503, "accounts_unavailable");
+  const auto s = accounts_->GetCommercialSummary();
+  const auto logs = accounts_->ListAuditLogs(25);
+  nlohmann::json audit_arr = nlohmann::json::array();
+  for (const auto& e : logs) {
+    audit_arr.push_back({{"id", e.id},
+                         {"actor", e.actor},
+                         {"action", e.action},
+                         {"target", e.target},
+                         {"detail", e.detail},
+                         {"created_at", e.created_at}});
+  }
+  return JsonResponse(200,
+                      {{"ok", true},
+                       {"summary",
+                        {{"total_accounts", s.total_accounts},
+                         {"active_accounts", s.active_accounts},
+                         {"suspended_accounts", s.suspended_accounts},
+                         {"expired_accounts", s.expired_accounts},
+                         {"expiring_7d_accounts", s.expiring_7d_accounts},
+                         {"total_companies", s.total_companies},
+                         {"total_folders", s.total_folders},
+                         {"total_devices", s.total_devices},
+                         {"active_sr_links", s.active_sr_links},
+                         {"mrr_cents", s.mrr_cents},
+                         {"plan_breakdown", s.plan_breakdown}}},
+                       {"recent_audit", audit_arr}});
+}
+
+AdminHttpResponse AdminController::HandleBranding(
+    const AdminHttpRequest& request) {
+  if (!accounts_) return ErrorResponse(503, "accounts_unavailable");
+  if (request.method == "GET") {
+    const auto b = accounts_->GetBrandingConfig();
+    return JsonResponse(200,
+                        {{"ok", true},
+                         {"branding",
+                          {{"brand_name", b.brand_name},
+                           {"tagline", b.tagline},
+                           {"primary_color", b.primary_color},
+                           {"accent_color", b.accent_color},
+                           {"logo_url", b.logo_url},
+                           {"support_email", b.support_email},
+                           {"support_url", b.support_url},
+                           {"download_win_url", b.download_win_url},
+                           {"download_mac_url", b.download_mac_url},
+                           {"footer_text", b.footer_text},
+                           {"updated_at", b.updated_at}}}});
+  }
+  if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+  const auto token =
+      AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+  if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+    return ErrorResponse(403, "invalid_csrf");
+  }
+  if (request.content_type != "application/json" &&
+      request.content_type != "application/json; charset=utf-8") {
+    return ErrorResponse(415, "json_required");
+  }
+  auto body = nlohmann::json::parse(request.body, nullptr, false);
+  if (body.is_discarded() || !body.is_object()) {
+    return ErrorResponse(400, "invalid_json");
+  }
+  BrandingConfig cfg;
+  cfg.brand_name = body.value("brand_name", "Torobyte Remoto");
+  cfg.tagline = body.value("tagline", "");
+  cfg.primary_color = body.value("primary_color", "#0284c7");
+  cfg.accent_color = body.value("accent_color", "#0b224b");
+  cfg.logo_url = body.value("logo_url", "/assets/torobyte-logo.png");
+  cfg.support_email = body.value("support_email", "");
+  cfg.support_url = body.value("support_url", "");
+  cfg.download_win_url = body.value("download_win_url", "");
+  cfg.download_mac_url = body.value("download_mac_url", "");
+  cfg.footer_text = body.value("footer_text", "");
+  std::string err;
+  if (!accounts_->SaveBrandingConfig(cfg, &err)) {
+    return ErrorResponse(400, err.empty() ? "save_failed" : err);
+  }
+  accounts_->RecordAuditLog("admin", "branding_update", cfg.brand_name,
+                            "Actualizó configuración de marca blanca");
+  return JsonResponse(200, {{"ok", true}});
+}
+
+AdminHttpResponse AdminController::HandleAudit(
+    const AdminHttpRequest& request) {
+  if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
+  if (!accounts_) return ErrorResponse(503, "accounts_unavailable");
+  auto params = ParseQueryParams(ResourceQuery(request.resource));
+  const size_t limit = QuerySizeParam(params, "limit", 100, 500);
+  nlohmann::json arr = nlohmann::json::array();
+  for (const auto& e : accounts_->ListAuditLogs(static_cast<int>(limit))) {
+    arr.push_back({{"id", e.id},
+                   {"actor", e.actor},
+                   {"action", e.action},
+                   {"target", e.target},
+                   {"detail", e.detail},
+                   {"created_at", e.created_at}});
+  }
+  return JsonResponse(200, {{"ok", true}, {"logs", arr}});
 }
 
 AdminHttpResponse AdminController::HandleAdminChangePassword(
@@ -1317,8 +1473,8 @@ AdminHttpResponse AdminController::HtmlResponse(
   response.content_type = "text/html; charset=utf-8";
   response.headers.push_back({"Cache-Control", "no-store"});
   response.headers.push_back({"Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self'; "
-      "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+      "img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
   response.headers.push_back({"Referrer-Policy", "no-referrer"});
   response.body = body;
   return response;

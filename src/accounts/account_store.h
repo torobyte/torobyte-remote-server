@@ -14,10 +14,76 @@ struct AccountUser {
   std::string username;
   std::string display_name;
   bool active = true;
+  std::string company_name;
+  std::string plan_name = "Pro";
+  int64_t max_devices = 0;          // 0 = ilimitado
+  int64_t expires_at = 0;           // 0 = sin vencimiento
+  int64_t monthly_price_cents = 0;  // precio mensual en centavos (MRR)
+  std::string notes;
   int64_t created_at = 0;
   int64_t updated_at = 0;
   int64_t folder_count = 0;
   int64_t device_count = 0;
+};
+
+struct AccountCommercialMeta {
+  std::string company_name;
+  std::string plan_name = "Pro";
+  int64_t max_devices = 0;
+  int64_t expires_at = 0;
+  int64_t monthly_price_cents = 0;
+  std::string notes;
+};
+
+struct BrandingConfig {
+  std::string brand_name = "Torobyte Remoto";
+  std::string tagline = "Soporte y control remoto corporativo";
+  std::string primary_color = "#0284c7";
+  std::string accent_color = "#0b224b";
+  std::string logo_url = "/assets/torobyte-logo.png";
+  std::string support_email = "soporte@torobyte.com";
+  std::string support_url = "https://remoto.torobyte.com";
+  std::string download_win_url;
+  std::string download_mac_url;
+  std::string footer_text = "Torobyte Servicios Informáticos";
+  int64_t updated_at = 0;
+};
+
+struct AuditLogEntry {
+  int64_t id = 0;
+  std::string actor;
+  std::string action;
+  std::string target;
+  std::string detail;
+  int64_t created_at = 0;
+};
+
+struct CommercialSummary {
+  int64_t total_accounts = 0;
+  int64_t active_accounts = 0;
+  int64_t suspended_accounts = 0;
+  int64_t expired_accounts = 0;
+  int64_t expiring_7d_accounts = 0;
+  int64_t total_companies = 0;
+  int64_t total_folders = 0;
+  int64_t total_devices = 0;
+  int64_t active_sr_links = 0;
+  int64_t mrr_cents = 0;
+  nlohmann::json plan_breakdown = nlohmann::json::object();
+};
+
+struct SoporteRapidoProfile {
+  int64_t user_id = 0;
+  std::string owner_username;
+  std::string owner_display_name;
+  std::string slug;
+  std::string token;
+  bool enabled = true;
+  std::string title;
+  std::string welcome_message;
+  std::string accent_color = "#0284c7";
+  std::string logo_url;
+  int64_t updated_at = 0;
 };
 
 struct AccountFolderShare {
@@ -89,11 +155,38 @@ class AccountStore {
   std::optional<AccountUser> CreateAccount(const std::string& username,
                                            const std::string& display_name,
                                            const std::string& password,
-                                           std::string* error);
+                                           std::string* error,
+                                           const AccountCommercialMeta& meta = {});
   bool UpdateAccount(int64_t user_id, const std::string& display_name,
                      bool active, const std::optional<std::string>& new_password,
-                     std::string* error);
+                     std::string* error,
+                     const std::optional<AccountCommercialMeta>& meta = std::nullopt);
   bool DeleteAccount(int64_t user_id, std::string* error);
+
+  // Commercial KPIs, White-label Branding & Audit Log
+  CommercialSummary GetCommercialSummary() const;
+  BrandingConfig GetBrandingConfig() const;
+  bool SaveBrandingConfig(const BrandingConfig& cfg, std::string* error);
+  void RecordAuditLog(const std::string& actor, const std::string& action,
+                      const std::string& target, const std::string& detail);
+  std::vector<AuditLogEntry> ListAuditLogs(int limit = 100) const;
+
+  // Soporte Rápido (portable custom link per technician -> auto folder "Soporte Rápido")
+  std::optional<SoporteRapidoProfile> GetOrCreateSoporteRapidoProfile(int64_t user_id);
+  std::optional<SoporteRapidoProfile> UpdateSoporteRapidoProfile(
+      int64_t user_id, const std::string& slug, bool enabled,
+      const std::string& title, const std::string& welcome_message,
+      const std::string& accent_color, const std::string& logo_url,
+      std::string* error);
+  std::optional<SoporteRapidoProfile> FindSoporteRapidoBySlug(const std::string& slug) const;
+  std::optional<SoporteRapidoProfile> FindSoporteRapidoByToken(const std::string& token) const;
+  bool CheckinSoporteRapidoDevice(const std::string& token,
+                                  const std::string& device_id,
+                                  const std::string& device_name,
+                                  const std::string& password,
+                                  const std::string& platform,
+                                  std::string* owner_name_out,
+                                  std::string* error);
 
   // Technician auth & sessions
   struct LoginResult {

@@ -58,6 +58,13 @@ server {
         add_header Cache-Control "no-cache";
     }
 
+    # Public per-technician Soporte Rápido portable landing (/sr/<slug> or /soporte/<slug>)
+    location ~ ^/(sr|soporte)/ {
+        root /usr/share/nginx/html;
+        try_files /sr/index.html =404;
+        add_header Cache-Control "no-cache";
+    }
+
     # /web is strictly private: only allowed during an active one-time popup launch from /portal
     location = /web {
         return 302 /portal/;

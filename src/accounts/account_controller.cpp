@@ -2,6 +2,8 @@
 
 #include <cctype>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <nlohmann/json.hpp>
 #include <vector>
 
@@ -168,16 +170,136 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
         store_->Login(GetStr(body, "username"), GetStr(body, "password"), &err);
     if (!result) {
       RecordLoginFailure(request.source_address);
-      return ErrorResponse(err == "account_disabled" ? 403 : 401,
-                           err.empty() ? "invalid_credentials" : err);
+      const int code = (err == "account_disabled" || err == "plan_expired") ? 403 : 401;
+      return ErrorResponse(code, err.empty() ? "invalid_credentials" : err);
     }
     ClearLoginFailures(request.source_address);
+    store_->RecordAuditLog(result->user.username, "tech_login",
+                           result->user.username, "Inicio de sesión de técnico");
     return JsonResponse(200,
                         {{"token", result->token},
                          {"user",
                           {{"id", result->user.id},
                            {"username", result->user.username},
-                           {"display_name", result->user.display_name}}}});
+                           {"display_name", result->user.display_name},
+                           {"company_name", result->user.company_name},
+                           {"plan_name", result->user.plan_name},
+                           {"max_devices", result->user.max_devices},
+                           {"expires_at", result->user.expires_at}}}});
+  }
+
+  // GET /api/account/branding (public white-label configuration)
+  if (parts.size() == 3 && parts[2] == "branding" && request.method == "GET") {
+    const auto b = store_->GetBrandingConfig();
+    return JsonResponse(200,
+                        {{"brand_name", b.brand_name},
+                         {"tagline", b.tagline},
+                         {"primary_color", b.primary_color},
+                         {"accent_color", b.accent_color},
+                         {"logo_url", b.logo_url},
+                         {"support_email", b.support_email},
+                         {"support_url", b.support_url},
+                         {"download_win_url", b.download_win_url},
+                         {"download_mac_url", b.download_mac_url},
+                         {"footer_text", b.footer_text}});
+  }
+
+  // Soporte Rápido public routes:
+  //   GET  /api/account/sr/public/<slug>
+  //   POST /api/account/sr/checkin
+  //   GET  /api/account/sr/download/<slug> (injects PE overlay config if base portable binary exists)
+  if (parts.size() >= 4 && parts[2] == "sr") {
+    if (parts[3] == "public" && parts.size() == 5 && request.method == "GET") {
+      auto prof = store_->FindSoporteRapidoBySlug(parts[4]);
+      if (!prof) return ErrorResponse(404, "not_found");
+      const auto b = store_->GetBrandingConfig();
+      return JsonResponse(200,
+                          {{"profile",
+                            {{"slug", prof->slug},
+                             {"token", prof->token},
+                             {"title", prof->title},
+                             {"welcome_message", prof->welcome_message},
+                             {"accent_color", prof->accent_color},
+                             {"logo_url", prof->logo_url.empty() ? b.logo_url : prof->logo_url},
+                             {"technician_name", prof->owner_display_name.empty() ? prof->owner_username : prof->owner_display_name}}},
+                           {"branding",
+                            {{"brand_name", b.brand_name},
+                             {"tagline", b.tagline},
+                             {"primary_color", b.primary_color},
+                             {"accent_color", b.accent_color},
+                             {"logo_url", b.logo_url},
+                             {"download_win_url", b.download_win_url},
+                             {"download_mac_url", b.download_mac_url},
+                             {"footer_text", b.footer_text}}}});
+    }
+    if (parts[3] == "checkin" && parts.size() == 4 && request.method == "POST") {
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) {
+        return ErrorResponse(400, "invalid_json");
+      }
+      std::string owner_name;
+      std::string err;
+      const bool ok = store_->CheckinSoporteRapidoDevice(
+          GetStr(body, "token"), GetStr(body, "device_id"),
+          GetStr(body, "device_name"), GetStr(body, "password"),
+          GetStr(body, "platform"), &owner_name, &err);
+      if (!ok) {
+        return ErrorResponse(err == "invalid_token" ? 403 : 400,
+                             err.empty() ? "checkin_failed" : err);
+      }
+      store_->RecordAuditLog("soporte_rapido", "sr_checkin",
+                             GetStr(body, "device_id"),
+                             "Vinculado a Soporte Rápido de " + owner_name);
+      return JsonResponse(200, {{"ok", true}, {"technician_name", owner_name}});
+    }
+    if (parts[3] == "download" && parts.size() == 5 && request.method == "GET") {
+      auto prof = store_->FindSoporteRapidoBySlug(parts[4]);
+      if (!prof) return ErrorResponse(404, "not_found");
+      const bool want_mac = request.resource.find("os=mac") != std::string::npos;
+      const auto b = store_->GetBrandingConfig();
+      const nlohmann::json cfg_json = {
+          {"token", prof->token},
+          {"slug", prof->slug},
+          {"title", prof->title},
+          {"welcome", prof->welcome_message},
+          {"accent", prof->accent_color},
+          {"technician", prof->owner_display_name.empty() ? prof->owner_username : prof->owner_display_name},
+          {"brand", b.brand_name},
+      };
+      // If a portable Windows binary is staged on the server, stamp its PE overlay in <50ms!
+      if (!want_mac) {
+        const std::vector<std::string> base_candidates = {
+            "/data/soporte-rapido/TorobyteSoporteRapido.exe",
+            "/crossdesk-server/db/soporte-rapido/TorobyteSoporteRapido.exe",
+            "./soporte-rapido/TorobyteSoporteRapido.exe",
+        };
+        for (const auto& cand : base_candidates) {
+          std::ifstream in(cand, std::ios::binary);
+          if (in) {
+            std::string bin((std::istreambuf_iterator<char>(in)),
+                            std::istreambuf_iterator<char>());
+            if (!bin.empty()) {
+              const std::string payload = cfg_json.dump();
+              bin.append("\nTOROBYTE_SR_CFG_BEGIN:");
+              bin.append(payload);
+              bin.append(":TOROBYTE_SR_CFG_END\n");
+              AdminHttpResponse resp;
+              resp.status = 200;
+              resp.content_type = "application/octet-stream";
+              resp.headers.push_back({"Cache-Control", "no-store"});
+              resp.headers.push_back(
+                  {"Content-Disposition",
+                   "attachment; filename=\"Torobyte-SoporteRapido-" + prof->slug + ".exe\""});
+              resp.body = std::move(bin);
+              return resp;
+            }
+          }
+        }
+      }
+      // Fallback: return JSON config metadata so /sr/<slug> can launch/download directly.
+      return JsonResponse(200, {{"ready", false}, {"config", cfg_json}});
+    }
+    return ErrorResponse(404, "not_found");
   }
 
   // POST /api/account/chat/send and POST /api/account/chat/poll (device-to-device pre-connection chat, 15-day retention)
@@ -245,7 +367,58 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     return JsonResponse(200, {{"user",
                                {{"id", user->id},
                                 {"username", user->username},
-                                {"display_name", user->display_name}}}});
+                                {"display_name", user->display_name},
+                                {"company_name", user->company_name},
+                                {"plan_name", user->plan_name},
+                                {"max_devices", user->max_devices},
+                                {"expires_at", user->expires_at}}}});
+  }
+
+  // GET / POST /api/account/soporte-rapido (technician's personalized Soporte Rápido link)
+  if (parts.size() == 3 && parts[2] == "soporte-rapido") {
+    if (request.method == "GET") {
+      auto prof = store_->GetOrCreateSoporteRapidoProfile(user->id);
+      if (!prof) return ErrorResponse(500, "db_error");
+      return JsonResponse(200,
+                          {{"profile",
+                            {{"slug", prof->slug},
+                             {"token", prof->token},
+                             {"enabled", prof->enabled},
+                             {"title", prof->title},
+                             {"welcome_message", prof->welcome_message},
+                             {"accent_color", prof->accent_color},
+                             {"logo_url", prof->logo_url},
+                             {"updated_at", prof->updated_at}}}});
+    }
+    if (request.method == "POST") {
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) {
+        return ErrorResponse(400, "invalid_json");
+      }
+      std::string err;
+      auto updated = store_->UpdateSoporteRapidoProfile(
+          user->id, GetStr(body, "slug"), body.value("enabled", true),
+          GetStr(body, "title"), GetStr(body, "welcome_message"),
+          GetStr(body, "accent_color"), GetStr(body, "logo_url"), &err);
+      if (!updated) {
+        return ErrorResponse(err == "slug_taken" ? 409 : 400,
+                             err.empty() ? "update_failed" : err);
+      }
+      store_->RecordAuditLog(user->username, "sr_profile_update",
+                             updated->slug, "Actualizó enlace de Soporte Rápido");
+      return JsonResponse(200,
+                          {{"ok", true},
+                           {"profile",
+                            {{"slug", updated->slug},
+                             {"token", updated->token},
+                             {"enabled", updated->enabled},
+                             {"title", updated->title},
+                             {"welcome_message", updated->welcome_message},
+                             {"accent_color", updated->accent_color},
+                             {"logo_url", updated->logo_url},
+                             {"updated_at", updated->updated_at}}}});
+    }
+    return ErrorResponse(405, "method_not_allowed");
   }
 
   // POST /api/account/change-password

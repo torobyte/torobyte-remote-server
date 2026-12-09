@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light">
-    <title>Torobyte Remote Admin</title>
+    <title>Torobyte Remoto · Consola Comercial y Administración</title>
     <link rel="icon" type="image/png" href="/admin/assets/crossdesk-logo.png">
     <link rel="stylesheet" href="/admin/assets/admin.css?v={{SERVER_VERSION}}">
     <link rel="stylesheet" href="/admin/assets/admin-theme.css?v={{SERVER_VERSION}}">
@@ -16,9 +16,9 @@
         <div class="brand">
           <img class="brand-mark" src="/admin/assets/crossdesk-logo.png" alt="" width="30" height="30">
           <div class="brand-copy">
-            <span class="brand-name">Torobyte Remote</span>
+            <span class="brand-name" id="header-brand-name">Torobyte Remoto</span>
             <div class="brand-meta">
-              <span class="brand-caption" data-i18n="Server admin">Server admin</span>
+              <span class="brand-caption" data-i18n="Server admin">Administración SaaS</span>
               <span id="server-version" class="server-version">{{SERVER_VERSION}}</span>
             </div>
           </div>
@@ -38,38 +38,49 @@
       </div>
     </header>
     <nav id="dashboard-nav" class="page-nav hidden" aria-label="Main navigation" data-i18n-aria-label="Main navigation">
+      <div class="nav-group" role="group" aria-labelledby="nav-commercial">
+        <span id="nav-commercial" class="nav-label">Comercial</span>
+        <a href="/admin/commercial" data-page-link="commercial">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Panel Comercial</span>
+        </a>
+        <a href="/admin/accounts" data-page-link="accounts">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Clientes y Licencias</span>
+        </a>
+        <a href="/admin/branding" data-page-link="branding">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="10.5" r="2.5"/><circle cx="8.5" cy="7.5" r="2.5"/><circle cx="6.5" cy="12.5" r="2.5"/><path d="M12 22a10 10 0 1 1 10-10c0 2.5-1.5 4-4 4h-2a2 2 0 0 0-2 2c0 1.2.8 2 1.5 2.5"/></svg>
+          <span>Marca Blanca</span>
+        </a>
+        <a href="/admin/audit" data-page-link="audit">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Auditoría</span>
+        </a>
+      </div>
       <div class="nav-group" role="group" aria-labelledby="nav-monitoring">
-        <span id="nav-monitoring" class="nav-label" data-i18n="Monitoring">Monitoring</span>
+        <span id="nav-monitoring" class="nav-label" data-i18n="Monitoring">Operación</span>
         <a href="/admin/overview" data-page-link="overview">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-7 4 14L16 12h5"/></svg>
-          <span data-i18n="Overview">Overview</span>
+          <span>Conexiones en vivo</span>
         </a>
         <a href="/admin/resources" data-page-link="resources">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
-          <span data-i18n="Server resources">Server resources</span>
+          <span data-i18n="Server resources">Recursos del servidor</span>
         </a>
       </div>
       <div class="nav-group" role="group" aria-labelledby="nav-management">
-        <span id="nav-management" class="nav-label" data-i18n="Management">Management</span>
-        <a href="/admin/accounts" data-page-link="accounts">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span data-i18n="Technician accounts">Technician accounts</span>
-        </a>
+        <span id="nav-management" class="nav-label" data-i18n="Management">Infraestructura</span>
         <a href="/admin/backups" data-page-link="backups">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <span data-i18n="Backups &amp; FTP">Backups &amp; FTP</span>
+          <span data-i18n="Backups &amp; FTP">Respaldos y FTP</span>
         </a>
         <a href="/admin/data" data-page-link="data">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v14c0 1.7 3.1 3 7 3s7-1.3 7-3V5"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>
-          <span data-i18n="Data management">Data management</span>
+          <span data-i18n="Data management">Gestión de datos</span>
         </a>
         <a href="/admin/risk" data-page-link="risk">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 7.8 7 10 4-2.2 7-5.5 7-10V6l-7-3Z"/><path d="M12 8v4M12 16h.01"/></svg>
-          <span data-i18n="Risk controls">Risk controls</span>
-        </a>
-        <a href="/admin/announcements" data-page-link="announcements">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 14-6v14L3 13v-2Z"/><path d="M7 13.5V18a2 2 0 0 0 2 2h1l1-6"/></svg>
-          <span data-i18n="Announcements">Announcements</span>
+          <span data-i18n="Risk controls">Seguridad y riesgo</span>
         </a>
       </div>
       <div class="nav-group" role="group" aria-labelledby="nav-system">
@@ -94,7 +105,7 @@
           <aside class="login-brand">
             <div class="login-lockup">
               <img src="/admin/assets/crossdesk-logo.png" alt="" width="44" height="44">
-              <span>Torobyte Remote Server</span>
+              <span>Torobyte Remoto · Consola SaaS</span>
             </div>
             <div>
               <div class="login-hero">
@@ -181,7 +192,7 @@
           <div id="refresh-error" class="error refresh-error" role="alert"></div>
           <div class="metrics-heading">
             <h2 data-i18n="Client overview">Client overview</h2>
-            <span class="metrics-timezone" data-i18n="Beijing time · resets at 00:00">Beijing time · resets at 00:00</span>
+            <span class="metrics-timezone">Métricas diarias del servidor</span>
             <details class="metrics-help">
               <summary data-i18n="Counting rules">Counting rules</summary>
               <div class="metrics-help-content">
@@ -464,79 +475,288 @@
           </section>
           <section class="panel settings-panel runtime-panel" data-runtime-group="risk"></section>
         </section>
+        <section id="commercial-page" class="hidden" data-page="commercial" aria-labelledby="commercial-title">
+          <div class="page-heading heading-with-action">
+            <div>
+              <h1 id="commercial-title">Panel Comercial</h1>
+              <p class="section-description">Resumen ejecutivo de licencias activas, ingresos mensuales recurrentes (MRR), capacidad de equipos y actividad de clientes.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a href="/admin/accounts" class="btn-link primary">+ Nueva licencia</a>
+              <button id="commercial-refresh" type="button">Actualizar</button>
+            </div>
+          </div>
+          <div class="saas-kpi-grid">
+            <article class="saas-kpi kpi-mrr">
+              <span class="kpi-label">MRR Estimado</span>
+              <strong id="kpi-mrr">$0</strong>
+              <span class="kpi-sub">Ingresos mensuales activos</span>
+            </article>
+            <article class="saas-kpi kpi-active">
+              <span class="kpi-label">Cuentas Activas</span>
+              <strong id="kpi-active">0</strong>
+              <span class="kpi-sub" id="kpi-total-sub">de 0 registradas</span>
+            </article>
+            <article class="saas-kpi kpi-companies">
+              <span class="kpi-label">Empresas / Clientes</span>
+              <strong id="kpi-companies">0</strong>
+              <span class="kpi-sub" id="kpi-folders-sub">0 carpetas sincronizadas</span>
+            </article>
+            <article class="saas-kpi kpi-devices">
+              <span class="kpi-label">Equipos Gestionados</span>
+              <strong id="kpi-devices">0</strong>
+              <span class="kpi-sub" id="kpi-online-sub">0 equipos en línea ahora</span>
+            </article>
+            <article class="saas-kpi kpi-sr">
+              <span class="kpi-label">Soporte Rápido</span>
+              <strong id="kpi-sr">0</strong>
+              <span class="kpi-sub">Enlaces portables activos</span>
+            </article>
+            <article class="saas-kpi kpi-alerts">
+              <span class="kpi-label">Alertas de Licencia</span>
+              <strong id="kpi-alerts">0</strong>
+              <span class="kpi-sub" id="kpi-alerts-sub">0 vencidas · 0 por vencer</span>
+            </article>
+          </div>
+          <div class="saas-split-grid">
+            <section class="panel">
+              <div class="section-heading">
+                <h2>Distribución por Plan</h2>
+              </div>
+              <div id="commercial-plans" class="plan-bars"></div>
+            </section>
+            <section class="panel">
+              <div class="section-heading">
+                <h2>Vencimientos Próximos y Alertas</h2>
+                <a href="/admin/accounts" class="btn-link">Ver todas →</a>
+              </div>
+              <div id="commercial-expiring" class="alert-list"></div>
+            </section>
+          </div>
+          <section class="panel">
+            <div class="section-heading">
+              <h2>Actividad Reciente del Servidor</h2>
+              <a href="/admin/audit" class="btn-link">Auditoría completa →</a>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Fecha</th><th>Actor</th><th>Evento</th><th>Objetivo</th><th>Detalle</th></tr>
+                </thead>
+                <tbody id="commercial-audit-rows"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <section id="branding-page" class="hidden" data-page="branding" aria-labelledby="branding-title">
+          <div class="page-heading heading-with-action">
+            <div>
+              <h1 id="branding-title">Marca Blanca</h1>
+              <p class="section-description">Personaliza la identidad comercial del Portal Técnico, página de Soporte Rápido y consola de administración.</p>
+            </div>
+            <button id="branding-refresh" type="button">Recargar</button>
+          </div>
+          <div class="saas-split-grid">
+            <section class="panel">
+              <div class="section-heading"><h2>Configuración de Marca</h2></div>
+              <form id="branding-form" class="commercial-form">
+                <label><span>Nombre comercial</span><input id="brand-name" maxlength="80" required placeholder="Torobyte Remoto"></label>
+                <label><span>Subtítulo / Eslogan</span><input id="brand-tagline" maxlength="160" placeholder="Soporte y control remoto corporativo"></label>
+                <div class="form-row-2">
+                  <label><span>Color primario</span><input id="brand-primary" type="color" value="#0284c7"></label>
+                  <label><span>Color barra lateral</span><input id="brand-accent" type="color" value="#0b224b"></label>
+                </div>
+                <label><span>URL del logo (o sube imagen abajo)</span><input id="brand-logo-url" placeholder="/assets/torobyte-logo.png"></label>
+                <label><span>Subir logo PNG/SVG (máx. 200 KB)</span><input id="brand-logo-file" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp"></label>
+                <div class="form-row-2">
+                  <label><span>Email de soporte</span><input id="brand-email" type="email" maxlength="120" placeholder="soporte@torobyte.com"></label>
+                  <label><span>Sitio web de soporte</span><input id="brand-url" maxlength="240" placeholder="https://remoto.torobyte.com"></label>
+                </div>
+                <label><span>URL descarga Windows (opcional, vacío = GitHub Releases)</span><input id="brand-win-url" maxlength="300" placeholder="https://..."></label>
+                <label><span>URL descarga macOS (opcional, vacío = GitHub Releases)</span><input id="brand-mac-url" maxlength="300" placeholder="https://..."></label>
+                <label><span>Texto pie de página</span><input id="brand-footer" maxlength="160" placeholder="Torobyte Servicios Informáticos"></label>
+                <div style="display:flex;gap:10px;align-items:center;margin-top:6px;">
+                  <button id="branding-save" type="submit" class="primary">Guardar Marca Blanca</button>
+                  <span id="branding-status" role="status"></span>
+                </div>
+                <div id="branding-error" class="error" role="alert"></div>
+              </form>
+            </section>
+            <section class="panel">
+              <div class="section-heading"><h2>Vista Previa en Vivo</h2></div>
+              <div id="brand-preview-card" class="brand-preview">
+                <div class="brand-preview-head" id="brand-preview-head">
+                  <img id="brand-preview-logo" src="/admin/assets/crossdesk-logo.png" alt="">
+                  <div>
+                    <strong id="brand-preview-name">Torobyte Remoto</strong>
+                    <small id="brand-preview-tagline">Soporte y control remoto corporativo</small>
+                  </div>
+                </div>
+                <div class="brand-preview-body">
+                  <div class="brand-preview-pill" id="brand-preview-btn">Conectar ahora</div>
+                  <p class="muted" id="brand-preview-footer" style="margin-top:14px;font-size:12px;">Torobyte Servicios Informáticos</p>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section id="audit-page" class="hidden" data-page="audit" aria-labelledby="audit-title">
+          <div class="page-heading heading-with-action">
+            <div>
+              <h1 id="audit-title">Auditoría y Registro de Eventos</h1>
+              <p class="section-description">Historial de inicios de sesión, creación y suspensión de licencias, vinculaciones de Soporte Rápido y cambios administrativos (retención de 90 días).</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="audit-export-csv" type="button">Exportar CSV</button>
+              <button id="audit-refresh" type="button" class="primary">Actualizar</button>
+            </div>
+          </div>
+          <section class="panel">
+            <div class="risk-filters" style="margin-bottom:12px;">
+              <input id="audit-search" placeholder="Filtrar por usuario, evento, objetivo o detalle...">
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Fecha y hora</th><th>Actor</th><th>Evento</th><th>Objetivo</th><th>Detalle</th></tr>
+                </thead>
+                <tbody id="audit-rows"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
         <section id="accounts-page" class="hidden" data-page="accounts" aria-labelledby="accounts-title">
           <div class="page-heading heading-with-action">
             <div>
-              <h1 id="accounts-title" data-i18n="Technician accounts">Technician accounts</h1>
-              <p class="section-description" data-i18n="Create and manage technician accounts for the synchronized address book in Torobyte Remote.">Create and manage technician accounts for the synchronized address book in Torobyte Remote.</p>
+              <h1 id="accounts-title">Clientes y Licencias</h1>
+              <p class="section-description">Administra cuentas comerciales de técnicos y empresas: planes, límites de equipos, vencimientos de suscripción y precios mensuales.</p>
             </div>
-            <button id="accounts-refresh" type="button" data-i18n="Refresh">Refresh</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="accounts-export-csv" type="button">Exportar CSV</button>
+              <button id="accounts-refresh" type="button">Actualizar</button>
+            </div>
           </div>
           <section class="panel" aria-labelledby="account-create-title">
             <div class="section-heading">
-              <h2 id="account-create-title" data-i18n="New technician account">New technician account</h2>
+              <h2 id="account-create-title">Nueva cuenta comercial / técnico</h2>
             </div>
-            <form id="account-create-form" class="risk-form">
+            <form id="account-create-form" class="commercial-grid-form">
               <label>
-                <span data-i18n="Username">Username</span>
-                <input id="account-new-username" maxlength="48" autocomplete="off" required placeholder="ej: juan.perez" data-i18n-placeholder="ej: juan.perez">
+                <span>Usuario *</span>
+                <input id="account-new-username" maxlength="48" autocomplete="off" required placeholder="ej: juan.perez">
               </label>
               <label>
-                <span data-i18n="Display name">Display name</span>
-                <input id="account-new-display" maxlength="80" autocomplete="off" required placeholder="ej: Juan Pérez" data-i18n-placeholder="ej: Juan Pérez">
+                <span>Nombre visible *</span>
+                <input id="account-new-display" maxlength="80" autocomplete="off" required placeholder="ej: Juan Pérez">
               </label>
               <label>
-                <span data-i18n="Password">Password</span>
-                <input id="account-new-password" type="password" minlength="6" maxlength="64" autocomplete="new-password" required placeholder="Mínimo 6 caracteres" data-i18n-placeholder="Mínimo 6 caracteres">
+                <span>Contraseña *</span>
+                <input id="account-new-password" type="password" minlength="6" maxlength="64" autocomplete="new-password" required placeholder="Mín. 6 caracteres">
               </label>
-              <button id="account-create-submit" type="submit" class="primary" data-i18n="Create account">Create account</button>
+              <label>
+                <span>Empresa / Cliente</span>
+                <input id="account-new-company" maxlength="80" autocomplete="off" placeholder="ej: Clínica Central">
+              </label>
+              <label>
+                <span>Plan</span>
+                <select id="account-new-plan">
+                  <option value="Starter">Starter</option>
+                  <option value="Pro" selected>Pro</option>
+                  <option value="Enterprise">Enterprise</option>
+                  <option value="Trial">Prueba (Trial)</option>
+                </select>
+              </label>
+              <label>
+                <span>Límite de equipos (0 = ilimitado)</span>
+                <input id="account-new-max-devices" type="number" min="0" max="100000" value="0">
+              </label>
+              <label>
+                <span>Precio mensual (USD)</span>
+                <input id="account-new-price" type="number" min="0" step="0.01" value="0">
+              </label>
+              <label>
+                <span>Vencimiento (opcional)</span>
+                <input id="account-new-expires" type="date">
+              </label>
+              <label style="grid-column:1 / -1;">
+                <span>Notas comerciales</span>
+                <input id="account-new-notes" maxlength="500" placeholder="Ej: Facturación mensual día 5, contacto administrativo...">
+              </label>
+              <div style="grid-column:1 / -1;display:flex;gap:8px;align-items:center;">
+                <button id="account-create-submit" type="submit" class="primary">Crear licencia</button>
+              </div>
             </form>
             <div id="accounts-status" role="status"></div>
             <div id="accounts-error" class="error" role="alert"></div>
           </section>
           <section id="account-edit-panel" class="panel hidden" aria-labelledby="account-edit-title">
             <div class="section-heading">
-              <h2 id="account-edit-title" data-i18n="Edit account">Edit account</h2>
+              <h2 id="account-edit-title">Editar licencia / cliente</h2>
             </div>
-            <form id="account-edit-form" class="risk-form">
+            <form id="account-edit-form" class="commercial-grid-form">
               <input id="account-edit-id" type="hidden">
+              <label><span>Usuario</span><input id="account-edit-username" disabled></label>
+              <label><span>Nombre visible *</span><input id="account-edit-display" maxlength="80" autocomplete="off" required></label>
+              <label><span>Nueva contraseña (opcional)</span><input id="account-edit-password" type="password" maxlength="64" autocomplete="new-password" placeholder="Dejar vacío para mantener"></label>
+              <label><span>Empresa / Cliente</span><input id="account-edit-company" maxlength="80" autocomplete="off"></label>
               <label>
-                <span data-i18n="Username">Username</span>
-                <input id="account-edit-username" disabled>
-              </label>
-              <label>
-                <span data-i18n="Display name">Display name</span>
-                <input id="account-edit-display" maxlength="80" autocomplete="off" required>
-              </label>
-              <label>
-                <span data-i18n="New password (optional)">New password (optional)</span>
-                <input id="account-edit-password" type="password" maxlength="64" autocomplete="new-password" placeholder="Dejar vacío para mantener" data-i18n-placeholder="Dejar vacío para mantener">
-              </label>
-              <label>
-                <span data-i18n="Status">Status</span>
-                <select id="account-edit-active">
-                  <option value="1" data-i18n="Active">Active</option>
-                  <option value="0" data-i18n="Disabled">Disabled</option>
+                <span>Plan</span>
+                <select id="account-edit-plan">
+                  <option value="Starter">Starter</option>
+                  <option value="Pro">Pro</option>
+                  <option value="Enterprise">Enterprise</option>
+                  <option value="Trial">Prueba (Trial)</option>
                 </select>
               </label>
-              <button id="account-edit-save" type="submit" class="primary" data-i18n="Save changes">Save changes</button>
-              <button id="account-edit-cancel" type="button" data-i18n="Cancel">Cancel</button>
+              <label><span>Límite de equipos (0 = ilimitado)</span><input id="account-edit-max-devices" type="number" min="0" max="100000" value="0"></label>
+              <label><span>Precio mensual (USD)</span><input id="account-edit-price" type="number" min="0" step="0.01" value="0"></label>
+              <label><span>Vencimiento (vacío = sin vencer)</span><input id="account-edit-expires" type="date"></label>
+              <label>
+                <span>Estado</span>
+                <select id="account-edit-active">
+                  <option value="1">Activa</option>
+                  <option value="0">Suspendida</option>
+                </select>
+              </label>
+              <label style="grid-column:1 / -1;"><span>Notas comerciales</span><input id="account-edit-notes" maxlength="500"></label>
+              <div style="grid-column:1 / -1;display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="account-edit-save" type="submit" class="primary">Guardar cambios</button>
+                <button id="account-edit-plus30" type="button">+30 días</button>
+                <button id="account-edit-plus365" type="button">+1 año</button>
+                <button id="account-edit-noexp" type="button">Sin vencimiento</button>
+                <button id="account-edit-cancel" type="button">Cancelar</button>
+              </div>
             </form>
           </section>
           <section class="panel" aria-labelledby="accounts-list-title">
             <div class="section-heading">
-              <h2 id="accounts-list-title" data-i18n="Registered accounts">Registered accounts</h2>
+              <h2 id="accounts-list-title">Licencias y clientes registrados</h2>
+              <div class="risk-filters" style="margin:0;">
+                <input id="accounts-search" placeholder="Buscar por usuario, nombre o empresa...">
+                <select id="accounts-filter-status">
+                  <option value="all">Todos los estados</option>
+                  <option value="active">Activas</option>
+                  <option value="expiring">Por vencer (≤15 días)</option>
+                  <option value="expired">Vencidas</option>
+                  <option value="suspended">Suspendidas</option>
+                </select>
+              </div>
             </div>
             <div class="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th data-i18n="Username">Username</th>
-                    <th data-i18n="Display name">Display name</th>
-                    <th data-i18n="Status">Status</th>
-                    <th data-i18n="Companies / Folders">Companies / Folders</th>
-                    <th data-i18n="Saved devices">Saved devices</th>
-                    <th data-i18n="Action">Action</th>
+                    <th>Usuario / Nombre</th>
+                    <th>Empresa</th>
+                    <th>Plan</th>
+                    <th>Uso de equipos</th>
+                    <th>Mensualidad</th>
+                    <th>Vencimiento</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
                   </tr>
                 </thead>
                 <tbody id="accounts-rows"></tbody>
@@ -825,9 +1045,9 @@
             <section class="panel about-card" aria-labelledby="about-product-title">
               <div class="about-identity">
                 <img class="about-mark" src="/admin/assets/crossdesk-logo.png" alt="">
-                <h2 id="about-product-title">Torobyte Remote Server</h2>
+                <h2 id="about-product-title">Torobyte Remoto Server</h2>
               </div>
-              <p class="about-description" data-i18n="Device registration, client presence and remote session services for CrossDesk.">Device registration, client presence and remote session services for CrossDesk.</p>
+              <p class="about-description">Servidor de señalización, presencia en tiempo real, licencias comerciales y soporte remoto de Torobyte Remoto.</p>
               <dl class="about-details">
                 <div>
                   <dt data-i18n="Server version">Server version</dt>

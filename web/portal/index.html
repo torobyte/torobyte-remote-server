@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Portal de Técnicos — Torobyte Remote</title>
+  <title>Portal Técnico — Torobyte Remoto</title>
   <link rel="icon" type="image/png" href="/assets/torobyte-icon.png">
-  <link rel="stylesheet" href="/portal/portal.css">
+  <link rel="stylesheet" href="/portal/portal.css?v=3">
 </head>
 <body>
   <!-- Login View -->
@@ -32,14 +32,16 @@
   <div id="portal-view" class="app-shell hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <a href="/"><img src="/assets/torobyte-logo.png" alt="Torobyte Remote"></a>
-        <span class="topbar-title">Equipos y favoritos</span>
+        <a href="/"><img id="portal-brand-logo" src="/assets/torobyte-logo.png" alt="Torobyte Remoto"></a>
+        <span class="topbar-title" id="portal-brand-title">Equipos y favoritos</span>
       </div>
       <div class="topbar-right">
+        <span id="plan-pill" class="plan-pill hidden">Plan Pro</span>
         <span class="user-pill"><span class="dot"></span><span id="user-label">—</span></span>
+        <button id="btn-soporte-rapido" type="button" class="btn sr-btn sm">⚡ Soporte Rápido</button>
         <button id="btn-refresh" type="button" class="btn sm">Actualizar</button>
-        <button id="btn-change-pw" type="button" class="btn sm">Cambiar contraseña</button>
-        <button id="btn-logout" type="button" class="btn sm">Cerrar sesión</button>
+        <button id="btn-change-pw" type="button" class="btn sm">Contraseña</button>
+        <button id="btn-logout" type="button" class="btn sm">Salir</button>
       </div>
     </header>
 
@@ -69,6 +71,16 @@
       </aside>
 
       <main class="main-pane">
+        <div class="portal-kpis">
+          <div class="pkpi"><span class="pkpi-lbl">En línea</span><strong id="kpi-p-online">0</strong></div>
+          <div class="pkpi"><span class="pkpi-lbl">Equipos</span><strong id="kpi-p-total">0</strong></div>
+          <div class="pkpi"><span class="pkpi-lbl">Favoritos</span><strong id="kpi-p-fav">0</strong></div>
+          <div class="pkpi pkpi-sr" id="kpi-sr-card" title="Configurar enlace de Soporte Rápido">
+            <span class="pkpi-lbl">⚡ Soporte Rápido</span>
+            <strong id="kpi-p-sr" style="font-size:13px;">Configurar enlace →</strong>
+          </div>
+        </div>
+
         <form id="quick-connect-form" class="quick-connect">
           <strong>Conexión rápida Web:</strong>
           <input id="qc-id" placeholder="ID de 9 dígitos (ej: 125 481 436)" autocomplete="off" required>
@@ -89,7 +101,17 @@
           </div>
         </div>
 
-        <input id="search-input" class="search-box" placeholder="Buscar equipo por nombre, ID de 9 dígitos, empresa o nota...">
+        <div class="toolbar-row">
+          <input id="search-input" class="search-box" placeholder="Buscar equipo por nombre, ID de 9 dígitos, empresa o nota...">
+          <div class="filter-pills">
+            <button id="pill-all" type="button" class="pill active">Todos</button>
+            <button id="pill-online" type="button" class="pill">● En línea</button>
+          </div>
+          <div class="view-toggle">
+            <button id="view-list" type="button" class="vbtn active" title="Vista lista">☰</button>
+            <button id="view-grid" type="button" class="vbtn" title="Vista cuadrícula">⊞</button>
+          </div>
+        </div>
         <div id="portal-alert" class="alert error hidden" role="alert"></div>
         <div id="device-list" class="device-list"></div>
       </main>
@@ -198,6 +220,71 @@
     </form>
   </div>
 
-  <script src="/portal/portal.js?v=2"></script>
+  <!-- Modal: Soporte Rápido Personalizado -->
+  <div id="modal-sr" class="modal-backdrop hidden">
+    <form id="form-sr" class="modal" style="max-width:520px;">
+      <h3>⚡ Mi Soporte Rápido (App Portátil)</h3>
+      <p style="font-size:12.5px;color:#64748b;">Comparte este enlace con tus clientes. Al abrir la app portátil, su equipo aparecerá automáticamente en tu carpeta <strong>Soporte Rápido</strong> listo para conectarte con 1 clic.</p>
+      <div class="sr-link-box">
+        <input id="sr-public-url" readonly>
+        <button id="sr-copy-url" type="button" class="btn primary sm">Copiar enlace</button>
+        <a id="sr-open-url" href="#" target="_blank" rel="noopener" class="btn sm">Abrir ↗</a>
+      </div>
+      <div class="field">
+        <label for="sr-slug">Identificador del enlace (/sr/...)</label>
+        <input id="sr-slug" maxlength="48" placeholder="ej: soporte-brian" required>
+      </div>
+      <div class="field">
+        <label for="sr-title">Título visible para el cliente</label>
+        <input id="sr-title" maxlength="100" placeholder="ej: Soporte Rápido — Torobyte" required>
+      </div>
+      <div class="field">
+        <label for="sr-welcome">Mensaje de bienvenida</label>
+        <textarea id="sr-welcome" rows="2" maxlength="400" placeholder="Ejecuta este archivo portátil y presiona Permitir..."></textarea>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="field">
+          <label for="sr-color">Color principal</label>
+          <input id="sr-color" type="color" value="#0284c7" style="height:40px;padding:4px;">
+        </div>
+        <div class="field">
+          <label for="sr-enabled">Estado del enlace</label>
+          <select id="sr-enabled">
+            <option value="1">Activo (público)</option>
+            <option value="0">Pausado</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="sr-logo">Logo personalizado (URL o vacío = logo de marca)</label>
+        <input id="sr-logo" maxlength="250000" placeholder="/assets/torobyte-logo.png">
+      </div>
+      <div id="sr-alert" class="alert hidden"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="modal-sr">Cerrar</button>
+        <button type="submit" class="btn primary">Guardar Soporte Rápido</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Modal: Pre-Connection Chat (15-day history) -->
+  <div id="modal-chat" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:460px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div>
+          <h3 id="chat-modal-title">Chat previo</h3>
+          <small style="color:#64748b;">Historial sincronizado automáticamente · se elimina a los 15 días</small>
+        </div>
+        <button type="button" class="btn sm" data-close="modal-chat">✕</button>
+      </div>
+      <div id="chat-messages" class="chat-feed"></div>
+      <form id="form-chat" style="display:flex;gap:8px;">
+        <input id="chat-input" style="flex:1;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;" placeholder="Escribe un mensaje antes de conectarte..." maxlength="1500" required>
+        <button type="submit" class="btn primary sm">Enviar</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/portal/portal.js?v=3"></script>
 </body>
 </html>
