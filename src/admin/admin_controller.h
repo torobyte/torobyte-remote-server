@@ -4,6 +4,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <utility>
@@ -42,6 +43,9 @@ struct AdminHttpRequest {
   std::string source_address;  // Trusted TCP peer IP, without its source port.
   AdminConnectionCapacity capacity;  // Captured together on the network thread.
   std::string authorization;
+  std::string migration_token;
+  std::string migration_sha256;
+  std::string include_admin_password;
 };
 
 struct AdminHttpResponse {
@@ -110,10 +114,12 @@ class AdminController {
   AdminHttpResponse HandleAudit(const AdminHttpRequest& request);
   AdminHttpResponse HandleAdminChangePassword(const AdminHttpRequest& request);
   AdminHttpResponse HandleBackups(const AdminHttpRequest& request);
+  AdminHttpResponse HandleMigration(const AdminHttpRequest& request, bool token_only_route);
   AdminHttpResponse HandleSessionReports(const AdminHttpRequest& request);
   AdminHttpResponse HandleAlerts(const AdminHttpRequest& request);
 
   bool IsAuthorized(const AdminHttpRequest& request);
+  bool ValidateMigrationToken(const std::string& candidate, bool consume);
   nlohmann::json BuildStats() const;
   nlohmann::json BuildResources(const AdminConnectionCapacity& capacity) const;
   nlohmann::json BuildAdminStats(const AdminHttpRequest& request) const;
@@ -142,6 +148,11 @@ class AdminController {
   AccountStore* accounts_ = nullptr;
   BackupManager* backups_ = nullptr;
   AlertMonitor* alerts_ = nullptr;
+
+  std::chrono::steady_clock::time_point started_at_ = std::chrono::steady_clock::now();
+  mutable std::mutex migration_mutex_;
+  std::string migration_token_;
+  std::chrono::steady_clock::time_point migration_token_expires_at_{};
 };
 
 #endif  // _ADMIN_CONTROLLER_H_

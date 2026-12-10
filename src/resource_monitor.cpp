@@ -1,11 +1,15 @@
 #include "resource_monitor.h"
 
+#include <cmath>
+#include <cstdlib>
 #include <ctime>
 #include <fstream>
 #include <sstream>
 #include <utility>
 #ifndef _WIN32
 #include <sys/resource.h>
+#include <sys/statvfs.h>
+#include <sys/utsname.h>
 #endif
 #ifdef __linux__
 #include <cerrno>
@@ -91,6 +95,22 @@ std::string DefaultInterface() {
   return best;
 }
 
+std::string ReadLinuxCpuModel() {
+  std::ifstream f("/proc/cpuinfo");
+  std::string line;
+  while (std::getline(f, line)) {
+    if (line.rfind("model name", 0) == 0 || line.rfind("Model", 0) == 0) {
+      auto pos = line.find(':');
+      if (pos != std::string::npos) {
+        std::string val = line.substr(pos + 1);
+        auto first = val.find_first_not_of(" \t");
+        if (first != std::string::npos) return val.substr(first);
+      }
+    }
+  }
+  return "";
+}
+
 void ReadHostCounters(Counters& sample, Json& output) {
   std::ifstream cpu("/proc/stat");
   std::string cpu_name;
@@ -100,6 +120,12 @@ void ReadHostCounters(Counters& sample, Json& output) {
     sample.total = user + nice + system + idle + wait + irq + softirq + steal;
     sample.idle = idle + wait;
   }
+  const long cores = sysconf(_SC_NPROCESSORS_ONLN);
+  if (cores > 0) output["cpu_cores"] = cores;
+  const std::string model = ReadLinuxCpuModel();
+  if (!model.empty()) output["cpu_model"] = model;
+
+  int64_t mem_total = -1, mem_avail = -1, swap_total = -1, swap_free = -1;
   std::ifstream mem("/proc/meminfo");
   std::string line;
   while (std::getline(mem, line)) {
@@ -107,16 +133,35 @@ void ReadHostCounters(Counters& sample, Json& output) {
     std::string key;
     int64_t kb;
     if (!(field >> key >> kb)) continue;
-    if (key == "MemTotal:") output["memory_total_bytes"] = kb * 1024;
-    if (key == "MemAvailable:") {
-      output["memory_available_bytes"] = kb * 1024;
-      break;
+    if (key == "MemTotal:") mem_total = kb * 1024;
+    else if (key == "MemAvailable:") mem_avail = kb * 1024;
+    else if (key == "SwapTotal:") swap_total = kb * 1024;
+    else if (key == "SwapFree:") swap_free = kb * 1024;
+  }
+  if (mem_total >= 0) output["memory_total_bytes"] = mem_total;
+  if (mem_avail >= 0) output["memory_available_bytes"] = mem_avail;
+  if (mem_total > 0 && mem_avail >= 0) {
+    const int64_t used = mem_total - mem_avail;
+    output["memory_used_bytes"] = used;
+    output["memory_percent"] = 100.0 * double(used) / double(mem_total);
+  }
+  if (swap_total >= 0) {
+    output["swap_total_bytes"] = swap_total;
+    if (swap_free >= 0) {
+      output["swap_free_bytes"] = swap_free;
+      output["swap_used_bytes"] = swap_total >= swap_free ? (swap_total - swap_free) : 0;
     }
   }
+
   int64_t size, resident;
   const long page_size = sysconf(_SC_PAGESIZE);
   if (page_size > 0 && std::ifstream("/proc/self/statm") >> size >> resident)
     output["process_rss_bytes"] = resident * page_size;
+
+  double uptime_sec = 0.0;
+  if (std::ifstream("/proc/uptime") >> uptime_sec && uptime_sec >= 0.0) {
+    output["host_uptime_seconds"] = static_cast<int64_t>(uptime_sec);
+  }
 
   sample.interface = DefaultInterface();
   if (!sample.interface.empty()) {
@@ -126,6 +171,8 @@ void ReadHostCounters(Counters& sample, Json& output) {
       sample.rx = rx;
       sample.tx = tx;
       output["interface"] = sample.interface;
+      output["rx_total_bytes"] = rx;
+      output["tx_total_bytes"] = tx;
     }
   }
 }
@@ -140,15 +187,89 @@ void ReadHostCounters(Counters& sample, Json& output) {
     for (auto ticks : cpu.cpu_ticks) sample.total += ticks;
     sample.idle = cpu.cpu_ticks[CPU_STATE_IDLE];
   }
+  vm_statistics64_data_t vm{};
+  mach_msg_type_number_t vm_count = HOST_VM_INFO64_COUNT;
+  int64_t avail_bytes = -1;
+  if (host_statistics64(host, HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&vm),
+                        &vm_count) == KERN_SUCCESS) {
+    const long page = sysconf(_SC_PAGESIZE);
+    if (page > 0) {
+      avail_bytes = static_cast<int64_t>(vm.free_count + vm.inactive_count) * page;
+    }
+  }
   mach_port_deallocate(mach_task_self(), host);
+
+  const long cores = sysconf(_SC_NPROCESSORS_ONLN);
+  if (cores > 0) output["cpu_cores"] = cores;
+  char brand[128]{};
+  size_t blen = sizeof(brand);
+  if (sysctlbyname("machdep.cpu.brand_string", brand, &blen, nullptr, 0) == 0 && brand[0]) {
+    output["cpu_model"] = std::string(brand);
+  }
   uint64_t total = 0;
   size_t len = sizeof(total);
-  if (sysctlbyname("hw.memsize", &total, &len, nullptr, 0) == 0)
+  if (sysctlbyname("hw.memsize", &total, &len, nullptr, 0) == 0) {
     output["memory_total_bytes"] = total;
+    if (avail_bytes >= 0) {
+      output["memory_available_bytes"] = avail_bytes;
+      const int64_t used = static_cast<int64_t>(total) > avail_bytes
+                               ? static_cast<int64_t>(total) - avail_bytes
+                               : 0;
+      output["memory_used_bytes"] = used;
+      if (total > 0) output["memory_percent"] = 100.0 * double(used) / double(total);
+    }
+  }
+  timeval boottime{};
+  size_t btlen = sizeof(boottime);
+  if (sysctlbyname("kern.boottime", &boottime, &btlen, nullptr, 0) == 0 && boottime.tv_sec > 0) {
+    const int64_t now_s = static_cast<int64_t>(std::time(nullptr));
+    if (now_s >= boottime.tv_sec) output["host_uptime_seconds"] = now_s - boottime.tv_sec;
+  }
   mach_task_basic_info_data_t task{};
   count = MACH_TASK_BASIC_INFO_COUNT;
   if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&task),
                 &count) == KERN_SUCCESS) output["process_rss_bytes"] = task.resident_size;
+}
+#endif
+
+#ifndef _WIN32
+void ReadPosixSystemExtras(Json& output) {
+  double loads[3] = {0.0, 0.0, 0.0};
+  if (getloadavg(loads, 3) == 3) {
+    output["load_1m"] = std::round(loads[0] * 100.0) / 100.0;
+    output["load_5m"] = std::round(loads[1] * 100.0) / 100.0;
+    output["load_15m"] = std::round(loads[2] * 100.0) / 100.0;
+  }
+
+  utsname un{};
+  if (uname(&un) == 0) {
+    output["hostname"] = std::string(un.nodename);
+    output["os_name"] = std::string(un.sysname);
+    output["kernel_release"] = std::string(un.release);
+    output["arch"] = std::string(un.machine);
+  }
+
+  const char* disk_path = "/";
+  struct statvfs st{};
+  if (statvfs("/var/lib/crossdesk", &st) == 0 && st.f_blocks > 0) {
+    disk_path = "/var/lib/crossdesk";
+  } else if (statvfs("/", &st) != 0) {
+    st.f_blocks = 0;
+  }
+  if (st.f_blocks > 0) {
+    const uint64_t frsize = st.f_frsize > 0 ? st.f_frsize : st.f_bsize;
+    const uint64_t total = static_cast<uint64_t>(st.f_blocks) * frsize;
+    const uint64_t avail = static_cast<uint64_t>(st.f_bavail) * frsize;
+    const uint64_t free_all = static_cast<uint64_t>(st.f_bfree) * frsize;
+    const uint64_t used = total >= free_all ? (total - free_all) : 0;
+    output["disk_mount"] = disk_path;
+    output["disk_total_bytes"] = total;
+    output["disk_available_bytes"] = avail;
+    output["disk_used_bytes"] = used;
+    if (total > 0) {
+      output["disk_percent"] = 100.0 * double(used) / double(total);
+    }
+  }
 }
 #endif
 }  // namespace
@@ -163,6 +284,7 @@ nlohmann::json ServerResourceMonitor::Sample() {
   auto data = Json::object();
 #if defined(__linux__) || defined(__APPLE__)
   ReadHostCounters(current, data);
+  ReadPosixSystemExtras(data);
   rusage usage{};
   if (getrusage(RUSAGE_SELF, &usage) == 0) {
     current.process_us = (int64_t(usage.ru_utime.tv_sec) + usage.ru_stime.tv_sec) * 1000000 +

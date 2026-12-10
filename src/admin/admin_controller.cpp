@@ -12,13 +12,18 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iterator>
 #include <limits>
 #include <map>
 #include <mutex>
+#include <openssl/crypto.h>
+#include <openssl/rand.h>
 #include <set>
+#include <sstream>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -61,7 +66,7 @@ bool IsAdminPagePath(std::string path) {
   return path == "/admin" || path == "/admin/overview" ||
          path == "/admin/commercial" || path == "/admin/branding" ||
          path == "/admin/audit" || path == "/admin/reports" ||
-         path == "/admin/alerts" ||
+         path == "/admin/alerts" || path == "/admin/migration" ||
          path == "/admin/resources" || path == "/admin/data" ||
          path == "/admin/settings" || path == "/admin/about" ||
          path == "/admin/announcements" || path == "/admin/risk" ||
@@ -393,6 +398,9 @@ AdminHttpResponse AdminController::Handle(const AdminHttpRequest& request) {
   if (path == "/api/admin/login") {
     return HandleLogin(request);
   }
+  if (path == "/api/admin/migrate/ping" || path == "/api/admin/migrate/receive") {
+    return HandleMigration(request, true);
+  }
 
   if (!IsAuthorized(request)) {
     return ErrorResponse(401, "unauthorized");
@@ -422,6 +430,9 @@ AdminHttpResponse AdminController::Handle(const AdminHttpRequest& request) {
   if (path == "/api/admin/backups" ||
       path.rfind("/api/admin/backups/", 0) == 0) {
     return HandleBackups(request);
+  }
+  if (path.rfind("/api/admin/migrate/", 0) == 0) {
+    return HandleMigration(request, false);
   }
   if (path == "/api/admin/session-reports" ||
       path.rfind("/api/admin/session-reports/", 0) == 0) {
@@ -1038,6 +1049,22 @@ nlohmann::json AdminController::BuildResources(
   AddCapacityFields(resources, capacity);
   if (capacity.open_fds >= 0) resources["fd_open"] = capacity.open_fds;
   if (capacity.fd_limit >= 0) resources["fd_limit"] = capacity.fd_limit;
+  resources["server_version"] = CROSSDESK_SERVER_VERSION;
+  resources["process_uptime_seconds"] = std::chrono::duration_cast<std::chrono::seconds>(
+      std::chrono::steady_clock::now() - started_at_).count();
+  std::error_code ec;
+  if (backups_) {
+    const auto main_p = std::filesystem::path(backups_->MainDbPath());
+    if (std::filesystem::is_regular_file(main_p, ec)) {
+      resources["db_main_bytes"] = static_cast<uint64_t>(std::filesystem::file_size(main_p, ec));
+    }
+  }
+  if (accounts_ && !accounts_->AccountsDbPath().empty()) {
+    const auto acc_p = std::filesystem::path(accounts_->AccountsDbPath());
+    if (std::filesystem::is_regular_file(acc_p, ec)) {
+      resources["db_accounts_bytes"] = static_cast<uint64_t>(std::filesystem::file_size(acc_p, ec));
+    }
+  }
   return resources;
 }
 
@@ -1690,6 +1717,202 @@ AdminHttpResponse AdminController::HandleAlerts(
     std::string summary;
     const bool ok = alerts_->SendTestAlert(&summary);
     return JsonResponse(200, {{"ok", ok}, {"summary", summary}});
+  }
+
+  return ErrorResponse(404, "not_found");
+}
+
+bool AdminController::ValidateMigrationToken(const std::string& candidate,
+                                             bool consume) {
+  if (candidate.empty()) return false;
+  std::lock_guard<std::mutex> lock(migration_mutex_);
+  if (migration_token_.empty()) return false;
+  if (std::chrono::steady_clock::now() > migration_token_expires_at_) {
+    migration_token_.clear();
+    return false;
+  }
+  if (candidate.size() != migration_token_.size()) return false;
+  if (CRYPTO_memcmp(candidate.data(), migration_token_.data(),
+                    migration_token_.size()) != 0) {
+    return false;
+  }
+  if (consume) {
+    migration_token_.clear();
+  }
+  return true;
+}
+
+AdminHttpResponse AdminController::HandleMigration(
+    const AdminHttpRequest& request, bool token_only_route) {
+  if (!backups_) return ErrorResponse(503, "backup_manager_unavailable");
+  const std::string path = ResourcePath(request.resource);
+
+  // Server-to-server token-authenticated endpoints (destination side)
+  if (token_only_route) {
+    if (path == "/api/admin/migrate/ping") {
+      if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
+      if (!ValidateMigrationToken(request.migration_token, false)) {
+        return ErrorResponse(401, "invalid_or_expired_migration_token");
+      }
+      nlohmann::json res = sample_resources_ ? BuildResources(request.capacity)
+                                             : nlohmann::json::object();
+      return JsonResponse(200, {{"ok", true},
+                                {"server_version", CROSSDESK_SERVER_VERSION},
+                                {"hostname", res.value("hostname", std::string{})},
+                                {"resources", res}});
+    }
+    if (path == "/api/admin/migrate/receive") {
+      if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+      if (!ValidateMigrationToken(request.migration_token, false)) {
+        return ErrorResponse(401, "invalid_or_expired_migration_token");
+      }
+      if (request.body.empty()) return ErrorResponse(400, "empty_archive");
+      const bool include_admin_pw = request.include_admin_password != "0";
+      MigrationApplyResult apply_res;
+      if (!backups_->ApplyMigrationArchiveBytes(
+              request.body, request.migration_sha256, include_admin_pw, &apply_res)) {
+        return ErrorResponse(400, apply_res.error.empty() ? "apply_failed" : apply_res.error);
+      }
+      // Consume one-time token on successful apply.
+      ValidateMigrationToken(request.migration_token, true);
+      if (accounts_) {
+        accounts_->RecordAuditLog("migration", "server_migration_received", "server",
+                                  "Migración en caliente recibida y aplicada (" +
+                                      std::to_string(apply_res.restored_files.size()) +
+                                      " archivos)");
+      }
+      LOG_INFO("Hot server migration applied ({} files). Scheduling clean reload in 2s...",
+               apply_res.restored_files.size());
+      // Trigger clean process exit after response is flushed so Docker restarts
+      // cleanly with all freshly migrated SQLite databases & vault keys loaded.
+      std::thread([] {
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+        std::fflush(nullptr);
+        std::_Exit(0);
+      }).detach();
+      return JsonResponse(200, {{"ok", true},
+                                {"restored_files", apply_res.restored_files},
+                                {"backup_dir", apply_res.backup_dir},
+                                {"restarting", true}});
+    }
+    return ErrorResponse(404, "not_found");
+  }
+
+  // Admin browser endpoints (authenticated by admin session)
+  if (path == "/api/admin/migrate/status" && request.method == "GET") {
+    bool active = false;
+    int64_t expires_in = 0;
+    std::string preview;
+    {
+      std::lock_guard<std::mutex> lock(migration_mutex_);
+      const auto now = std::chrono::steady_clock::now();
+      if (!migration_token_.empty() && now < migration_token_expires_at_) {
+        active = true;
+        expires_in = std::chrono::duration_cast<std::chrono::seconds>(
+                         migration_token_expires_at_ - now)
+                         .count();
+        if (migration_token_.size() >= 12) {
+          preview = migration_token_.substr(0, 8) + "…" +
+                    migration_token_.substr(migration_token_.size() - 4);
+        }
+      } else {
+        migration_token_.clear();
+      }
+    }
+    nlohmann::json res = sample_resources_ ? BuildResources(request.capacity)
+                                           : nlohmann::json::object();
+    return JsonResponse(200, {{"ok", true},
+                              {"token_active", active},
+                              {"expires_in_seconds", expires_in},
+                              {"token_preview", preview},
+                              {"server_version", CROSSDESK_SERVER_VERSION},
+                              {"hostname", res.value("hostname", std::string{})},
+                              {"db_main_bytes", res.value("db_main_bytes", uint64_t(0))},
+                              {"db_accounts_bytes", res.value("db_accounts_bytes", uint64_t(0))}});
+  }
+
+  if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+  const auto token = AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+  if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+    return ErrorResponse(403, "invalid_csrf");
+  }
+  if (request.content_type != "application/json" &&
+      request.content_type != "application/json; charset=utf-8") {
+    return ErrorResponse(415, "json_required");
+  }
+  auto body = nlohmann::json::parse(request.body, nullptr, false);
+  if (body.is_discarded() || !body.is_object()) {
+    return ErrorResponse(400, "invalid_json");
+  }
+
+  if (path == "/api/admin/migrate/token") {
+    if (body.value("revoke", false)) {
+      std::lock_guard<std::mutex> lock(migration_mutex_);
+      migration_token_.clear();
+      return JsonResponse(200, {{"ok", true}, {"token_active", false}});
+    }
+    unsigned char rnd[32]{};
+    if (RAND_bytes(rnd, sizeof(rnd)) != 1) {
+      return ErrorResponse(500, "rng_failed");
+    }
+    std::ostringstream oss;
+    oss << std::hex << std::setfill('0');
+    for (unsigned char b : rnd) oss << std::setw(2) << static_cast<unsigned int>(b);
+    const std::string generated = oss.str();
+    constexpr int kTtlSeconds = 1800;  // 30 minutes
+    {
+      std::lock_guard<std::mutex> lock(migration_mutex_);
+      migration_token_ = generated;
+      migration_token_expires_at_ =
+          std::chrono::steady_clock::now() + std::chrono::seconds(kTtlSeconds);
+    }
+    if (accounts_) {
+      accounts_->RecordAuditLog("admin", "migration_token_generated", "server",
+                                "Generó token temporal de migración (30 min)");
+    }
+    return JsonResponse(200, {{"ok", true},
+                              {"token", generated},
+                              {"expires_in_seconds", kTtlSeconds}});
+  }
+
+  if (path == "/api/admin/migrate/test") {
+    const std::string target_url = body.value("target_url", std::string{});
+    const std::string mig_token = body.value("migration_token", std::string{});
+    std::string remote_raw, err;
+    if (!backups_->TestMigrationTarget(target_url, mig_token, &remote_raw, &err)) {
+      return ErrorResponse(400, err.empty() ? "target_unreachable" : err);
+    }
+    auto remote_json = nlohmann::json::parse(remote_raw, nullptr, false);
+    return JsonResponse(200, {{"ok", true},
+                              {"normalized_url", BackupManager::NormalizeMigrationTargetUrl(target_url)},
+                              {"target", remote_json.is_object() ? remote_json : nlohmann::json::object()}});
+  }
+
+  if (path == "/api/admin/migrate/push") {
+    const std::string target_url = body.value("target_url", std::string{});
+    const std::string mig_token = body.value("migration_token", std::string{});
+    const bool include_admin_pw = body.value("include_admin_password", true);
+    MigrationPushResult push_res;
+    if (!backups_->PushMigrationToServer(target_url, mig_token, include_admin_pw, &push_res)) {
+      if (accounts_) {
+        accounts_->RecordAuditLog("admin", "server_migration_push_failed", target_url,
+                                  push_res.error);
+      }
+      return ErrorResponse(400, push_res.error.empty() ? "migration_failed" : push_res.error);
+    }
+    if (accounts_) {
+      accounts_->RecordAuditLog("admin", "server_migration_pushed",
+                                BackupManager::NormalizeMigrationTargetUrl(target_url),
+                                "Migración en caliente enviada (" +
+                                    std::to_string(push_res.archive_bytes) +
+                                    " bytes, SHA-256: " + push_res.sha256.substr(0, 12) + "...)");
+    }
+    auto remote_json = nlohmann::json::parse(push_res.remote_response, nullptr, false);
+    return JsonResponse(200, {{"ok", true},
+                              {"normalized_url", BackupManager::NormalizeMigrationTargetUrl(target_url)},
+                              {"archive_bytes", push_res.archive_bytes},
+                              {"sha256", push_res.sha256},
+                              {"remote", remote_json.is_object() ? remote_json : nlohmann::json::object()}});
   }
 
   return ErrorResponse(404, "not_found");

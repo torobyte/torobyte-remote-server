@@ -14,6 +14,9 @@
     <header class="app-header">
       <div class="header-inner">
         <div class="brand">
+          <button id="lte-sidebar-toggle" class="lte-icon-btn" type="button" title="Mostrar / ocultar menú" aria-label="Mostrar u ocultar menú">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
           <img class="brand-mark" src="/admin/assets/crossdesk-logo.png" alt="" width="30" height="30">
           <div class="brand-copy">
             <span class="brand-name" id="header-brand-name">Torobyte Remoto</span>
@@ -29,6 +32,7 @@
           <span id="header-page">Overview</span>
         </div>
         <div class="header-actions">
+          <button id="lte-theme-toggle" class="lte-icon-btn" type="button" title="Cambiar modo claro / oscuro" aria-label="Cambiar modo claro / oscuro">🌙</button>
           <select id="language" aria-label="Language" data-i18n-aria-label="Language">
             <option value="es">Español</option>
             <option value="en">English</option>
@@ -81,6 +85,10 @@
         <a href="/admin/backups" data-page-link="backups">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           <span data-i18n="Backups &amp; FTP">Respaldos y FTP</span>
+        </a>
+        <a href="/admin/migration" data-page-link="migration">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span>Migración en caliente</span>
         </a>
         <a href="/admin/data" data-page-link="data">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v14c0 1.7 3.1 3 7 3s7-1.3 7-3V5"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>
@@ -404,48 +412,137 @@
         </section>
         <section id="resources-page" class="hidden" data-page="resources" aria-labelledby="resources-title">
           <div class="page-heading">
-            <h1 id="resources-title" data-i18n="Server resources">Server resources</h1>
+            <div>
+              <h1 id="resources-title" data-i18n="Server resources">Recursos del servidor</h1>
+              <p class="section-description">Monitoreo en vivo de CPU, memoria RAM, disco duro, tráfico de red, bases de datos y capacidad de señalización.</p>
+            </div>
             <div class="refresh-controls">
               <div class="refresh-meta">
-                <span id="resource-refresh-status" class="refresh-status manual" role="status">Manual refresh</span>
-                <span class="last-refresh"><span data-i18n="Last refresh:">Last refresh:</span> <time id="resource-sampled">—</time></span>
+                <span id="resource-refresh-status" class="refresh-status manual" role="status">Auto 5s</span>
+                <span class="last-refresh"><span data-i18n="Last refresh:">Última lectura:</span> <time id="resource-sampled">—</time></span>
               </div>
-              <button id="resource-refresh" type="button" data-i18n="Refresh">Refresh</button>
+              <button id="resource-refresh" type="button" class="primary" data-i18n="Refresh">Actualizar</button>
             </div>
           </div>
           <div id="resource-error" class="error refresh-error" role="alert"></div>
+
+          <!-- AdminLTE v4 Small-Box Hardware KPIs -->
+          <div class="lte-smallbox-grid">
+            <article class="lte-small-box bg-primary">
+              <div class="sb-inner">
+                <h3 id="res-kpi-cpu">—</h3>
+                <p>Uso de CPU</p>
+                <span class="sb-sub" id="res-kpi-cpu-sub">— núcleos</span>
+              </div>
+              <div class="sb-icon" aria-hidden="true">⚡</div>
+            </article>
+            <article class="lte-small-box bg-success">
+              <div class="sb-inner">
+                <h3 id="res-kpi-ram">—</h3>
+                <p>Memoria RAM usada</p>
+                <span class="sb-sub" id="res-kpi-ram-sub">— / — GiB</span>
+              </div>
+              <div class="sb-icon" aria-hidden="true">🧠</div>
+            </article>
+            <article class="lte-small-box bg-warning">
+              <div class="sb-inner">
+                <h3 id="res-kpi-disk">—</h3>
+                <p>Disco Duro usado</p>
+                <span class="sb-sub" id="res-kpi-disk-sub">— / — GiB</span>
+              </div>
+              <div class="sb-icon" aria-hidden="true">💾</div>
+            </article>
+            <article class="lte-small-box bg-info">
+              <div class="sb-inner">
+                <h3 id="res-kpi-net">—</h3>
+                <p>Tráfico de Red (RX/TX)</p>
+                <span class="sb-sub" id="res-kpi-net-sub">Interfaz —</span>
+              </div>
+              <div class="sb-icon" aria-hidden="true">🌐</div>
+            </article>
+          </div>
+
+          <!-- Live CPU / RAM History Sparkline Card -->
+          <section class="panel lte-card-primary" aria-label="Tendencia en vivo de CPU y RAM">
+            <div class="section-heading">
+              <h2>Tendencia en tiempo real (CPU y RAM)</h2>
+              <div class="lte-chart-legend">
+                <span class="legend-chip legend-cpu">● CPU %</span>
+                <span class="legend-chip legend-ram">● RAM %</span>
+              </div>
+            </div>
+            <div class="lte-sparkline-wrap">
+              <svg id="resource-live-chart" viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">
+                <line x1="0" y1="30" x2="600" y2="30" class="chart-grid"/>
+                <line x1="0" y1="60" x2="600" y2="60" class="chart-grid"/>
+                <line x1="0" y1="90" x2="600" y2="90" class="chart-grid"/>
+                <polyline id="chart-ram-line" fill="none" stroke="#198754" stroke-width="2.5" points=""/>
+                <polyline id="chart-cpu-line" fill="none" stroke="#0d6efd" stroke-width="2.5" points=""/>
+              </svg>
+            </div>
+          </section>
+
+          <!-- Detailed Resource Cards -->
           <div class="resource-grid">
-            <section class="panel resource-panel" aria-labelledby="resource-cpu-title">
-              <h2 id="resource-cpu-title" data-i18n="CPU">CPU</h2>
-              <div class="inst-main"><strong id="resource-host-cpu">—</strong><span class="inst-unit" data-i18n="Host CPU">Host CPU</span></div>
+            <section class="panel resource-panel lte-card-primary" aria-labelledby="resource-cpu-title">
+              <h2 id="resource-cpu-title" data-i18n="CPU">Procesador (CPU)</h2>
+              <div class="inst-main"><strong id="resource-host-cpu">—</strong><span class="inst-unit" data-i18n="Host CPU">CPU del Host</span></div>
               <div class="meter" aria-hidden="true"><span id="resource-meter-cpu"></span></div>
               <dl>
-                <div><dt data-i18n="Server process (100% per core)">Server process (100% per core)</dt><dd id="resource-process-cpu">—</dd></div>
+                <div><dt data-i18n="Server process (100% per core)">Proceso Torobyte (100% / núcleo)</dt><dd id="resource-process-cpu">—</dd></div>
+                <div><dt>Núcleos lógicos</dt><dd id="resource-cpu-cores">—</dd></div>
+                <div><dt>Carga promedio (1m / 5m / 15m)</dt><dd id="resource-load-avg">—</dd></div>
+                <div><dt>Modelo de CPU</dt><dd id="resource-cpu-model">—</dd></div>
               </dl>
             </section>
-            <section class="panel resource-panel" aria-labelledby="resource-memory-title">
-              <h2 id="resource-memory-title" data-i18n="Memory">Memory</h2>
-              <div class="inst-main"><strong id="resource-memory">—</strong><span class="inst-unit" data-i18n="Host available / total">Host available / total</span></div>
+            <section class="panel resource-panel lte-card-success" aria-labelledby="resource-memory-title">
+              <h2 id="resource-memory-title" data-i18n="Memory">Memoria RAM y Swap</h2>
+              <div class="inst-main"><strong id="resource-memory">—</strong><span class="inst-unit" data-i18n="Host available / total">Disponible / Total</span></div>
               <div class="meter" aria-hidden="true"><span id="resource-meter-memory"></span></div>
               <dl>
-                <div><dt data-i18n="Server process RSS">Server process RSS</dt><dd id="resource-rss">—</dd></div>
+                <div><dt>RAM en uso</dt><dd id="resource-memory-used">—</dd></div>
+                <div><dt data-i18n="Server process RSS">Memoria proceso (RSS)</dt><dd id="resource-rss">—</dd></div>
+                <div><dt>Memoria Swap</dt><dd id="resource-swap">—</dd></div>
               </dl>
             </section>
-            <section class="panel resource-panel" aria-labelledby="resource-network-title">
-              <h2 id="resource-network-title" data-i18n="Network">Network</h2>
-              <div class="inst-main"><strong id="resource-rx">—</strong><span class="inst-unit" data-i18n="Receive">Receive</span></div>
+            <section class="panel resource-panel lte-card-warning" aria-labelledby="resource-disk-title">
+              <h2 id="resource-disk-title">Disco Duro y Bases de Datos</h2>
+              <div class="inst-main"><strong id="resource-disk">—</strong><span class="inst-unit">Usado / Total</span></div>
+              <div class="meter" aria-hidden="true"><span id="resource-meter-disk"></span></div>
+              <dl>
+                <div><dt>Espacio libre</dt><dd id="resource-disk-free">—</dd></div>
+                <div><dt>Punto de montaje</dt><dd id="resource-disk-mount">—</dd></div>
+                <div><dt>BD Señalización / IDs</dt><dd id="resource-db-main">—</dd></div>
+                <div><dt>BD Técnicos y Equipos</dt><dd id="resource-db-accounts">—</dd></div>
+              </dl>
+            </section>
+            <section class="panel resource-panel lte-card-info" aria-labelledby="resource-network-title">
+              <h2 id="resource-network-title" data-i18n="Network">Red e Interfaz</h2>
+              <div class="inst-main"><strong id="resource-rx">—</strong><span class="inst-unit" data-i18n="Receive">Recepción en vivo</span></div>
               <div class="meter meter-empty" aria-hidden="true"><span></span></div>
               <dl>
-                <div><dt data-i18n="Transmit">Transmit</dt><dd id="resource-tx">—</dd></div>
+                <div><dt data-i18n="Transmit">Transmisión en vivo</dt><dd id="resource-tx">—</dd></div>
+                <div><dt>Total recibido acumulado</dt><dd id="resource-rx-total">—</dd></div>
+                <div><dt>Total enviado acumulado</dt><dd id="resource-tx-total">—</dd></div>
+                <div><dt>Interfaz activa</dt><dd id="resource-interface">—</dd></div>
               </dl>
-              <small id="resource-interface"></small>
             </section>
-            <section class="panel resource-panel" aria-labelledby="resource-capacity-title">
-              <h2 id="resource-capacity-title" data-i18n="Signaling capacity">Signaling capacity</h2>
-              <div class="inst-main"><strong id="resource-connections">—</strong><span class="inst-unit" data-i18n="Connections / limit">Connections / limit</span></div>
+            <section class="panel resource-panel lte-card-primary" aria-labelledby="resource-capacity-title">
+              <h2 id="resource-capacity-title" data-i18n="Signaling capacity">Capacidad de señalización</h2>
+              <div class="inst-main"><strong id="resource-connections">—</strong><span class="inst-unit" data-i18n="Connections / limit">Conexiones / límite</span></div>
               <div class="meter" aria-hidden="true"><span id="resource-meter-connections"></span></div>
               <dl>
-                <div><dt data-i18n="Open descriptors / limit">Open descriptors / limit</dt><dd id="resource-fds">—</dd></div>
+                <div><dt data-i18n="Open descriptors / limit">Descriptores abiertos / límite</dt><dd id="resource-fds">—</dd></div>
+              </dl>
+            </section>
+            <section class="panel resource-panel lte-card-dark" aria-labelledby="resource-system-title">
+              <h2 id="resource-system-title">Información del Servidor</h2>
+              <div class="inst-main"><strong id="resource-uptime">—</strong><span class="inst-unit">Tiempo encendido (Host)</span></div>
+              <dl>
+                <div><dt>Hostname</dt><dd id="resource-hostname">—</dd></div>
+                <div><dt>Sistema / Kernel</dt><dd id="resource-os">—</dd></div>
+                <div><dt>Uptime servicio Torobyte</dt><dd id="resource-proc-uptime">—</dd></div>
+                <div><dt>Versión del servidor</dt><dd id="resource-version">—</dd></div>
               </dl>
             </section>
           </div>
@@ -1033,6 +1130,98 @@
             </div>
             <p class="muted" data-i18n="To migrate to a more powerful VPS, copy the backup .tar.gz file and run the restore script in /opt/torobyte-server:">To migrate to a more powerful VPS, copy the backup .tar.gz file and run the restore script in /opt/torobyte-server:</p>
             <pre style="padding:12px;border-radius:8px;background:var(--surface-2,#f1f5f9);overflow-x:auto;font-size:13px;">sudo bash /opt/torobyte-server/restore-torobyte.sh /ruta/torobyte-backup-YYYYMMDD-HHMMSS.tar.gz</pre>
+          </section>
+        </section>
+
+        <!-- Live Hot Server-to-Server Migration -->
+        <section id="migration-page" class="hidden" data-page="migration" aria-labelledby="migration-title">
+          <div class="page-heading heading-with-action">
+            <div>
+              <h1 id="migration-title">Migración de Servidor en Caliente</h1>
+              <p class="section-description">Transfiere todos los IDs de 9 dígitos, contraseñas personales, técnicos, carpetas, equipos guardados, favoritos y llave de bóveda de un servidor a otro sin desconectar clientes.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="mig-refresh-btn" type="button">Actualizar estado</button>
+            </div>
+          </div>
+
+          <div class="lte-callout lte-callout-info">
+            <strong>¿Cómo funciona la migración en caliente?</strong>
+            <ol style="margin:6px 0 0 18px;padding:0;line-height:1.6;">
+              <li>En el <strong>servidor NUEVO (destino)</strong>, entra a esta misma pantalla y haz clic en <strong>Generar clave API de migración</strong>.</li>
+              <li>En el <strong>servidor ACTUAL (origen)</strong>, pega la <strong>IP o dominio</strong> del servidor nuevo + esa clave API y pulsa <strong>Iniciar migración en caliente</strong>.</li>
+              <li>Cuando termine, cambia el registro <strong>DNS A</strong> de tu dominio hacia la IP nueva: todos los clientes ya instalados se reconectarán con el <strong>mismo ID y contraseña</strong>.</li>
+            </ol>
+          </div>
+
+          <div class="saas-split-grid">
+            <!-- Destination card: Generate API token -->
+            <section class="panel lte-card-success" aria-labelledby="mig-dest-title">
+              <div class="section-heading">
+                <h2 id="mig-dest-title">1. Recibir migración (Este servidor es el NUEVO)</h2>
+                <span id="mig-token-badge" class="badge">Sin token activo</span>
+              </div>
+              <dl class="detail-grid" style="margin-bottom:14px;">
+                <div><dt>Hostname local</dt><dd id="mig-local-host">—</dd></div>
+                <div><dt>Versión</dt><dd id="mig-local-ver">—</dd></div>
+                <div><dt>BD Señalización</dt><dd id="mig-local-db-main">—</dd></div>
+                <div><dt>BD Técnicos</dt><dd id="mig-local-db-acc">—</dd></div>
+              </dl>
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <label style="display:flex;flex-direction:column;gap:5px;">
+                  <span style="font-size:12px;font-weight:600;color:var(--muted);">Clave API temporal de migración (un solo uso · válida 30 min)</span>
+                  <div style="display:flex;gap:8px;">
+                    <input id="mig-generated-token" type="text" readonly placeholder="Presiona «Generar clave» en el servidor destino" style="flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;">
+                    <button id="mig-copy-token-btn" type="button" disabled>Copiar</button>
+                  </div>
+                </label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <button id="mig-gen-token-btn" type="button" class="primary">🔑 Generar clave API (30 min)</button>
+                  <button id="mig-revoke-token-btn" type="button" class="hidden">Revocar clave</button>
+                  <span id="mig-token-expiry" class="muted" style="font-size:12px;"></span>
+                </div>
+                <div id="mig-dest-status" role="status"></div>
+                <div id="mig-dest-error" class="error" role="alert"></div>
+              </div>
+            </section>
+
+            <!-- Source card: Push live migration -->
+            <section class="panel lte-card-primary" aria-labelledby="mig-src-title">
+              <div class="section-heading">
+                <h2 id="mig-src-title">2. Migrar hacia otro servidor (Este es el ACTUAL)</h2>
+              </div>
+              <form id="mig-push-form" style="display:flex;flex-direction:column;gap:12px;">
+                <label style="display:flex;flex-direction:column;gap:5px;">
+                  <span style="font-size:12px;font-weight:600;color:var(--muted);">IP o dominio del servidor destino (puerto 9099 por defecto)</span>
+                  <input id="mig-target-url" type="text" required autocomplete="off" placeholder="ej: 203.0.113.50 o https://nuevo.torobyte.com:9099">
+                </label>
+                <label style="display:flex;flex-direction:column;gap:5px;">
+                  <span style="font-size:12px;font-weight:600;color:var(--muted);">Clave API / Token generado en el servidor destino</span>
+                  <input id="mig-target-token" type="password" required autocomplete="off" placeholder="Pega la clave de 64 caracteres del servidor destino">
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input id="mig-include-admin-pw" type="checkbox" checked>
+                  <span style="font-size:13px;">Migrar también la contraseña actual del panel de administración</span>
+                </label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button id="mig-test-btn" type="button">Probar conexión</button>
+                  <button id="mig-push-btn" type="submit" class="primary">🚀 Iniciar migración en caliente</button>
+                </div>
+              </form>
+              <div id="mig-test-result" class="lte-callout lte-callout-success hidden" style="margin-top:12px;"></div>
+              <div id="mig-src-status" role="status" style="margin-top:8px;"></div>
+              <div id="mig-src-error" class="error" role="alert" style="margin-top:8px;"></div>
+            </section>
+          </div>
+
+          <!-- Live migration execution log & steps -->
+          <section id="mig-progress-card" class="panel lte-card-info hidden" aria-label="Progreso de migración">
+            <div class="section-heading">
+              <h2>Progreso de la migración en caliente</h2>
+              <span id="mig-progress-badge" class="badge">En curso…</span>
+            </div>
+            <ol id="mig-steps-list" class="lte-mig-steps"></ol>
+            <div id="mig-final-summary" style="margin-top:12px;"></div>
           </section>
         </section>
         <section id="data-page" class="hidden" data-page="data" aria-labelledby="data-title">

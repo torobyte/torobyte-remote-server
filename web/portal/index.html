@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Portal Técnico — Torobyte Remoto</title>
   <link rel="icon" type="image/png" href="/assets/torobyte-icon.png">
-  <link rel="stylesheet" href="/portal/portal.css?v=4">
+  <link rel="stylesheet" href="/portal/portal.css?v=5">
 </head>
 <body>
   <!-- Login View -->
@@ -36,6 +36,7 @@
   <div id="portal-view" class="app-shell hidden">
     <header class="topbar">
       <div class="topbar-left">
+        <button id="portal-sidebar-toggle" type="button" class="lte-icon-btn" title="Mostrar / ocultar menú" aria-label="Mostrar u ocultar menú">☰</button>
         <a href="/"><img id="portal-brand-logo" src="/assets/torobyte-logo.png" alt="Torobyte Remoto"></a>
         <span class="topbar-title" id="portal-brand-title">Equipos y favoritos</span>
       </div>
@@ -43,6 +44,7 @@
         <span id="plan-pill" class="plan-pill hidden">Plan Pro</span>
         <span id="role-pill" class="plan-pill hidden" style="background:#eef2ff;color:#3730a3;border-color:#c7d2fe;">Técnico</span>
         <span class="user-pill"><span class="dot"></span><span id="user-label">—</span></span>
+        <button id="portal-theme-toggle" type="button" class="lte-icon-btn" title="Modo claro / oscuro" aria-label="Cambiar tema">🌙</button>
         <button id="btn-reports" type="button" class="btn sm">📊 Reportes</button>
         <button id="btn-2fa" type="button" class="btn sm">🔒 2FA</button>
         <button id="btn-soporte-rapido" type="button" class="btn sr-btn sm">⚡ Soporte Rápido</button>
@@ -79,12 +81,13 @@
 
       <main class="main-pane">
         <div class="portal-kpis">
-          <div class="pkpi"><span class="pkpi-lbl">En línea</span><strong id="kpi-p-online">0</strong></div>
-          <div class="pkpi"><span class="pkpi-lbl">Equipos</span><strong id="kpi-p-total">0</strong></div>
-          <div class="pkpi"><span class="pkpi-lbl">Favoritos</span><strong id="kpi-p-fav">0</strong></div>
+          <div class="pkpi pkpi-online"><span class="pkpi-lbl">En línea</span><strong id="kpi-p-online">0</strong><span class="pkpi-ic" aria-hidden="true">●</span></div>
+          <div class="pkpi pkpi-total"><span class="pkpi-lbl">Equipos</span><strong id="kpi-p-total">0</strong><span class="pkpi-ic" aria-hidden="true">🖥</span></div>
+          <div class="pkpi pkpi-fav"><span class="pkpi-lbl">Favoritos</span><strong id="kpi-p-fav">0</strong><span class="pkpi-ic" aria-hidden="true">★</span></div>
           <div class="pkpi pkpi-sr" id="kpi-sr-card" title="Configurar enlace de Soporte Rápido">
             <span class="pkpi-lbl">⚡ Soporte Rápido</span>
             <strong id="kpi-p-sr" style="font-size:13px;">Configurar enlace →</strong>
+            <span class="pkpi-ic" aria-hidden="true">⚡</span>
           </div>
         </div>
 
@@ -392,6 +395,6 @@
     </div>
   </div>
 
-  <script src="/portal/portal.js?v=4"></script>
+  <script src="/portal/portal.js?v=5"></script>
 </body>
 </html>

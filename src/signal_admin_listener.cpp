@@ -52,7 +52,7 @@ void SignalServer::PrepareAdminListener() {
   endpoint.set_error_channels(websocketpp::log::elevel::none);
   endpoint.set_access_channels(websocketpp::log::alevel::none);
   endpoint.init_asio();
-  endpoint.set_max_http_body_size(16 * 1024);
+  endpoint.set_max_http_body_size(128 * 1024 * 1024);
   endpoint.set_open_handshake_timeout(10000);
   endpoint.set_tls_init_handler([this](Hdl hdl) { return OnTlsInit(hdl); });
   endpoint.set_validate_handler([](Hdl) { return false; });  // HTTPS only.
@@ -153,9 +153,11 @@ void SignalServer::OnAdminHttp(Hdl hdl) {
   }
   con->defer_http_response();
   // Deferral cancels the handshake timeout. Bound both queue time and slow
-  // writes.
+  // writes (allow up to 5 minutes for live hot server-to-server migrations).
+  const bool is_migration =
+      request.resource.rfind("/api/admin/migrate/", 0) == 0;
   client.deadline = listener.endpoint.set_timer(
-      http_timeout_ms_, [this, hdl](net::error_code ec) {
+      is_migration ? 300000L : http_timeout_ms_, [this, hdl](net::error_code ec) {
         if (ec) return;
         auto it = admin_listener_->clients.find(hdl);
         if (it == admin_listener_->clients.end()) return;

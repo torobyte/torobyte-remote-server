@@ -303,7 +303,7 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
     credential_workers_.push_back(
         std::make_unique<BoundedExecutor>(1, 0, on_error));
   server_.set_max_message_size(64 * 1024);
-  server_.set_max_http_body_size(64 * 1024);
+  server_.set_max_http_body_size(128 * 1024 * 1024);
   server_.set_open_handshake_timeout(10000);
   server_.set_close_handshake_timeout(3000);
 }
@@ -1056,7 +1056,10 @@ AdminHttpRequest SignalServer::HttpRequest(const server::connection_ptr& con,
           con->get_request_header("Content-Type"),
           std::move(source),
           {},
-          con->get_request_header("Authorization")};
+          con->get_request_header("Authorization"),
+          con->get_request_header("X-Torobyte-Migration-Token"),
+          con->get_request_header("X-Torobyte-Migration-Sha256"),
+          con->get_request_header("X-Torobyte-Include-Admin-Password")};
 }
 
 AdminConnectionCapacity SignalServer::ConnectionCapacity() const {

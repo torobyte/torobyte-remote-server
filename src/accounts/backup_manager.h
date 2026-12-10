@@ -6,8 +6,25 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "account_store.h"
+
+struct MigrationPushResult {
+  bool ok = false;
+  std::string sha256;
+  size_t archive_bytes = 0;
+  long http_code = 0;
+  std::string remote_response;
+  std::string error;
+};
+
+struct MigrationApplyResult {
+  bool ok = false;
+  std::string backup_dir;
+  std::vector<std::string> restored_files;
+  std::string error;
+};
 
 class BackupManager {
  public:
@@ -17,9 +34,26 @@ class BackupManager {
   BackupManager(const BackupManager&) = delete;
   BackupManager& operator=(const BackupManager&) = delete;
 
+  std::string MainDbPath() const { return main_db_path_; }
+  std::string DbDir() const { return db_dir_; }
+
   bool CreateArchiveBytes(std::string* filename, std::string* archive_bytes,
                           std::string* error);
   bool RunFtpBackupNow(std::string* out_filename, std::string* error);
+
+  static std::string ComputeSha256Hex(const std::string& data);
+  static std::string NormalizeMigrationTargetUrl(const std::string& raw);
+  bool TestMigrationTarget(const std::string& target_url,
+                           const std::string& migration_token,
+                           std::string* remote_json, std::string* error);
+  bool PushMigrationToServer(const std::string& target_url,
+                             const std::string& migration_token,
+                             bool include_admin_password,
+                             MigrationPushResult* result);
+  bool ApplyMigrationArchiveBytes(const std::string& archive_bytes,
+                                  const std::string& expected_sha256,
+                                  bool include_admin_password,
+                                  MigrationApplyResult* result);
 
  private:
   void SchedulerLoop();

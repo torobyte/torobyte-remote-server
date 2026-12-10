@@ -1312,6 +1312,35 @@
     await queueDiagCommand("shell", arg);
   });
 
+  // AdminLTE v4 Theme & Sidebar Controls
+  (function initPortalLteChrome() {
+    const applyTheme = (mode) => {
+      document.documentElement.setAttribute("data-theme", mode);
+      const btn = $("portal-theme-toggle");
+      if (btn) btn.textContent = mode === "dark" ? "☀️" : "🌙";
+    };
+    applyTheme(localStorage.getItem("torobyte_portal_theme") || "light");
+    $("portal-theme-toggle")?.addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      localStorage.setItem("torobyte_portal_theme", next);
+      applyTheme(next);
+    });
+    if (localStorage.getItem("torobyte_portal_sidebar_collapsed") === "1") {
+      document.body.classList.add("portal-sidebar-collapsed");
+    }
+    $("portal-sidebar-toggle")?.addEventListener("click", () => {
+      if (window.innerWidth < 900) {
+        document.body.classList.toggle("portal-sidebar-mobile-open");
+      } else {
+        document.body.classList.toggle("portal-sidebar-collapsed");
+        localStorage.setItem(
+          "torobyte_portal_sidebar_collapsed",
+          document.body.classList.contains("portal-sidebar-collapsed") ? "1" : "0"
+        );
+      }
+    });
+  })();
+
   // Auto-refresh online status every 20s while visible
   setInterval(() => {
     if (session && !document.hidden) refresh();

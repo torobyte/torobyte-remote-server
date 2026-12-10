@@ -1,11 +1,15 @@
 #include "backup_manager.h"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <nlohmann/json.hpp>
+#include <openssl/evp.h>
 #include <sqlite3.h>
 #include <sstream>
 #include <system_error>
@@ -114,29 +118,37 @@ std::string EscapeCurlConfigValue(const std::string& raw) {
 }
 
 #ifndef _WIN32
-bool RunProcessNoShell(const std::vector<std::string>& args,
-                       std::string* stderr_out) {
-  int pipefd[2]{-1, -1};
-  if (pipe(pipefd) != 0) {
+bool RunProcessNoShellCapture(const std::vector<std::string>& args,
+                              std::string* stdout_out,
+                              std::string* stderr_out) {
+  int out_pipe[2]{-1, -1};
+  int err_pipe[2]{-1, -1};
+  if (pipe(out_pipe) != 0) {
+    if (stderr_out) *stderr_out = "pipe failed";
+    return false;
+  }
+  if (pipe(err_pipe) != 0) {
+    close(out_pipe[0]);
+    close(out_pipe[1]);
     if (stderr_out) *stderr_out = "pipe failed";
     return false;
   }
   pid_t pid = fork();
   if (pid < 0) {
-    close(pipefd[0]);
-    close(pipefd[1]);
+    close(out_pipe[0]);
+    close(out_pipe[1]);
+    close(err_pipe[0]);
+    close(err_pipe[1]);
     if (stderr_out) *stderr_out = "fork failed";
     return false;
   }
   if (pid == 0) {
-    close(pipefd[0]);
-    dup2(pipefd[1], STDERR_FILENO);
-    int devnull = open("/dev/null", O_WRONLY);
-    if (devnull >= 0) {
-      dup2(devnull, STDOUT_FILENO);
-      close(devnull);
-    }
-    close(pipefd[1]);
+    close(out_pipe[0]);
+    close(err_pipe[0]);
+    dup2(out_pipe[1], STDOUT_FILENO);
+    dup2(err_pipe[1], STDERR_FILENO);
+    close(out_pipe[1]);
+    close(err_pipe[1]);
     std::vector<char*> argv;
     argv.reserve(args.size() + 1);
     for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
@@ -144,21 +156,33 @@ bool RunProcessNoShell(const std::vector<std::string>& args,
     execvp(argv[0], argv.data());
     _exit(127);
   }
-  close(pipefd[1]);
-  std::string err;
-  char buf[512];
+  close(out_pipe[1]);
+  close(err_pipe[1]);
+  std::string out, err;
+  char buf[4096];
   ssize_t n = 0;
-  while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
-    if (err.size() < 2048) err.append(buf, static_cast<size_t>(n));
+  while ((n = read(out_pipe[0], buf, sizeof(buf))) > 0) {
+    if (out.size() < 2 * 1024 * 1024) out.append(buf, static_cast<size_t>(n));
   }
-  close(pipefd[0]);
+  while ((n = read(err_pipe[0], buf, sizeof(buf))) > 0) {
+    if (err.size() < 4096) err.append(buf, static_cast<size_t>(n));
+  }
+  close(out_pipe[0]);
+  close(err_pipe[0]);
   int status = 0;
   waitpid(pid, &status, 0);
   while (!err.empty() && (err.back() == '\n' || err.back() == '\r')) {
     err.pop_back();
   }
-  if (stderr_out) *stderr_out = err;
+  if (stdout_out) *stdout_out = std::move(out);
+  if (stderr_out) *stderr_out = std::move(err);
   return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+bool RunProcessNoShell(const std::vector<std::string>& args,
+                       std::string* stderr_out) {
+  std::string ignored_out;
+  return RunProcessNoShellCapture(args, &ignored_out, stderr_out);
 }
 #endif
 
@@ -433,4 +457,391 @@ bool BackupManager::RunFtpBackupNow(std::string* out_filename,
   store_->RecordBackupRun("ok", "Respaldo subido correctamente al FTP", filename);
   if (out_filename) *out_filename = filename;
   return true;
+}
+
+std::string BackupManager::ComputeSha256Hex(const std::string& data) {
+  unsigned char digest[EVP_MAX_MD_SIZE]{};
+  unsigned int digest_len = 0;
+  if (EVP_Digest(data.data(), data.size(), digest, &digest_len, EVP_sha256(),
+                 nullptr) != 1) {
+    return "";
+  }
+  std::ostringstream oss;
+  oss << std::hex << std::setfill('0');
+  for (unsigned int i = 0; i < digest_len; ++i) {
+    oss << std::setw(2) << static_cast<unsigned int>(digest[i]);
+  }
+  return oss.str();
+}
+
+std::string BackupManager::NormalizeMigrationTargetUrl(const std::string& raw) {
+  std::string s = raw;
+  while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+  while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+  if (s.empty()) return "";
+  // Strip any accidental control chars or quotes
+  for (unsigned char c : s) {
+    if (c <= 0x20 || c == '"' || c == '\'' || c == '\\' || c == '`') return "";
+  }
+  if (s.rfind("http://", 0) != 0 && s.rfind("https://", 0) != 0) {
+    s = "https://" + s;
+  }
+  while (!s.empty() && s.back() == '/') s.pop_back();
+  // Strip trailing /admin or /api/... if user pasted full console URL
+  auto pos = s.find("://");
+  if (pos != std::string::npos) {
+    auto slash = s.find('/', pos + 3);
+    if (slash != std::string::npos) s = s.substr(0, slash);
+    // Append default admin port 9099 if no explicit port was given
+    const std::string hostport = s.substr(pos + 3);
+    const bool has_port =
+        (!hostport.empty() && hostport.front() == '[')
+            ? (hostport.find("]:") != std::string::npos)
+            : (hostport.find(':') != std::string::npos);
+    if (!has_port) {
+      s += ":9099";
+    }
+  }
+  return s;
+}
+
+bool BackupManager::TestMigrationTarget(const std::string& target_url,
+                                        const std::string& migration_token,
+                                        std::string* remote_json,
+                                        std::string* error) {
+#ifdef _WIN32
+  (void)target_url;
+  (void)migration_token;
+  (void)remote_json;
+  if (error) *error = "migration_not_supported_on_windows";
+  return false;
+#else
+  const std::string base = NormalizeMigrationTargetUrl(target_url);
+  if (base.empty()) {
+    if (error) *error = "invalid_target_url";
+    return false;
+  }
+  if (migration_token.size() < 16) {
+    if (error) *error = "invalid_migration_token";
+    return false;
+  }
+  const std::string url = base + "/api/admin/migrate/ping";
+  const std::filesystem::path cfg_path =
+      std::filesystem::temp_directory_path() /
+      ("torobyte_mig_ping_" + TimestampNow("%Y%m%d%H%M%S") + ".cfg");
+  {
+    std::ofstream out(cfg_path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+      if (error) *error = "cannot_create_curl_config";
+      return false;
+    }
+    out << "url = \"" << EscapeCurlConfigValue(url) << "\"\n";
+    out << "header = \"X-Torobyte-Migration-Token: "
+        << EscapeCurlConfigValue(migration_token) << "\"\n";
+    out.close();
+    chmod(cfg_path.c_str(), 0600);
+  }
+  std::string out_body, err_text;
+  const bool ok = RunProcessNoShellCapture(
+      {"curl", "-k", "--silent", "--show-error", "--connect-timeout", "15",
+       "--max-time", "25", "-w", "\n%{http_code}", "-K", cfg_path.string()},
+      &out_body, &err_text);
+  std::error_code ec;
+  std::filesystem::remove(cfg_path, ec);
+  if (!ok) {
+    if (error) *error = err_text.empty() ? "target_unreachable" : err_text;
+    return false;
+  }
+  long http_code = 0;
+  auto nl = out_body.rfind('\n');
+  std::string body_only = out_body;
+  if (nl != std::string::npos) {
+    try {
+      http_code = std::stol(out_body.substr(nl + 1));
+    } catch (...) {
+      http_code = 0;
+    }
+    body_only = out_body.substr(0, nl);
+  }
+  if (remote_json) *remote_json = body_only;
+  if (http_code < 200 || http_code >= 300) {
+    if (error) {
+      *error = "http_" + std::to_string(http_code) +
+               (body_only.empty() ? "" : (": " + body_only));
+    }
+    return false;
+  }
+  return true;
+#endif
+}
+
+bool BackupManager::PushMigrationToServer(const std::string& target_url,
+                                          const std::string& migration_token,
+                                          bool include_admin_password,
+                                          MigrationPushResult* result) {
+  if (!result) return false;
+  *result = MigrationPushResult{};
+#ifdef _WIN32
+  (void)target_url;
+  (void)migration_token;
+  (void)include_admin_password;
+  result->error = "migration_not_supported_on_windows";
+  return false;
+#else
+  std::lock_guard<std::mutex> lock(backup_mutex_);
+  const std::string base = NormalizeMigrationTargetUrl(target_url);
+  if (base.empty()) {
+    result->error = "invalid_target_url";
+    return false;
+  }
+  if (migration_token.size() < 16) {
+    result->error = "invalid_migration_token";
+    return false;
+  }
+
+  const std::string stamp = TimestampNow("%Y%m%d-%H%M%S");
+  const std::filesystem::path tmp_tar =
+      std::filesystem::temp_directory_path() /
+      ("torobyte_mig_push_" + stamp + ".tar.gz");
+  const std::filesystem::path cfg_path =
+      std::filesystem::temp_directory_path() /
+      ("torobyte_mig_push_" + stamp + ".cfg");
+  std::error_code ec;
+  auto cleanup = [&] {
+    std::filesystem::remove(tmp_tar, ec);
+    std::filesystem::remove(cfg_path, ec);
+  };
+
+  std::string filename, err;
+  if (!CreateArchiveFile(tmp_tar.string(), &filename, &err)) {
+    cleanup();
+    result->error = err.empty() ? "archive_failed" : err;
+    return false;
+  }
+
+  std::string archive_bytes;
+  {
+    std::ifstream in(tmp_tar, std::ios::binary);
+    if (!in) {
+      cleanup();
+      result->error = "cannot_read_archive";
+      return false;
+    }
+    archive_bytes.assign((std::istreambuf_iterator<char>(in)),
+                         std::istreambuf_iterator<char>());
+  }
+  result->archive_bytes = archive_bytes.size();
+  result->sha256 = ComputeSha256Hex(archive_bytes);
+  archive_bytes.clear();
+  archive_bytes.shrink_to_fit();
+
+  const std::string url = base + "/api/admin/migrate/receive";
+  {
+    std::ofstream out(cfg_path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+      cleanup();
+      result->error = "cannot_create_curl_config";
+      return false;
+    }
+    out << "url = \"" << EscapeCurlConfigValue(url) << "\"\n";
+    out << "header = \"Content-Type: application/octet-stream\"\n";
+    out << "header = \"X-Torobyte-Migration-Token: "
+        << EscapeCurlConfigValue(migration_token) << "\"\n";
+    out << "header = \"X-Torobyte-Migration-Sha256: "
+        << EscapeCurlConfigValue(result->sha256) << "\"\n";
+    out << "header = \"X-Torobyte-Include-Admin-Password: "
+        << (include_admin_password ? "1" : "0") << "\"\n";
+    out.close();
+    chmod(cfg_path.c_str(), 0600);
+  }
+
+  std::string out_body, err_text;
+  const bool ok = RunProcessNoShellCapture(
+      {"curl", "-k", "--silent", "--show-error", "-X", "POST",
+       "--connect-timeout", "20", "--max-time", "300",
+       "--data-binary", "@" + tmp_tar.string(),
+       "-w", "\n%{http_code}", "-K", cfg_path.string()},
+      &out_body, &err_text);
+  cleanup();
+
+  if (!ok) {
+    result->error = err_text.empty() ? "migration_transfer_failed" : err_text;
+    return false;
+  }
+  auto nl = out_body.rfind('\n');
+  std::string body_only = out_body;
+  if (nl != std::string::npos) {
+    try {
+      result->http_code = std::stol(out_body.substr(nl + 1));
+    } catch (...) {
+      result->http_code = 0;
+    }
+    body_only = out_body.substr(0, nl);
+  }
+  result->remote_response = body_only;
+  if (result->http_code < 200 || result->http_code >= 300) {
+    result->error = "remote_http_" + std::to_string(result->http_code) +
+                    (body_only.empty() ? "" : (": " + body_only));
+    return false;
+  }
+  result->ok = true;
+  return true;
+#endif
+}
+
+bool BackupManager::ApplyMigrationArchiveBytes(
+    const std::string& archive_bytes, const std::string& expected_sha256,
+    bool include_admin_password, MigrationApplyResult* result) {
+  if (!result) return false;
+  *result = MigrationApplyResult{};
+#ifdef _WIN32
+  (void)archive_bytes;
+  (void)expected_sha256;
+  (void)include_admin_password;
+  result->error = "migration_not_supported_on_windows";
+  return false;
+#else
+  std::lock_guard<std::mutex> lock(backup_mutex_);
+  if (archive_bytes.empty()) {
+    result->error = "empty_archive";
+    return false;
+  }
+  if (!expected_sha256.empty()) {
+    const std::string actual = ComputeSha256Hex(archive_bytes);
+    if (actual != expected_sha256) {
+      result->error = "sha256_mismatch";
+      return false;
+    }
+  }
+
+  const std::string stamp = TimestampNow("%Y%m%d-%H%M%S");
+  const std::filesystem::path stage =
+      std::filesystem::temp_directory_path() / ("torobyte_mig_recv_" + stamp);
+  const std::filesystem::path tar_path = stage / "incoming.tar.gz";
+  const std::filesystem::path extract_dir = stage / "extracted";
+  std::error_code ec;
+  std::filesystem::remove_all(stage, ec);
+  std::filesystem::create_directories(extract_dir, ec);
+  auto cleanup = [&] { std::filesystem::remove_all(stage, ec); };
+
+  {
+    std::ofstream out(tar_path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+      cleanup();
+      result->error = "cannot_write_incoming_archive";
+      return false;
+    }
+    out.write(archive_bytes.data(), static_cast<std::streamsize>(archive_bytes.size()));
+    if (!out.good()) {
+      cleanup();
+      result->error = "archive_write_failed";
+      return false;
+    }
+  }
+
+  // Inspect archive paths before extraction to prevent ZipSlip / traversal.
+  std::string tar_list, tar_err;
+  if (!RunProcessNoShellCapture({"tar", "-tzf", tar_path.string()}, &tar_list, &tar_err)) {
+    cleanup();
+    result->error = tar_err.empty() ? "invalid_tar_archive" : tar_err;
+    return false;
+  }
+  {
+    std::istringstream iss(tar_list);
+    std::string entry;
+    while (std::getline(iss, entry)) {
+      if (entry.empty()) continue;
+      if (entry.front() == '/' || entry.find("..") != std::string::npos) {
+        cleanup();
+        result->error = "unsafe_archive_path";
+        return false;
+      }
+    }
+  }
+
+  if (!RunProcessNoShell({"tar", "-xzf", tar_path.string(), "-C", extract_dir.string()},
+                         &tar_err)) {
+    cleanup();
+    result->error = tar_err.empty() ? "tar_extract_failed" : tar_err;
+    return false;
+  }
+
+  const std::filesystem::path src_db_dir = extract_dir / "db";
+  if (!std::filesystem::is_regular_file(extract_dir / "manifest.json", ec) ||
+      !std::filesystem::is_directory(src_db_dir, ec)) {
+    cleanup();
+    result->error = "invalid_backup_manifest";
+    return false;
+  }
+
+  // 1. Safety backup of existing live database files before overwriting.
+  const std::filesystem::path live_db_dir(db_dir_);
+  const std::filesystem::path safety_dir =
+      live_db_dir.parent_path() / ("db-pre-migration-" + stamp);
+  std::filesystem::create_directories(safety_dir, ec);
+  result->backup_dir = safety_dir.string();
+  for (const char* name : {"crossdesk-server.db", "torobyte_accounts.db",
+                           "torobyte_vault.key", "admin_password.json"}) {
+    const auto live_file = live_db_dir / name;
+    if (std::filesystem::is_regular_file(live_file, ec)) {
+      std::filesystem::copy_file(
+          live_file, safety_dir / name,
+          std::filesystem::copy_options::overwrite_existing, ec);
+    }
+  }
+
+  // 2. Hot in-place SQLite restore using OnlineBackupSqlite (safe even with open handles!).
+  std::string restore_err;
+  const auto src_main = src_db_dir / "crossdesk-server.db";
+  if (std::filesystem::is_regular_file(src_main, ec)) {
+    if (!OnlineBackupSqlite(src_main.string(), main_db_path_, &restore_err)) {
+      cleanup();
+      result->error = restore_err.empty() ? "restore_main_db_failed" : restore_err;
+      return false;
+    }
+    result->restored_files.push_back("db/crossdesk-server.db");
+  }
+
+  const auto src_acc = src_db_dir / "torobyte_accounts.db";
+  if (store_ && !store_->AccountsDbPath().empty() &&
+      std::filesystem::is_regular_file(src_acc, ec)) {
+    if (!OnlineBackupSqlite(src_acc.string(), store_->AccountsDbPath(), &restore_err)) {
+      cleanup();
+      result->error = restore_err.empty() ? "restore_accounts_db_failed" : restore_err;
+      return false;
+    }
+    result->restored_files.push_back("db/torobyte_accounts.db");
+  }
+
+  // 3. Copy vault key and (optionally) admin_password.json.
+  const auto src_vault = src_db_dir / "torobyte_vault.key";
+  if (std::filesystem::is_regular_file(src_vault, ec)) {
+    const auto dst_vault = live_db_dir / "torobyte_vault.key";
+    std::filesystem::copy_file(
+        src_vault, dst_vault,
+        std::filesystem::copy_options::overwrite_existing, ec);
+    if (!ec) {
+      chmod(dst_vault.c_str(), 0600);
+      result->restored_files.push_back("db/torobyte_vault.key");
+    }
+  }
+
+  if (include_admin_password) {
+    const auto src_pw = src_db_dir / "admin_password.json";
+    if (std::filesystem::is_regular_file(src_pw, ec)) {
+      const auto dst_pw = live_db_dir / "admin_password.json";
+      std::filesystem::copy_file(
+          src_pw, dst_pw,
+          std::filesystem::copy_options::overwrite_existing, ec);
+      if (!ec) {
+        chmod(dst_pw.c_str(), 0600);
+        result->restored_files.push_back("db/admin_password.json");
+      }
+    }
+  }
+
+  cleanup();
+  result->ok = true;
+  return true;
+#endif
 }

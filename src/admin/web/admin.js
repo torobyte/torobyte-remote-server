@@ -632,7 +632,7 @@
       risk: 'Seguridad y riesgo', announcements: 'Anuncios',
       accounts: 'Clientes y Licencias', branding: 'Marca Blanca',
       audit: 'Auditoría', reports: 'Reportes de sesiones', alerts: 'Alertas y Monitoreo',
-      backups: 'Respaldos y FTP', settings: 'Configuración', about: 'Acerca de'};
+      backups: 'Respaldos y FTP', migration: 'Migración en caliente', settings: 'Configuración', about: 'Acerca de'};
     const currentPage = Array.from(dashboardNav.querySelectorAll('[data-page-link]'))
       .find(link => link.pathname === pagePath)?.dataset.pageLink || 'commercial';
 
@@ -779,9 +779,14 @@
       if (currentPage === 'reports') loadSessionReports();
       if (currentPage === 'alerts') loadAlerts();
       if (currentPage === 'backups') loadBackups();
+      if (currentPage === 'migration') loadMigrationStatus();
       applyAdminBranding();
       if (currentPage === 'risk') { loadRisk(); if (!listTimer) listTimer = setInterval(loadRisk, 5000); }
-      if ((currentPage === 'resources' || currentPage === 'settings') && !currentResources) refreshResources();
+      if (currentPage === 'resources') {
+        if (!currentResources) refreshResources();
+        if (!listTimer) listTimer = setInterval(refreshResources, 5000);
+      }
+      if (currentPage === 'settings' && !currentResources) refreshResources();
       if (currentPage === 'overview') refreshLists();
       schedulePageRefresh();
     }
@@ -1424,9 +1429,49 @@
 
     resourceRefreshButton.addEventListener('click', refreshResources);
 
+    const resourceCpuHistory = [];
+    const resourceRamHistory = [];
+    function formatDurationCompact(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return '—';
+      const s = Math.floor(sec);
+      const d = Math.floor(s / 86400);
+      const h = Math.floor((s % 86400) / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (d > 0) return `${d}d ${h}h ${m}m`;
+      if (h > 0) return `${h}h ${m}m`;
+      return `${m}m ${s % 60}s`;
+    }
+    function formatBytesHuman(bytes) {
+      if (!Number.isFinite(bytes) || bytes < 0) return '—';
+      if (bytes >= 2 ** 30) return (bytes / (2 ** 30)).toFixed(2) + ' GiB';
+      if (bytes >= 2 ** 20) return (bytes / (2 ** 20)).toFixed(1) + ' MiB';
+      if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KiB';
+      return bytes + ' B';
+    }
+    function updateResourceChart() {
+      const toPoints = (arr) => {
+        if (!arr.length) return '';
+        const step = arr.length > 1 ? 600 / (arr.length - 1) : 600;
+        return arr.map((v, i) => {
+          const x = Math.round(i * step);
+          const clamped = Math.max(0, Math.min(100, Number.isFinite(v) ? v : 0));
+          const y = Math.round(115 - (clamped / 100) * 105);
+          return `${x},${y}`;
+        }).join(' ');
+      };
+      const cpuEl = document.getElementById('chart-cpu-line');
+      const ramEl = document.getElementById('chart-ram-line');
+      if (cpuEl) cpuEl.setAttribute('points', toPoints(resourceCpuHistory));
+      if (ramEl) ramEl.setAttribute('points', toPoints(resourceRamHistory));
+    }
+
     function renderResources(data) {
       currentResources = data;
-      const display = (id, text) => { document.getElementById('resource-' + id).textContent = text; };
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      const display = (id, text) => setText('resource-' + id, text);
       const number = (value, digits = 0) => Number.isFinite(value)
         ? value.toLocaleString(locale(), {maximumFractionDigits: digits}) : '—';
       if (currentPage === 'settings') {
@@ -1451,26 +1496,96 @@
       if (currentPage !== 'resources') return;
       const unit = (value, scale, suffix, digits) => Number.isFinite(value)
         ? number(value / scale, digits) + ' ' + suffix : '—';
+
+      const cpuPct = Number.isFinite(data?.host_cpu_percent) ? data.host_cpu_percent : null;
+      const memUsed = Number.isFinite(data?.memory_used_bytes)
+        ? data.memory_used_bytes
+        : (Number.isFinite(data?.memory_total_bytes) && Number.isFinite(data?.memory_available_bytes)
+            ? data.memory_total_bytes - data.memory_available_bytes : null);
+      const memPct = Number.isFinite(data?.memory_percent)
+        ? data.memory_percent
+        : (data?.memory_total_bytes && memUsed !== null ? (memUsed / data.memory_total_bytes) * 100 : null);
+      const diskPct = Number.isFinite(data?.disk_percent)
+        ? data.disk_percent
+        : (data?.disk_total_bytes && Number.isFinite(data?.disk_used_bytes)
+            ? (data.disk_used_bytes / data.disk_total_bytes) * 100 : null);
+
       display('sampled', data?.sampled_at ? new Date(data.sampled_at * 1000).toLocaleTimeString(locale()) : '—');
-      display('host-cpu', unit(data?.host_cpu_percent, 1, '%', 1));
+      display('host-cpu', cpuPct !== null ? unit(cpuPct, 1, '%', 1) : '—');
       display('process-cpu', unit(data?.process_cpu_percent, 1, '%', 1));
+      display('cpu-cores', Number.isFinite(data?.cpu_cores) ? `${data.cpu_cores} vCPU` : '—');
+      display('cpu-model', data?.cpu_model || '—');
+      display('load-avg', Number.isFinite(data?.load_1m)
+        ? `${number(data.load_1m, 2)} / ${number(data.load_5m, 2)} / ${number(data.load_15m, 2)}` : '—');
+
       display('memory', unit(data?.memory_available_bytes, 2 ** 30, 'GiB', 2) + ' / ' +
         unit(data?.memory_total_bytes, 2 ** 30, 'GiB', 2));
+      display('memory-used', memUsed !== null
+        ? `${unit(memUsed, 2 ** 30, 'GiB', 2)} (${memPct !== null ? number(memPct, 1) + '%' : '—'})` : '—');
       display('rss', unit(data?.process_rss_bytes, 2 ** 20, 'MiB', 0));
-      display('interface', data?.interface || '');
+      display('swap', Number.isFinite(data?.swap_total_bytes) && data.swap_total_bytes > 0
+        ? `${unit(data.swap_used_bytes || 0, 2 ** 30, 'GiB', 2)} / ${unit(data.swap_total_bytes, 2 ** 30, 'GiB', 2)}`
+        : 'Sin swap');
+
+      display('disk', Number.isFinite(data?.disk_total_bytes)
+        ? `${unit(data.disk_used_bytes, 2 ** 30, 'GiB', 1)} / ${unit(data.disk_total_bytes, 2 ** 30, 'GiB', 1)}` : '—');
+      display('disk-free', Number.isFinite(data?.disk_available_bytes)
+        ? `${unit(data.disk_available_bytes, 2 ** 30, 'GiB', 1)} (${diskPct !== null ? number(100 - diskPct, 1) + '% libre' : ''})` : '—');
+      display('disk-mount', data?.disk_mount || '/');
+      display('db-main', formatBytesHuman(data?.db_main_bytes));
+      display('db-accounts', formatBytesHuman(data?.db_accounts_bytes));
+
+      display('interface', data?.interface || '—');
       display('rx', unit(data?.rx_bytes_per_second, 125000, 'Mbps', 2));
       display('tx', unit(data?.tx_bytes_per_second, 125000, 'Mbps', 2));
+      display('rx-total', formatBytesHuman(data?.rx_total_bytes));
+      display('tx-total', formatBytesHuman(data?.tx_total_bytes));
+
       display('connections', number(data?.connections) + ' / ' + number(data?.connection_limit));
       display('fds', number(data?.fd_open) + ' / ' + number(data?.fd_limit));
+
+      display('uptime', formatDurationCompact(data?.host_uptime_seconds));
+      display('proc-uptime', formatDurationCompact(data?.process_uptime_seconds));
+      display('hostname', data?.hostname || '—');
+      display('os', data?.os_name ? `${data.os_name} ${data.kernel_release || ''} (${data.arch || ''})` : '—');
+      display('version', data?.server_version || '—');
+
+      setText('res-kpi-cpu', cpuPct !== null ? `${number(cpuPct, 1)}%` : '—');
+      setText('res-kpi-cpu-sub', `${Number.isFinite(data?.cpu_cores) ? data.cpu_cores + ' vCPU' : '—'} · Load ${Number.isFinite(data?.load_1m) ? number(data.load_1m, 2) : '—'}`);
+      setText('res-kpi-ram', memPct !== null ? `${number(memPct, 1)}%` : '—');
+      setText('res-kpi-ram-sub', memUsed !== null && data?.memory_total_bytes
+        ? `${unit(memUsed, 2 ** 30, 'GiB', 2)} / ${unit(data.memory_total_bytes, 2 ** 30, 'GiB', 2)}` : '—');
+      setText('res-kpi-disk', diskPct !== null ? `${number(diskPct, 1)}%` : '—');
+      setText('res-kpi-disk-sub', Number.isFinite(data?.disk_total_bytes)
+        ? `${unit(data.disk_used_bytes, 2 ** 30, 'GiB', 1)} / ${unit(data.disk_total_bytes, 2 ** 30, 'GiB', 1)}` : '—');
+      const totalMbps = (Number.isFinite(data?.rx_bytes_per_second) ? data.rx_bytes_per_second : 0) +
+                        (Number.isFinite(data?.tx_bytes_per_second) ? data.tx_bytes_per_second : 0);
+      setText('res-kpi-net', Number.isFinite(data?.rx_bytes_per_second)
+        ? `${number(totalMbps / 125000, 2)} Mbps` : '—');
+      setText('res-kpi-net-sub', data?.interface
+        ? `↓ ${unit(data.rx_bytes_per_second, 125000, 'Mbps', 1)} · ↑ ${unit(data.tx_bytes_per_second, 125000, 'Mbps', 1)}` : 'Sin interfaz');
+
       const meter = (id, percent) => {
         const bar = document.getElementById(id);
-        if (bar) bar.style.width = `${Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0))}%`;
+        if (!bar) return;
+        const p = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+        bar.style.width = `${p}%`;
+        bar.classList.toggle('meter-warn', p >= 70 && p < 88);
+        bar.classList.toggle('meter-danger', p >= 88);
       };
-      meter('resource-meter-cpu', data?.host_cpu_percent);
-      meter('resource-meter-memory', data?.memory_total_bytes
-        ? (1 - data.memory_available_bytes / data.memory_total_bytes) * 100 : 0);
+      meter('resource-meter-cpu', cpuPct);
+      meter('resource-meter-memory', memPct);
+      meter('resource-meter-disk', diskPct);
       meter('resource-meter-connections', data?.connection_limit
         ? (data.connections / data.connection_limit) * 100 : 0);
+
+      if (cpuPct !== null || memPct !== null) {
+        resourceCpuHistory.push(cpuPct ?? 0);
+        resourceRamHistory.push(memPct ?? 0);
+        if (resourceCpuHistory.length > 36) resourceCpuHistory.shift();
+        if (resourceRamHistory.length > 36) resourceRamHistory.shift();
+        updateResourceChart();
+      }
     }
 
     async function saveCapacity(limit) {
@@ -3882,6 +3997,286 @@
         await loadAlerts();
       } catch (err) {
         setMessage('alerts-error', err.message || 'Error al enviar alerta de prueba.');
+      }
+    });
+
+    // === AdminLTE v4 Sidebar Toggle & Dark/Light Mode ===
+    (function initAdminLteChrome() {
+      const savedTheme = localStorage.getItem('torobyte_admin_theme') || 'light';
+      const applyTheme = (mode) => {
+        document.documentElement.setAttribute('data-theme', mode);
+        const btn = document.getElementById('lte-theme-toggle');
+        if (btn) btn.textContent = mode === 'dark' ? '☀️' : '🌙';
+      };
+      applyTheme(savedTheme);
+      document.getElementById('lte-theme-toggle')?.addEventListener('click', () => {
+        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        localStorage.setItem('torobyte_admin_theme', next);
+        applyTheme(next);
+      });
+      if (localStorage.getItem('torobyte_admin_sidebar_collapsed') === '1') {
+        document.body.classList.add('lte-sidebar-collapsed');
+      }
+      document.getElementById('lte-sidebar-toggle')?.addEventListener('click', () => {
+        if (window.innerWidth < 1200) {
+          document.body.classList.toggle('lte-sidebar-mobile-open');
+        } else {
+          document.body.classList.toggle('lte-sidebar-collapsed');
+          localStorage.setItem('torobyte_admin_sidebar_collapsed',
+            document.body.classList.contains('lte-sidebar-collapsed') ? '1' : '0');
+        }
+      });
+    })();
+
+    // === Live Hot Server-to-Server Migration ===
+    let migCountdownTimer = null;
+    let migExpiresAtMs = 0;
+
+    function updateMigrationTokenCountdown() {
+      const badge = document.getElementById('mig-token-badge');
+      const expEl = document.getElementById('mig-token-expiry');
+      const revBtn = document.getElementById('mig-revoke-token-btn');
+      if (!badge || !expEl) return;
+      const remain = Math.max(0, Math.floor((migExpiresAtMs - Date.now()) / 1000));
+      if (remain > 0) {
+        const m = Math.floor(remain / 60);
+        const s = remain % 60;
+        badge.textContent = 'Token activo';
+        badge.className = 'badge badge-success';
+        expEl.textContent = `Expira en ${m}m ${String(s).padStart(2, '0')}s`;
+        revBtn?.classList.remove('hidden');
+      } else {
+        badge.textContent = 'Sin token activo';
+        badge.className = 'badge';
+        expEl.textContent = '';
+        revBtn?.classList.add('hidden');
+        if (migCountdownTimer) { clearInterval(migCountdownTimer); migCountdownTimer = null; }
+      }
+    }
+
+    async function loadMigrationStatus() {
+      if (currentPage !== 'migration') return;
+      try {
+        const data = await accountRequest('/api/admin/migrate/status');
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        set('mig-local-host', data.hostname || '—');
+        set('mig-local-ver', data.server_version || '—');
+        set('mig-local-db-main', formatBytesHuman(data.db_main_bytes));
+        set('mig-local-db-acc', formatBytesHuman(data.db_accounts_bytes));
+        if (data.token_active && data.expires_in_seconds > 0) {
+          migExpiresAtMs = Date.now() + data.expires_in_seconds * 1000;
+          const inp = document.getElementById('mig-generated-token');
+          if (inp && !inp.value && data.token_preview) inp.placeholder = `Activo (${data.token_preview})`;
+          updateMigrationTokenCountdown();
+          if (!migCountdownTimer) migCountdownTimer = setInterval(updateMigrationTokenCountdown, 1000);
+        } else {
+          migExpiresAtMs = 0;
+          updateMigrationTokenCountdown();
+        }
+      } catch (err) {
+        setMessage('mig-dest-error', err.message || 'No se pudo consultar el estado de migración.');
+      }
+    }
+
+    document.getElementById('mig-refresh-btn')?.addEventListener('click', loadMigrationStatus);
+
+    document.getElementById('mig-gen-token-btn')?.addEventListener('click', async () => {
+      setMessage('mig-dest-error', '');
+      setMessage('mig-dest-status', 'Generando clave API segura...');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const res = await accountRequest('/api/admin/migrate/token', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({})
+        });
+        const inp = document.getElementById('mig-generated-token');
+        const copyBtn = document.getElementById('mig-copy-token-btn');
+        if (inp) inp.value = res.token || '';
+        if (copyBtn) copyBtn.disabled = !res.token;
+        migExpiresAtMs = Date.now() + (res.expires_in_seconds || 1800) * 1000;
+        updateMigrationTokenCountdown();
+        if (!migCountdownTimer) migCountdownTimer = setInterval(updateMigrationTokenCountdown, 1000);
+        setMessage('mig-dest-status', 'Clave API generada. Cópiala ahora y pégala en el servidor origen.');
+      } catch (err) {
+        setMessage('mig-dest-error', err.message || 'No se pudo generar la clave API.');
+      }
+    });
+
+    document.getElementById('mig-copy-token-btn')?.addEventListener('click', async () => {
+      const inp = document.getElementById('mig-generated-token');
+      if (!inp || !inp.value) return;
+      try {
+        await navigator.clipboard.writeText(inp.value);
+        setMessage('mig-dest-status', 'Clave API copiada al portapapeles.');
+      } catch {
+        inp.select();
+        document.execCommand('copy');
+        setMessage('mig-dest-status', 'Clave API copiada.');
+      }
+    });
+
+    document.getElementById('mig-revoke-token-btn')?.addEventListener('click', async () => {
+      setMessage('mig-dest-error', '');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        await accountRequest('/api/admin/migrate/token', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({revoke: true})
+        });
+        const inp = document.getElementById('mig-generated-token');
+        const copyBtn = document.getElementById('mig-copy-token-btn');
+        if (inp) { inp.value = ''; inp.placeholder = 'Presiona «Generar clave» en el servidor destino'; }
+        if (copyBtn) copyBtn.disabled = true;
+        migExpiresAtMs = 0;
+        updateMigrationTokenCountdown();
+        setMessage('mig-dest-status', 'Clave API revocada.');
+      } catch (err) {
+        setMessage('mig-dest-error', err.message || 'Error al revocar clave.');
+      }
+    });
+
+    document.getElementById('mig-test-btn')?.addEventListener('click', async () => {
+      const targetUrl = document.getElementById('mig-target-url')?.value.trim() || '';
+      const targetToken = document.getElementById('mig-target-token')?.value.trim() || '';
+      const resultBox = document.getElementById('mig-test-result');
+      resultBox?.classList.add('hidden');
+      setMessage('mig-src-error', '');
+      if (!targetUrl || !targetToken) {
+        setMessage('mig-src-error', 'Ingresa la IP/dominio y la clave API del servidor destino.');
+        return;
+      }
+      setMessage('mig-src-status', 'Probando conexión HTTPS con el servidor destino...');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const res = await accountRequest('/api/admin/migrate/test', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({target_url: targetUrl, migration_token: targetToken})
+        });
+        const tgt = res.target || {};
+        const r = tgt.resources || {};
+        setMessage('mig-src-status', '');
+        if (resultBox) {
+          resultBox.replaceChildren();
+          const title = document.createElement('strong');
+          title.textContent = `✓ Conexión verificada con ${res.normalized_url}`;
+          const info = document.createElement('div');
+          info.style.marginTop = '4px';
+          info.style.fontSize = '12.5px';
+          info.textContent =
+            `Host: ${tgt.hostname || '—'} · Versión: ${tgt.server_version || '—'} · ` +
+            `CPU: ${r.cpu_cores || '—'} vCPU · RAM total: ${formatBytesHuman(r.memory_total_bytes)} · ` +
+            `Disco libre: ${formatBytesHuman(r.disk_available_bytes)}`;
+          resultBox.append(title, info);
+          resultBox.classList.remove('hidden');
+        }
+      } catch (err) {
+        setMessage('mig-src-status', '');
+        setMessage('mig-src-error', 'No se pudo conectar al servidor destino: ' + (err.message || 'error de red'));
+      }
+    });
+
+    function renderMigrationSteps(steps) {
+      const list = document.getElementById('mig-steps-list');
+      if (!list) return;
+      list.replaceChildren();
+      for (const st of steps) {
+        const li = document.createElement('li');
+        li.className = `mig-step mig-step-${st.state}`;
+        const icon = st.state === 'done' ? '✓' : st.state === 'error' ? '✕' : st.state === 'active' ? '⟳' : '○';
+        li.textContent = `${icon} ${st.label}`;
+        list.appendChild(li);
+      }
+    }
+
+    document.getElementById('mig-push-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const targetUrl = document.getElementById('mig-target-url')?.value.trim() || '';
+      const targetToken = document.getElementById('mig-target-token')?.value.trim() || '';
+      const includeAdminPw = !!document.getElementById('mig-include-admin-pw')?.checked;
+      setMessage('mig-src-error', '');
+      setMessage('mig-src-status', '');
+      if (!targetUrl || !targetToken) {
+        setMessage('mig-src-error', 'Completa la IP/dominio y la clave API del servidor destino.');
+        return;
+      }
+      if (!confirm(`¿Iniciar migración en caliente hacia ${targetUrl}?\n\nLas bases de datos del servidor destino serán reemplazadas (se creará un respaldo de seguridad automático en el destino). Las sesiones actuales en este servidor seguirán en línea.`)) {
+        return;
+      }
+      const card = document.getElementById('mig-progress-card');
+      const badge = document.getElementById('mig-progress-badge');
+      const summary = document.getElementById('mig-final-summary');
+      const pushBtn = document.getElementById('mig-push-btn');
+      const testBtn = document.getElementById('mig-test-btn');
+      card?.classList.remove('hidden');
+      if (summary) summary.replaceChildren();
+      if (badge) { badge.textContent = 'Migrando en caliente…'; badge.className = 'badge badge-info'; }
+      if (pushBtn) pushBtn.disabled = true;
+      if (testBtn) testBtn.disabled = true;
+
+      const steps = [
+        {label: 'Verificando conexión y autenticando token API en servidor destino', state: 'active'},
+        {label: 'Creando snapshot consistente en caliente (SQLite Online Backup) + SHA-256', state: 'pending'},
+        {label: 'Transfiriendo bases de datos y llave de bóveda al servidor destino', state: 'pending'},
+        {label: 'Aplicando en destino y recargando servicios automáticamente', state: 'pending'}
+      ];
+      renderMigrationSteps(steps);
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        await accountRequest('/api/admin/migrate/test', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({target_url: targetUrl, migration_token: targetToken})
+        });
+        steps[0].state = 'done';
+        steps[1].state = 'active';
+        steps[2].state = 'active';
+        renderMigrationSteps(steps);
+
+        const pushRes = await accountRequest('/api/admin/migrate/push', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({
+            target_url: targetUrl,
+            migration_token: targetToken,
+            include_admin_password: includeAdminPw
+          })
+        });
+        steps[1].state = 'done';
+        steps[2].state = 'done';
+        steps[3].state = 'done';
+        renderMigrationSteps(steps);
+        if (badge) { badge.textContent = '✓ Migración completada'; badge.className = 'badge badge-success'; }
+        if (summary) {
+          const box = document.createElement('div');
+          box.className = 'lte-callout lte-callout-success';
+          const files = (pushRes.remote?.restored_files || []).join(', ') || 'crossdesk-server.db, torobyte_accounts.db, torobyte_vault.key';
+          const h = document.createElement('strong');
+          h.textContent = '¡Migración en caliente completada con éxito!';
+          const p1 = document.createElement('div');
+          p1.style.marginTop = '6px';
+          p1.textContent = `Destino: ${pushRes.normalized_url || targetUrl} · Transferido: ${formatBytesHuman(pushRes.archive_bytes)} · SHA-256: ${(pushRes.sha256 || '').slice(0, 16)}…`;
+          const p2 = document.createElement('div');
+          p2.style.marginTop = '4px';
+          p2.textContent = `Archivos restaurados: ${files}`;
+          const p3 = document.createElement('div');
+          p3.style.marginTop = '6px';
+          p3.style.fontWeight = '600';
+          p3.textContent = 'Siguiente paso: apunta el registro DNS A de tu dominio hacia la IP del servidor nuevo. Todos los clientes ya instalados se reconectarán automáticamente con el mismo ID y contraseña.';
+          box.append(h, p1, p2, p3);
+          summary.appendChild(box);
+        }
+      } catch (err) {
+        const activeIdx = steps.findIndex(s => s.state === 'active');
+        if (activeIdx >= 0) steps[activeIdx].state = 'error';
+        renderMigrationSteps(steps);
+        if (badge) { badge.textContent = 'Error en migración'; badge.className = 'badge badge-danger'; }
+        setMessage('mig-src-error', err.message || 'Falló la migración en caliente.');
+      } finally {
+        if (pushBtn) pushBtn.disabled = false;
+        if (testBtn) testBtn.disabled = false;
       }
     });
 
