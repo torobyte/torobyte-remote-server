@@ -1455,7 +1455,7 @@ AdminHttpResponse AccountController::HandleVersionJson() {
     }
   }
 
-  std::string desktop_ver = "2.3.4";
+  std::string desktop_ver = "2.3.5";
   std::string android_ver = "2.3.4";
   std::string ios_ver = "2.3.4";
   std::string android_url = "https://remoto.torobyte.com";
@@ -1463,19 +1463,57 @@ AdminHttpResponse AccountController::HandleVersionJson() {
   std::string mac_url = "https://remoto.torobyte.com";
   std::string release_date;
   std::string release_notes;
+  nlohmann::json desktop_assets = nlohmann::json::object();
+
+  auto parse_semver = [](const std::string& ver) -> std::tuple<int, int, int> {
+    int a = 0, b = 0, c = 0;
+    std::sscanf(ver.c_str(), "%d.%d.%d", &a, &b, &c);
+    return {a, b, c};
+  };
 
   const std::string raw = RunCurlText(
-      "curl -fsSL --max-time 6 "
+      "curl -fsSL --max-time 8 "
       "-H 'Accept: application/vnd.github+json' "
       "-H 'User-Agent: TorobyteRemoteServer' "
       "'https://api.github.com/repos/torobyte/torobyte-remote/releases?per_page=15' 2>/dev/null");
   auto parsed = nlohmann::json::parse(raw, nullptr, false);
   if (parsed.is_array()) {
+    std::vector<nlohmann::json> releases;
+    for (const auto& rel : parsed) {
+      if (rel.is_object() && !rel.value("draft", false) && !rel.value("prerelease", false)) {
+        releases.push_back(rel);
+      }
+    }
+    std::sort(releases.begin(), releases.end(), [&](const nlohmann::json& lhs, const nlohmann::json& rhs) {
+      const auto va = parse_semver(StripLeadingV(lhs.value("tag_name", std::string{})));
+      const auto vb = parse_semver(StripLeadingV(rhs.value("tag_name", std::string{})));
+      if (va != vb) return va > vb;
+      return lhs.value("published_at", std::string{}) > rhs.value("published_at", std::string{});
+    });
+
+    auto classify_desktop_key = [](const std::string& name) -> std::string {
+      auto starts = [&](const char* p) { return name.rfind(p, 0) == 0; };
+      auto ends = [&](const char* s) {
+        const size_t n = std::strlen(s);
+        return name.size() >= n && name.compare(name.size() - n, n, s) == 0;
+      };
+      if (starts("torobyte-remote-win-x64-v") && ends(".exe")) return "windows-x64";
+      if (starts("torobyte-remote-win-x86-v") && ends(".exe")) return "windows-x86";
+      if (starts("torobyte-remote-host-win-x64-v") && ends(".exe")) return "windows-x64-host";
+      if (starts("torobyte-remote-host-win-x86-v") && ends(".exe")) return "windows-x86-host";
+      if (starts("torobyte-remote-win-x64-portable-v") && ends(".zip")) return "windows-x64-portable";
+      if (starts("torobyte-remote-win-x86-portable-v") && ends(".zip")) return "windows-x86-portable";
+      if (starts("torobyte-remote-macos-arm64-v") && ends(".pkg")) return "macos-arm64";
+      if (starts("torobyte-remote-macos-x64-v") && ends(".pkg")) return "macos-x64";
+      if (starts("torobyte-remote-host-macos-arm64-v") && ends(".pkg")) return "macos-arm64-host";
+      if (starts("torobyte-remote-host-macos-x64-v") && ends(".pkg")) return "macos-x64-host";
+      return {};
+    };
+
     bool found_desktop = false;
     bool found_android = false;
     bool found_ios = false;
-    for (const auto& rel : parsed) {
-      if (!rel.is_object() || rel.value("draft", false)) continue;
+    for (const auto& rel : releases) {
       const std::string tag = rel.value("tag_name", std::string{});
       const std::string ver = StripLeadingV(tag);
       if (ver.empty()) continue;
@@ -1488,6 +1526,12 @@ AdminHttpResponse AccountController::HandleVersionJson() {
         if (!a.is_object()) continue;
         const std::string name = a.value("name", std::string{});
         const std::string dl = a.value("browser_download_url", std::string{});
+        const uint64_t sz = a.value("size", uint64_t{0});
+        std::string sha256;
+        if (a.contains("digest") && a["digest"].is_string()) {
+          const std::string dig = a["digest"].get<std::string>();
+          if (dig.rfind("sha256:", 0) == 0 && dig.size() == 71) sha256 = dig.substr(7);
+        }
         if (dl.empty()) continue;
         if (!found_android && name.size() > 4 &&
             name.substr(name.size() - 4) == ".apk") {
@@ -1495,26 +1539,18 @@ AdminHttpResponse AccountController::HandleVersionJson() {
           android_url = dl;
           found_android = true;
         }
-        if (!found_desktop && name.size() > 4 &&
-            name.substr(name.size() - 4) == ".exe" &&
-            name.find("host") == std::string::npos &&
-            name.find("Host") == std::string::npos &&
-            name.find("Soporte") == std::string::npos) {
-          desktop_ver = ver;
-          win_url = dl;
-          release_date = pub;
-          release_notes = body.substr(0, 1200);
-          found_desktop = true;
-        }
-        if (mac_url == "https://remoto.torobyte.com" && name.size() > 4 &&
-            name.substr(name.size() - 4) == ".pkg" &&
-            name.find("host") == std::string::npos &&
-            name.find("Host") == std::string::npos) {
-          mac_url = dl;
+        const std::string dkey = classify_desktop_key(name);
+        if (!dkey.empty() && !desktop_assets.contains(dkey)) {
+          desktop_assets[dkey] = {{"filename", name}, {"url", dl}, {"size", sz}, {"sha256", sha256}, {"version", ver}};
           if (!found_desktop) {
             desktop_ver = ver;
             release_date = pub;
+            release_notes = body.substr(0, 1200);
             found_desktop = true;
+          }
+          if (dkey == "windows-x64") win_url = dl;
+          if (dkey == "macos-arm64" || (dkey == "macos-x64" && mac_url == "https://remoto.torobyte.com")) {
+            mac_url = dl;
           }
         }
         if (!found_ios && name.size() > 4 &&
@@ -1524,8 +1560,8 @@ AdminHttpResponse AccountController::HandleVersionJson() {
         }
       }
     }
-    if (!found_desktop && !parsed.empty() && parsed[0].is_object()) {
-      const std::string v0 = StripLeadingV(parsed[0].value("tag_name", std::string{}));
+    if (!found_desktop && !releases.empty()) {
+      const std::string v0 = StripLeadingV(releases[0].value("tag_name", std::string{}));
       if (!v0.empty()) desktop_ver = v0;
     }
   }
@@ -1535,6 +1571,7 @@ AdminHttpResponse AccountController::HandleVersionJson() {
       {"latest_version", desktop_ver},
       {"releaseDate", release_date},
       {"releaseNotes", release_notes},
+      {"desktop_assets", desktop_assets},
       {"downloads",
        {{"android", {{"version", android_ver}, {"url", android_url}}},
         {"ios", {{"version", ios_ver}, {"url", "https://remoto.torobyte.com"}}},
