@@ -304,6 +304,7 @@
     if (selectedFolderId === -1) {
       $("selected-title").textContent = "★ Favoritos";
       $("selected-subtitle").textContent = `${totalFavorites} ${totalFavorites === 1 ? "equipo favorito" : "equipos favoritos"}`;
+      $("btn-batch-script")?.classList.add("hidden");
       $("btn-share-folder").classList.add("hidden");
       $("btn-rename-folder").classList.add("hidden");
       $("btn-delete-folder").classList.add("hidden");
@@ -311,6 +312,7 @@
     } else if (!selectedFolder) {
       $("selected-title").textContent = "Todos los equipos";
       $("selected-subtitle").textContent = `${owned.length} propias · ${shared.length} compartidas contigo`;
+      $("btn-batch-script")?.classList.add("hidden");
       $("btn-share-folder").classList.add("hidden");
       $("btn-rename-folder").classList.add("hidden");
       $("btn-delete-folder").classList.add("hidden");
@@ -325,6 +327,7 @@
       } else {
         $("selected-subtitle").textContent = `Compartida por ${selectedFolder.owner_display_name || selectedFolder.owner_username} · Permiso: ${selectedFolder.permission === "edit" ? "Editar" : "Solo ver y conectar"}`;
       }
+      $("btn-batch-script")?.classList.toggle("hidden", session?.user?.role === "viewer");
       $("btn-share-folder").classList.toggle("hidden", !selectedFolder.owned);
       $("btn-rename-folder").classList.toggle("hidden", !selectedFolder.owned);
       $("btn-delete-folder").classList.toggle("hidden", !selectedFolder.owned);
@@ -459,9 +462,46 @@
       diagBtn.type = "button";
       diagBtn.className = "btn sm";
       diagBtn.textContent = "🩺";
-      diagBtn.title = "Diagnóstico rápido, telemetría y acciones remotas";
+      diagBtn.title = "Diagnóstico rápido, consola remota y biblioteca de scripts";
       diagBtn.addEventListener("click", () => openDiagnosticsModal(d.device_id, d.name));
       actions.append(diagBtn);
+
+      if (!isViewer && d.online) {
+        const filesBtn = document.createElement("button");
+        filesBtn.type = "button";
+        filesBtn.className = "btn sm";
+        filesBtn.textContent = "📁";
+        filesBtn.title = "Explorador de archivos en segundo plano (sin abrir escritorio)";
+        filesBtn.addEventListener("click", () => openFilesModal(d.device_id, d.name));
+        actions.append(filesBtn);
+      }
+
+      if (!isViewer && !d.online && d.telemetry && d.telemetry.mac_address) {
+        const wolBtn = document.createElement("button");
+        wolBtn.type = "button";
+        wolBtn.className = "btn sm";
+        wolBtn.textContent = "⚡ Encender";
+        wolBtn.title = `Despertar por Wake-on-LAN (MAC ${d.telemetry.mac_address})`;
+        wolBtn.addEventListener("click", async () => {
+          wolBtn.disabled = true;
+          try {
+            const res = await api(`/api/account/devices/${d.device_id}/wol`, { method: "POST", body: "{}" });
+            showPortalAlert(
+              `✓ Paquete Wake-on-LAN enviado a ${res.mac_address} usando como puente el equipo en línea «${res.bridge_device_name}».`,
+              "ok"
+            );
+          } catch (err) {
+            showPortalAlert(
+              err.message === "no_online_lan_bridge"
+                ? "No hay ningún otro equipo en línea en esta misma empresa para actuar como puente Wake-on-LAN."
+                : translateError(err.message)
+            );
+          } finally {
+            wolBtn.disabled = false;
+          }
+        });
+        actions.append(wolBtn);
+      }
 
       const chatBtn = document.createElement("button");
       chatBtn.type = "button";
@@ -1154,23 +1194,28 @@
       if (!lastPortalReports.length) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
-        td.colSpan = 7; td.style.cssText = "text-align:center;color:#94a3b8;padding:18px;";
+        td.colSpan = 8; td.style.cssText = "text-align:center;color:#94a3b8;padding:18px;";
         td.textContent = "Aún no hay sesiones registradas en este periodo.";
         tr.append(td); tbody.append(tr);
         return;
       }
       for (const r of lastPortalReports) {
         const tr = document.createElement("tr");
+        const csatStr = r.csat_rating > 0
+          ? ("★".repeat(r.csat_rating) + "☆".repeat(5 - r.csat_rating) + (r.csat_comment ? ` · ${r.csat_comment}` : ""))
+          : "—";
         const cols = [
           r.started_at ? new Date(r.started_at * 1000).toLocaleString("es-CL") : "—",
           `${r.company_name || "—"} / ${r.folder_name || "—"}`,
           `${r.device_name || r.device_id} (${formatId(r.device_id)})`,
           fmtDur(r.duration_seconds),
           `${r.source} · ${r.view_only ? "Solo ver" : "Control"}`,
+          csatStr,
           r.notes || "—",
         ];
         for (const c of cols) { const td = document.createElement("td"); td.textContent = c; tr.append(td); }
         const tdAct = document.createElement("td");
+        tdAct.style.cssText = "display:flex;gap:4px;";
         const nb = document.createElement("button");
         nb.type = "button"; nb.className = "btn sm"; nb.textContent = "Nota";
         nb.addEventListener("click", async () => {
@@ -1179,7 +1224,16 @@
           await api(`/api/account/sessions/${r.id}/notes`, { method: "POST", body: JSON.stringify({ notes: val }) });
           await loadPortalReports();
         });
-        tdAct.append(nb); tr.append(tdAct);
+        const csatBtn = document.createElement("button");
+        csatBtn.type = "button"; csatBtn.className = "btn sm"; csatBtn.textContent = "⭐";
+        csatBtn.title = "Copiar enlace de encuesta de satisfacción (CSAT) para el cliente";
+        csatBtn.addEventListener("click", async () => {
+          const slug = srProfileCache?.slug || session?.user?.username || "soporte";
+          const link = `${window.location.origin}/sr/${encodeURIComponent(slug)}?csat=${encodeURIComponent(r.session_uid)}`;
+          try { await navigator.clipboard.writeText(link); } catch {}
+          showPortalAlert(`Enlace de encuesta CSAT copiado: ${link}`, "ok");
+        });
+        tdAct.append(nb, csatBtn); tr.append(tdAct);
         tbody.append(tr);
       }
     } catch (err) {
@@ -1275,6 +1329,7 @@
     $("diag-actions-bar").classList.toggle("hidden", isViewer);
     $("form-diag-shell").classList.toggle("hidden", isViewer);
     $("modal-diag").classList.remove("hidden");
+    loadSavedScripts();
     refreshDiagnostics();
     if (diagPollTimer) clearInterval(diagPollTimer);
     diagPollTimer = setInterval(() => {
@@ -1308,9 +1363,475 @@
     e.preventDefault();
     const arg = $("diag-shell-input").value.trim();
     if (!arg) return;
+    const mode = $("diag-shell-mode")?.value || "shell";
     $("diag-shell-input").value = "";
-    await queueDiagCommand("shell", arg);
+    await queueDiagCommand(mode, arg);
   });
+
+  // === Feature #2: Saved IT Script Library & Batch Execution ===
+  let savedScriptsCache = [];
+  async function loadSavedScripts() {
+    try {
+      const data = await api("/api/account/scripts");
+      savedScriptsCache = data.scripts || [];
+      const grid = $("diag-scripts-grid");
+      if (grid) {
+        grid.replaceChildren();
+        for (const s of savedScriptsCache) {
+          const wrap = document.createElement("span");
+          wrap.style.cssText = "display:inline-flex;align-items:center;gap:2px;";
+          const run = document.createElement("button");
+          run.type = "button";
+          run.className = "btn sm";
+          run.textContent = `▶ ${s.name}`;
+          run.title = `${s.description || s.command_text}\n[${s.command_type}]`;
+          run.addEventListener("click", () => {
+            if (/reiniciar|shutdown|restart-computer/i.test(s.name + s.command_text) &&
+                !window.confirm(`¿Ejecutar «${s.name}» en ${diagDeviceName}?`)) return;
+            queueDiagCommand(s.command_type || "shell", s.command_text);
+          });
+          wrap.append(run);
+          if (!s.is_builtin) {
+            const del = document.createElement("button");
+            del.type = "button";
+            del.className = "btn sm";
+            del.textContent = "×";
+            del.title = "Eliminar script";
+            del.addEventListener("click", async () => {
+              await api(`/api/account/scripts/${s.id}/delete`, { method: "POST", body: "{}" });
+              loadSavedScripts();
+            });
+            wrap.append(del);
+          }
+          grid.append(wrap);
+        }
+      }
+      const sel = $("batch-script-select");
+      if (sel) {
+        sel.replaceChildren();
+        const customOpt = document.createElement("option");
+        customOpt.value = "";
+        customOpt.textContent = "— Comando personalizado —";
+        sel.append(customOpt);
+        for (const s of savedScriptsCache) {
+          const opt = document.createElement("option");
+          opt.value = String(s.id);
+          opt.textContent = `${s.name} (${s.command_type})`;
+          sel.append(opt);
+        }
+      }
+    } catch (_) {}
+  }
+
+  $("btn-toggle-new-script")?.addEventListener("click", () => {
+    $("form-new-script")?.classList.toggle("hidden");
+  });
+  $("form-new-script")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/account/scripts", {
+        method: "POST",
+        body: JSON.stringify({
+          name: $("ns-name").value.trim(),
+          command_type: $("ns-type").value,
+          command_text: $("ns-cmd").value.trim(),
+          os_target: "all",
+        }),
+      });
+      $("form-new-script").reset();
+      $("form-new-script").classList.add("hidden");
+      await loadSavedScripts();
+    } catch (err) {
+      $("diag-alert").textContent = translateError(err.message);
+      $("diag-alert").className = "alert error";
+    }
+  });
+
+  $("btn-batch-script")?.addEventListener("click", async () => {
+    if (selectedFolderId <= 0) return;
+    await loadSavedScripts();
+    $("batch-title").textContent = `⚡ Script en lote — ${$("selected-title").textContent}`;
+    $("batch-alert").className = "alert hidden";
+    $("modal-batch-script").classList.remove("hidden");
+  });
+  $("batch-script-select")?.addEventListener("change", () => {
+    const sid = Number($("batch-script-select").value);
+    const found = savedScriptsCache.find((s) => s.id === sid);
+    if (found) {
+      $("batch-cmd-type").value = found.command_type || "powershell";
+      $("batch-cmd-arg").value = found.command_text || "";
+    }
+  });
+  $("form-batch-script")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (selectedFolderId <= 0) return;
+    const cmdType = $("batch-cmd-type").value;
+    const cmdArg = $("batch-cmd-arg").value.trim();
+    if (!cmdArg) return;
+    if (!window.confirm("¿Ejecutar este script en TODOS los equipos en línea de esta empresa?")) return;
+    $("batch-submit-btn").disabled = true;
+    try {
+      const res = await api(`/api/account/folders/${selectedFolderId}/batch-command`, {
+        method: "POST",
+        body: JSON.stringify({ command_type: cmdType, command_arg: cmdArg }),
+      });
+      $("batch-alert").textContent = `✓ Script encolado en ${res.queued_count} equipo(s) en línea (${res.skipped_offline} desconectados omitidos).`;
+      $("batch-alert").className = "alert ok";
+    } catch (err) {
+      $("batch-alert").textContent = translateError(err.message);
+      $("batch-alert").className = "alert error";
+    } finally {
+      $("batch-submit-btn").disabled = false;
+    }
+  });
+
+  // === Feature #5: Background File Explorer (Headless) ===
+  let filesDeviceId = "";
+  let filesCurrentPath = "";
+  let filesParentPath = "";
+
+  async function runFileCommandAndWait(devId, cmdType, cmdArg) {
+    const created = await api(`/api/account/devices/${devId}/command`, {
+      method: "POST",
+      body: JSON.stringify({ command_type: cmdType, command_arg: cmdArg }),
+    });
+    const cmdId = created.command?.id;
+    const deadline = Date.now() + 28000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1200));
+      const diag = await api(`/api/account/devices/${devId}/diagnostics`);
+      const item = (diag.commands || []).find((c) => c.id === cmdId);
+      if (item && (item.status === "completed" || item.status === "failed")) {
+        return item;
+      }
+    }
+    throw new Error("El equipo remoto tardó demasiado en responder. Verifica que esté en línea.");
+  }
+
+  function fmtBytesShort(n) {
+    if (!Number.isFinite(n) || n < 0) return "—";
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+    if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
+    return n + " B";
+  }
+
+  async function browseRemoteFolder(pathStr) {
+    if (!filesDeviceId) return;
+    $("files-alert").textContent = "Cargando carpeta remota en segundo plano...";
+    $("files-alert").className = "alert ok";
+    try {
+      const res = await runFileCommandAndWait(filesDeviceId, "fs_list", pathStr || "");
+      if (res.status !== "completed") throw new Error(res.output || "No se pudo listar la carpeta.");
+      const data = JSON.parse(res.output || "{}");
+      filesCurrentPath = data.path || "";
+      filesParentPath = data.parent || "";
+      $("files-path-input").value = filesCurrentPath;
+      $("files-alert").className = "alert hidden";
+      const tbody = $("files-rows");
+      tbody.replaceChildren();
+      const entries = data.entries || [];
+      if (!entries.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 4; td.textContent = "(Carpeta vacía)"; td.style.textAlign = "center";
+        tr.append(td); tbody.append(tr);
+        return;
+      }
+      for (const e of entries) {
+        const tr = document.createElement("tr");
+        const tdName = document.createElement("td");
+        tdName.style.cursor = e.is_dir ? "pointer" : "default";
+        tdName.style.fontWeight = e.is_dir ? "700" : "500";
+        tdName.textContent = (e.is_dir ? "📁 " : "📄 ") + e.name;
+        if (e.is_dir) {
+          tdName.addEventListener("click", () => browseRemoteFolder(e.full_path));
+        }
+        const tdType = document.createElement("td");
+        tdType.textContent = e.is_dir ? "Carpeta" : "Archivo";
+        const tdSize = document.createElement("td");
+        tdSize.textContent = e.is_dir ? "—" : fmtBytesShort(e.size);
+        const tdAct = document.createElement("td");
+        tdAct.style.cssText = "display:flex;gap:4px;";
+        if (e.is_dir) {
+          const openBtn = document.createElement("button");
+          openBtn.type = "button"; openBtn.className = "btn sm"; openBtn.textContent = "Abrir";
+          openBtn.addEventListener("click", () => browseRemoteFolder(e.full_path));
+          tdAct.append(openBtn);
+        } else {
+          const dlBtn = document.createElement("button");
+          dlBtn.type = "button"; dlBtn.className = "btn primary sm"; dlBtn.textContent = "⬇ Descargar";
+          dlBtn.addEventListener("click", async () => {
+            dlBtn.disabled = true;
+            $("files-alert").textContent = `Descargando ${e.name}...`;
+            $("files-alert").className = "alert ok";
+            try {
+              const r = await runFileCommandAndWait(filesDeviceId, "fs_download", e.full_path);
+              if (r.status !== "completed") throw new Error(r.output || "Error al leer archivo");
+              const bin = atob(r.output.trim());
+              const arr = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+              const blob = new Blob([arr]);
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = e.name;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+              $("files-alert").className = "alert hidden";
+            } catch (err) {
+              $("files-alert").textContent = err.message;
+              $("files-alert").className = "alert error";
+            } finally {
+              dlBtn.disabled = false;
+            }
+          });
+          tdAct.append(dlBtn);
+        }
+        const delBtn = document.createElement("button");
+        delBtn.type = "button"; delBtn.className = "btn sm"; delBtn.textContent = "🗑";
+        delBtn.addEventListener("click", async () => {
+          if (!window.confirm(`¿Eliminar «${e.name}» en el equipo remoto?`)) return;
+          try {
+            const r = await runFileCommandAndWait(filesDeviceId, "fs_delete", e.full_path);
+            if (r.status !== "completed") throw new Error(r.output || "No se pudo eliminar");
+            await browseRemoteFolder(filesCurrentPath);
+          } catch (err) {
+            $("files-alert").textContent = err.message;
+            $("files-alert").className = "alert error";
+          }
+        });
+        tdAct.append(delBtn);
+        tr.append(tdName, tdType, tdSize, tdAct);
+        tbody.append(tr);
+      }
+    } catch (err) {
+      $("files-alert").textContent = err.message || "Error al explorar archivos.";
+      $("files-alert").className = "alert error";
+    }
+  }
+
+  function openFilesModal(deviceId, name) {
+    filesDeviceId = String(deviceId || "").replace(/\D/g, "");
+    filesCurrentPath = "";
+    filesParentPath = "";
+    $("files-title").textContent = `📁 Archivos · ${name || formatId(filesDeviceId)}`;
+    $("files-subtitle").textContent = `ID ${formatId(filesDeviceId)} · Acceso silencioso en segundo plano (máx. 6 MB por archivo)`;
+    $("modal-files").classList.remove("hidden");
+    browseRemoteFolder("");
+  }
+  $("files-btn-home")?.addEventListener("click", () => browseRemoteFolder(""));
+  $("files-btn-up")?.addEventListener("click", () => browseRemoteFolder(filesParentPath));
+  $("files-btn-go")?.addEventListener("click", () => browseRemoteFolder($("files-path-input").value.trim()));
+  $("files-btn-mkdir")?.addEventListener("click", async () => {
+    const name = window.prompt("Nombre de la nueva carpeta:");
+    if (!name || !name.trim()) return;
+    const sep = filesCurrentPath.includes("\\") ? "\\" : "/";
+    const full = filesCurrentPath ? (filesCurrentPath.replace(/[\\/]+$/, "") + sep + name.trim()) : name.trim();
+    try {
+      const r = await runFileCommandAndWait(filesDeviceId, "fs_mkdir", full);
+      if (r.status !== "completed") throw new Error(r.output || "No se pudo crear carpeta");
+      await browseRemoteFolder(filesCurrentPath);
+    } catch (err) {
+      $("files-alert").textContent = err.message;
+      $("files-alert").className = "alert error";
+    }
+  });
+  $("files-upload-input")?.addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (!file || !filesDeviceId) return;
+    if (file.size > 6 * 1024 * 1024) {
+      $("files-alert").textContent = "El archivo supera el límite de 6 MB para transferencia en segundo plano.";
+      $("files-alert").className = "alert error";
+      return;
+    }
+    $("files-alert").textContent = `Subiendo ${file.name} (${fmtBytesShort(file.size)})...`;
+    $("files-alert").className = "alert ok";
+    try {
+      const b64 = await new Promise((resolve, reject) => {
+        const rd = new FileReader();
+        rd.onload = () => resolve(String(rd.result || "").split(",")[1] || "");
+        rd.onerror = () => reject(new Error("No se pudo leer archivo local"));
+        rd.readAsDataURL(file);
+      });
+      const sep = filesCurrentPath.includes("\\") ? "\\" : "/";
+      const dest = filesCurrentPath ? (filesCurrentPath.replace(/[\\/]+$/, "") + sep + file.name) : file.name;
+      const r = await runFileCommandAndWait(filesDeviceId, "fs_upload", dest + "\n" + b64);
+      if (r.status !== "completed") throw new Error(r.output || "Error al subir archivo");
+      $("files-alert").textContent = `✓ Archivo «${file.name}» subido correctamente.`;
+      $("files-alert").className = "alert ok";
+      await browseRemoteFolder(filesCurrentPath);
+    } catch (err) {
+      $("files-alert").textContent = err.message;
+      $("files-alert").className = "alert error";
+    }
+  });
+
+  // === Feature #6: Soporte Rápido Live Queue + Sound Alert ===
+  let lastQueueWaiting = -1;
+  function playQueueChime() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1174, ctx.currentTime + 0.18);
+      gain.gain.setValueAtTime(0.14, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + 0.45);
+    } catch (_) {}
+  }
+
+  async function loadSupportQueue(renderModal) {
+    if (!session) return;
+    try {
+      const data = await api("/api/account/sr-queue");
+      const waiting = Number(data.waiting_count || 0);
+      const badge = $("sr-queue-badge");
+      if (badge) {
+        badge.textContent = String(waiting);
+        badge.style.display = waiting > 0 ? "inline-block" : "none";
+      }
+      if (lastQueueWaiting >= 0 && waiting > lastQueueWaiting) {
+        playQueueChime();
+        showPortalAlert(`🛎 Nuevo cliente esperando en Cola de Soporte Rápido (${waiting} en espera).`, "ok");
+      }
+      lastQueueWaiting = waiting;
+      if (!renderModal) return;
+      const wrap = $("srq-list");
+      if (!wrap) return;
+      wrap.replaceChildren();
+      const items = data.items || [];
+      if (!items.length) {
+        const p = document.createElement("p");
+        p.style.cssText = "text-align:center;color:var(--muted);padding:20px;font-size:13px;";
+        p.textContent = "No hay solicitudes en la cola de Soporte Rápido.";
+        wrap.append(p);
+        return;
+      }
+      for (const it of items) {
+        const card = document.createElement("div");
+        card.className = "device-card";
+        card.style.cssText = "padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;";
+        const left = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = `#${it.id} · ${it.client_name}`;
+        const meta = document.createElement("div");
+        meta.style.cssText = "font-size:12px;color:var(--muted);margin-top:2px;";
+        const stLabel = it.status === "waiting" ? "🟡 En espera" : it.status === "attending" ? "🔵 Atendiendo" : it.status === "done" ? "🟢 Resuelto" : "⚪ Cancelado";
+        meta.textContent = `${stLabel} · ${it.created_at ? new Date(it.created_at * 1000).toLocaleString("es-CL") : ""}` + (it.device_id ? ` · ID ${formatId(it.device_id)}` : "");
+        const prob = document.createElement("div");
+        prob.style.cssText = "font-size:13px;margin-top:4px;";
+        prob.textContent = it.client_problem || "(Sin descripción)";
+        left.append(title, meta, prob);
+
+        const acts = document.createElement("div");
+        acts.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+        if (it.status === "waiting") {
+          const attBtn = document.createElement("button");
+          attBtn.type = "button"; attBtn.className = "btn primary sm"; attBtn.textContent = "Atender";
+          attBtn.addEventListener("click", async () => {
+            await api(`/api/account/sr-queue/${it.id}/status`, { method: "POST", body: JSON.stringify({ status: "attending" }) });
+            if (it.device_id) {
+              $("qc-id").value = formatId(it.device_id);
+              $("modal-sr-queue").classList.add("hidden");
+            }
+            await loadSupportQueue(true);
+          });
+          acts.append(attBtn);
+        }
+        if (it.status === "waiting" || it.status === "attending") {
+          const doneBtn = document.createElement("button");
+          doneBtn.type = "button"; doneBtn.className = "btn sm"; doneBtn.textContent = "✓ Resuelto";
+          doneBtn.addEventListener("click", async () => {
+            await api(`/api/account/sr-queue/${it.id}/status`, { method: "POST", body: JSON.stringify({ status: "done" }) });
+            await loadSupportQueue(true);
+          });
+          acts.append(doneBtn);
+        }
+        card.append(left, acts);
+        wrap.append(card);
+      }
+    } catch (_) {}
+  }
+  $("btn-sr-queue")?.addEventListener("click", () => {
+    $("modal-sr-queue").classList.remove("hidden");
+    loadSupportQueue(true);
+  });
+  $("srq-refresh-btn")?.addEventListener("click", () => loadSupportQueue(true));
+
+  // === Feature #7: Self-Service Plan Renewal & Payments ===
+  async function loadUpgradePlans() {
+    $("upgrade-alert").className = "alert hidden";
+    try {
+      const data = await api("/api/account/payments/plans");
+      const grid = $("upgrade-plans-grid");
+      grid.replaceChildren();
+      if (!data.enabled) {
+        $("upgrade-alert").textContent = "La pasarela de pagos automática aún no ha sido activada por el administrador.";
+        $("upgrade-alert").className = "alert ok";
+      } else {
+        const prices = data.prices || {};
+        for (const [planName, amount] of Object.entries(prices)) {
+          const card = document.createElement("div");
+          card.className = "device-card";
+          card.style.cssText = "flex-direction:column;align-items:stretch;gap:8px;padding:14px;";
+          const h = document.createElement("strong");
+          h.textContent = planName;
+          const p = document.createElement("div");
+          p.style.cssText = "font-size:20px;font-weight:800;color:var(--primary);";
+          p.textContent = `${Number(amount).toLocaleString("es-CL")} ${data.currency || "CLP"}`;
+          const btn = document.createElement("button");
+          btn.type = "button"; btn.className = "btn primary sm"; btn.textContent = `Pagar con ${data.provider}`;
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try {
+              const res = await api("/api/account/payments/checkout", {
+                method: "POST",
+                body: JSON.stringify({ plan_name: planName }),
+              });
+              const ord = res.order || {};
+              $("upgrade-alert").textContent = `✓ Orden ${ord.external_ref} creada. Abriendo pasarela de pago...`;
+              $("upgrade-alert").className = "alert ok";
+              if (ord.checkout_url) window.open(ord.checkout_url, "_blank", "noopener");
+              await loadUpgradePlans();
+            } catch (err) {
+              $("upgrade-alert").textContent = translateError(err.message);
+              $("upgrade-alert").className = "alert error";
+            } finally {
+              btn.disabled = false;
+            }
+          });
+          card.append(h, p, btn);
+          grid.append(card);
+        }
+      }
+      const tbody = $("upgrade-orders-rows");
+      tbody.replaceChildren();
+      for (const o of data.orders || []) {
+        const tr = document.createElement("tr");
+        for (const v of [o.external_ref, o.plan_name, `${Math.round((o.amount_cents || 0) / 100)} ${o.currency}`, o.status === "paid" ? "Pagada ✓" : "Pendiente"]) {
+          const td = document.createElement("td"); td.textContent = v; tr.append(td);
+        }
+        tbody.append(tr);
+      }
+    } catch (err) {
+      $("upgrade-alert").textContent = translateError(err.message);
+      $("upgrade-alert").className = "alert error";
+    }
+  }
+  $("btn-upgrade-plan")?.addEventListener("click", () => {
+    $("modal-upgrade").classList.remove("hidden");
+    loadUpgradePlans();
+  });
+
+  // Poll Soporte Rápido queue every 15s for live sound notifications
+  setInterval(() => {
+    if (session && !document.hidden) loadSupportQueue(false);
+  }, 15000);
 
   // AdminLTE v4 Theme & Sidebar Controls
   (function initPortalLteChrome() {

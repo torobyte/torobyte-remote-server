@@ -117,6 +117,7 @@ class AdminController {
   AdminHttpResponse HandleMigration(const AdminHttpRequest& request, bool token_only_route);
   AdminHttpResponse HandleSessionReports(const AdminHttpRequest& request);
   AdminHttpResponse HandleAlerts(const AdminHttpRequest& request);
+  AdminHttpResponse HandlePayments(const AdminHttpRequest& request);
 
   bool IsAuthorized(const AdminHttpRequest& request);
   bool ValidateMigrationToken(const std::string& candidate, bool consume);

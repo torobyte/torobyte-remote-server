@@ -453,7 +453,73 @@ void AccountStore::InitSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_ae_created ON alert_events(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_ae_device ON alert_events(device_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS saved_scripts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL DEFAULT 0,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      os_target TEXT NOT NULL DEFAULT 'all',
+      command_type TEXT NOT NULL DEFAULT 'shell',
+      command_text TEXT NOT NULL,
+      is_builtin INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_scripts_user ON saved_scripts(user_id);
+
+    CREATE TABLE IF NOT EXISTS sr_support_queue (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER NOT NULL,
+      slug TEXT NOT NULL,
+      client_name TEXT NOT NULL,
+      client_problem TEXT NOT NULL DEFAULT '',
+      device_id TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'waiting',
+      created_at INTEGER NOT NULL,
+      attended_at INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_srq_owner ON sr_support_queue(owner_user_id, status, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS payment_config (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      provider TEXT NOT NULL DEFAULT 'none',
+      enabled INTEGER NOT NULL DEFAULT 0,
+      public_key TEXT NOT NULL DEFAULT '',
+      access_token_enc TEXT NOT NULL DEFAULT '',
+      webhook_secret_enc TEXT NOT NULL DEFAULT '',
+      currency TEXT NOT NULL DEFAULT 'CLP',
+      plan_prices_json TEXT NOT NULL DEFAULT '{"Starter":9900,"Pro":24900,"Enterprise":59900,"De por vida":249000}',
+      auto_activate INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL DEFAULT 0
+    );
+    INSERT OR IGNORE INTO payment_config(id) VALUES(1);
+
+    CREATE TABLE IF NOT EXISTS payment_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      username TEXT NOT NULL DEFAULT '',
+      plan_name TEXT NOT NULL DEFAULT 'Pro',
+      amount_cents INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'CLP',
+      provider TEXT NOT NULL DEFAULT '',
+      external_ref TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'pending',
+      checkout_url TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      paid_at INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_po_created ON payment_orders(created_at DESC);
   )SQL");
+  sqlite3_exec(db_, "ALTER TABLE device_telemetry ADD COLUMN mac_address TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE device_telemetry ADD COLUMN subnet_broadcast TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE session_reports ADD COLUMN csat_rating INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE session_reports ADD COLUMN csat_comment TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE session_reports ADD COLUMN csat_at INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN custom_domain TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE backup_settings ADD COLUMN send_to_telegram INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE backup_settings ADD COLUMN send_to_email INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN expiry_notified_7d INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN expiry_notified_1d INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   PurgeExpiredChatLocked();
 }
 
@@ -1069,7 +1135,8 @@ BackupConfig AccountStore::GetBackupConfig() const {
   StmtGuard g;
   const char* sql = R"SQL(
     SELECT enabled, protocol, host, port, username, password_enc, remote_dir,
-           schedule_hour, last_run_at, last_status, last_message, last_filename
+           schedule_hour, last_run_at, last_status, last_message, last_filename,
+           send_to_telegram, send_to_email
     FROM backup_settings WHERE id = 1;
   )SQL";
   if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) {
@@ -1092,6 +1159,8 @@ BackupConfig AccountStore::GetBackupConfig() const {
     cfg.last_status = ColumnText(g.stmt, 9);
     cfg.last_message = ColumnText(g.stmt, 10);
     cfg.last_filename = ColumnText(g.stmt, 11);
+    cfg.send_to_telegram = sqlite3_column_int(g.stmt, 12) != 0;
+    cfg.send_to_email = sqlite3_column_int(g.stmt, 13) != 0;
   }
   return cfg;
 }
@@ -1123,7 +1192,7 @@ bool AccountStore::SaveBackupConfig(const BackupConfig& raw, bool keep_password,
     if (error) *error = "invalid_ftp_fields";
     return false;
   }
-  if (raw.enabled && host.empty()) {
+  if (raw.enabled && host.empty() && !raw.send_to_telegram && !raw.send_to_email) {
     if (error) *error = "ftp_host_required";
     return false;
   }
@@ -1134,7 +1203,8 @@ bool AccountStore::SaveBackupConfig(const BackupConfig& raw, bool keep_password,
     if (sqlite3_prepare_v2(
             db_,
             "UPDATE backup_settings SET enabled = ?, protocol = ?, host = ?, "
-            "port = ?, username = ?, remote_dir = ?, schedule_hour = ? WHERE id = 1;",
+            "port = ?, username = ?, remote_dir = ?, schedule_hour = ?, "
+            "send_to_telegram = ?, send_to_email = ? WHERE id = 1;",
             -1, &g.stmt, nullptr) != SQLITE_OK) {
       if (error) *error = "db_error";
       return false;
@@ -1146,13 +1216,15 @@ bool AccountStore::SaveBackupConfig(const BackupConfig& raw, bool keep_password,
     sqlite3_bind_text(g.stmt, 5, username.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(g.stmt, 6, remote_dir.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_int(g.stmt, 7, raw.schedule_hour);
+    sqlite3_bind_int(g.stmt, 8, raw.send_to_telegram ? 1 : 0);
+    sqlite3_bind_int(g.stmt, 9, raw.send_to_email ? 1 : 0);
   } else {
     const std::string enc_pw = EncryptSecret(raw.password);
     if (sqlite3_prepare_v2(
             db_,
             "UPDATE backup_settings SET enabled = ?, protocol = ?, host = ?, "
-            "port = ?, username = ?, password_enc = ?, remote_dir = ?, schedule_hour = ? "
-            "WHERE id = 1;",
+            "port = ?, username = ?, password_enc = ?, remote_dir = ?, schedule_hour = ?, "
+            "send_to_telegram = ?, send_to_email = ? WHERE id = 1;",
             -1, &g.stmt, nullptr) != SQLITE_OK) {
       if (error) *error = "db_error";
       return false;
@@ -1165,6 +1237,8 @@ bool AccountStore::SaveBackupConfig(const BackupConfig& raw, bool keep_password,
     sqlite3_bind_text(g.stmt, 6, enc_pw.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(g.stmt, 7, remote_dir.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_int(g.stmt, 8, raw.schedule_hour);
+    sqlite3_bind_int(g.stmt, 9, raw.send_to_telegram ? 1 : 0);
+    sqlite3_bind_int(g.stmt, 10, raw.send_to_email ? 1 : 0);
   }
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
@@ -2001,7 +2075,7 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
           db_,
           "SELECT brand_name, tagline, primary_color, accent_color, logo_url, "
           "support_email, support_url, download_win_url, download_mac_url, footer_text, "
-          "guest_session_limit_seconds, updated_at "
+          "guest_session_limit_seconds, updated_at, custom_domain "
           "FROM branding_settings WHERE id = 1;",
           -1, &g.stmt, nullptr) == SQLITE_OK &&
       sqlite3_step(g.stmt) == SQLITE_ROW) {
@@ -2022,6 +2096,7 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
     cfg.guest_session_limit_seconds =
         std::clamp(sqlite3_column_int(g.stmt, 10), 0, 86400);
     cfg.updated_at = sqlite3_column_int64(g.stmt, 11);
+    cfg.custom_domain = ColumnText(g.stmt, 12);
   }
   return cfg;
 }
@@ -2041,6 +2116,7 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   const std::string dwin = Trim(in.download_win_url).substr(0, 300);
   const std::string dmac = Trim(in.download_mac_url).substr(0, 300);
   const std::string footer = Trim(in.footer_text).substr(0, 160);
+  const std::string cdomain = Trim(in.custom_domain).substr(0, 160);
   const int guest_limit = std::clamp(in.guest_session_limit_seconds, 0, 86400);
 
   std::lock_guard<std::mutex> lock(mutex_);
@@ -2049,14 +2125,15 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
           db_,
           "INSERT INTO branding_settings(id, brand_name, tagline, primary_color, accent_color, "
           "logo_url, support_email, support_url, download_win_url, download_mac_url, footer_text, "
-          "guest_session_limit_seconds, updated_at) "
-          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+          "custom_domain, guest_session_limit_seconds, updated_at) "
+          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
           "ON CONFLICT(id) DO UPDATE SET "
           "brand_name=excluded.brand_name, tagline=excluded.tagline, "
           "primary_color=excluded.primary_color, accent_color=excluded.accent_color, "
           "logo_url=excluded.logo_url, support_email=excluded.support_email, "
           "support_url=excluded.support_url, download_win_url=excluded.download_win_url, "
           "download_mac_url=excluded.download_mac_url, footer_text=excluded.footer_text, "
+          "custom_domain=excluded.custom_domain, "
           "guest_session_limit_seconds=excluded.guest_session_limit_seconds, "
           "updated_at=excluded.updated_at;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
@@ -2073,8 +2150,9 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   sqlite3_bind_text(g.stmt, 8, dwin.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 9, dmac.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 10, footer.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int(g.stmt, 11, guest_limit);
-  sqlite3_bind_int64(g.stmt, 12, NowSeconds());
+  sqlite3_bind_text(g.stmt, 11, cdomain.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(g.stmt, 12, guest_limit);
+  sqlite3_bind_int64(g.stmt, 13, NowSeconds());
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return false;

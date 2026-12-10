@@ -543,6 +543,8 @@
                 <div><dt>Sistema / Kernel</dt><dd id="resource-os">—</dd></div>
                 <div><dt>Uptime servicio Torobyte</dt><dd id="resource-proc-uptime">—</dd></div>
                 <div><dt>Versión del servidor</dt><dd id="resource-version">—</dd></div>
+                <div><dt>Certificado SSL (días restantes)</dt><dd id="resource-ssl-days">—</dd></div>
+                <div><dt>Dominio / Vencimiento SSL</dt><dd id="resource-ssl-info">—</dd></div>
               </dl>
             </section>
           </div>
@@ -587,6 +589,7 @@
               <p class="section-description">Resumen ejecutivo de licencias activas, ingresos mensuales recurrentes (MRR), capacidad de equipos y actividad de clientes.</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="commercial-send-reminders" type="button">🔔 Enviar avisos 7d / 1d</button>
               <a href="/admin/accounts" class="btn-link primary">+ Nueva licencia</a>
               <button id="commercial-refresh" type="button">Actualizar</button>
             </div>
@@ -638,6 +641,82 @@
               <div id="commercial-expiring" class="alert-list"></div>
             </section>
           </div>
+          <div class="saas-split-grid">
+            <section class="panel lte-card-success">
+              <div class="section-heading">
+                <h2>Pasarela de Pagos (MercadoPago / Flow / PayPal)</h2>
+              </div>
+              <form id="payment-config-form" class="commercial-grid-form">
+                <label>
+                  <span>Estado pasarela</span>
+                  <select id="pay-enabled">
+                    <option value="0">Desactivada</option>
+                    <option value="1">Activada</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Proveedor</span>
+                  <select id="pay-provider">
+                    <option value="none">Ninguno</option>
+                    <option value="mercadopago">MercadoPago</option>
+                    <option value="flow">Flow (Chile)</option>
+                    <option value="paypal">PayPal</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Moneda</span>
+                  <select id="pay-currency">
+                    <option value="CLP">CLP</option>
+                    <option value="USD">USD</option>
+                    <option value="EUR">EUR</option>
+                    <option value="MXN">MXN</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Auto-activar plan al pagar</span>
+                  <select id="pay-auto-activate">
+                    <option value="1">Sí (automático por webhook)</option>
+                    <option value="0">Manual</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Public Key / Client ID</span>
+                  <input id="pay-public-key" placeholder="APP_USR-... o Client ID">
+                </label>
+                <label>
+                  <span>Access Token / API Key (vacío = mantener)</span>
+                  <input id="pay-access-token" type="password" autocomplete="new-password" placeholder="Token privado">
+                </label>
+                <label>
+                  <span>Webhook Secret (vacío = mantener)</span>
+                  <input id="pay-webhook-secret" type="password" autocomplete="new-password" placeholder="Clave secreta webhook">
+                </label>
+                <label style="grid-column:1 / -1;">
+                  <span>Precios por plan (JSON)</span>
+                  <input id="pay-prices-json" value='{"Starter":9900,"Pro":24900,"Enterprise":59900,"De por vida":249000}'>
+                </label>
+                <div style="grid-column:1 / -1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <button type="submit" class="primary">Guardar pasarela de pagos</button>
+                  <span id="pay-status" role="status"></span>
+                </div>
+                <div id="pay-error" class="error" role="alert" style="grid-column:1 / -1;"></div>
+              </form>
+            </section>
+            <section class="panel lte-card-info">
+              <div class="section-heading">
+                <h2>Órdenes y Renovaciones</h2>
+                <button id="pay-orders-refresh" type="button">Actualizar</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Ref</th><th>Usuario</th><th>Plan</th><th>Monto</th><th>Estado</th><th>Acción</th></tr>
+                  </thead>
+                  <tbody id="pay-orders-rows"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
           <section class="panel">
             <div class="section-heading">
               <h2>Actividad Reciente del Servidor</h2>
@@ -681,6 +760,7 @@
                 <label><span>URL descarga Windows (opcional, vacío = GitHub Releases)</span><input id="brand-win-url" maxlength="300" placeholder="https://..."></label>
                 <label><span>URL descarga macOS (opcional, vacío = GitHub Releases)</span><input id="brand-mac-url" maxlength="300" placeholder="https://..."></label>
                 <label><span>Texto pie de página</span><input id="brand-footer" maxlength="160" placeholder="Torobyte Servicios Informáticos"></label>
+                <label><span>Dominio personalizado (Marca Blanca)</span><input id="brand-custom-domain" maxlength="160" placeholder="ej: remoto.tuempresa.com"></label>
                 <div style="margin-top:8px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);">
                   <label style="margin:0;">
                     <span>Tiempo máximo de sesión sin cuenta de técnico (segundos)</span>
@@ -948,6 +1028,7 @@
                     <th>Equipo</th>
                     <th>Duración</th>
                     <th>Origen / Modo</th>
+                    <th>CSAT</th>
                     <th>Notas de cierre</th>
                     <th>Acción</th>
                   </tr>
@@ -1065,6 +1146,7 @@
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button id="backup-download-btn" type="button" data-i18n="Download backup (.tar.gz)">Download backup (.tar.gz)</button>
+              <button id="backup-run-notify-btn" type="button">📨 Enviar a Telegram / Correo</button>
               <button id="backup-run-ftp-btn" type="button" class="primary" data-i18n="Send backup to FTP now">Send backup to FTP now</button>
             </div>
           </div>
@@ -1120,6 +1202,14 @@
               <label>
                 <span data-i18n="Daily hour (UTC 0–23)">Daily hour (UTC 0–23)</span>
                 <input id="backup-hour" type="number" min="0" max="23" value="3">
+              </label>
+              <label style="flex-direction:row;align-items:center;gap:8px;">
+                <input id="backup-send-telegram" type="checkbox">
+                <span>Enviar archivo .tar.gz diario a Telegram (usa bot de Alertas)</span>
+              </label>
+              <label style="flex-direction:row;align-items:center;gap:8px;">
+                <input id="backup-send-email" type="checkbox">
+                <span>Enviar aviso diario de respaldo por Correo SMTP</span>
               </label>
               <button id="backup-save-btn" type="submit" class="primary" data-i18n="Save FTP settings">Save FTP settings</button>
             </form>

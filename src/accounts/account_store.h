@@ -50,6 +50,7 @@ struct BrandingConfig {
   std::string download_win_url;
   std::string download_mac_url;
   std::string footer_text = "Torobyte Servicios Informáticos";
+  std::string custom_domain;
   int guest_session_limit_seconds = 60;  // 0 = ilimitado
   int64_t updated_at = 0;
 };
@@ -136,6 +137,8 @@ struct BackupConfig {
   bool has_password = false;
   std::string remote_dir = "/torobyte-backups";
   int schedule_hour = 3;
+  bool send_to_telegram = false;
+  bool send_to_email = false;
   int64_t last_run_at = 0;
   std::string last_status;
   std::string last_message;
@@ -175,6 +178,9 @@ struct SessionReportRecord {
   int64_t duration_seconds = 0;
   std::string notes;
   std::string status = "active";  // active, completed
+  int csat_rating = 0;            // 0 = sin calificar, 1..5 estrellas
+  std::string csat_comment;
+  int64_t csat_at = 0;
 };
 
 struct SessionReportFilter {
@@ -202,7 +208,74 @@ struct DeviceTelemetryRecord {
   int64_t uptime_seconds = 0;
   std::string logged_user;
   std::string ip_local;
+  std::string mac_address;
+  std::string subnet_broadcast;
   int64_t updated_at = 0;
+};
+
+struct SavedScriptRecord {
+  int64_t id = 0;
+  int64_t user_id = 0;
+  std::string name;
+  std::string description;
+  std::string os_target = "all";       // windows, macos, linux, all
+  std::string command_type = "shell";  // shell, powershell, bash
+  std::string command_text;
+  bool is_builtin = false;
+  int64_t created_at = 0;
+};
+
+struct SupportQueueItem {
+  int64_t id = 0;
+  int64_t owner_user_id = 0;
+  std::string slug;
+  std::string client_name;
+  std::string client_problem;
+  std::string device_id;
+  std::string status = "waiting";  // waiting, attending, done, cancelled
+  int64_t created_at = 0;
+  int64_t attended_at = 0;
+};
+
+struct ExpiryReminderAccount {
+  int64_t user_id = 0;
+  std::string username;
+  std::string display_name;
+  std::string company_name;
+  std::string plan_name;
+  int64_t expires_at = 0;
+  int days_remaining = 0;
+  int reminder_level = 0;  // 7 or 1
+};
+
+struct PaymentGatewayConfig {
+  std::string provider = "none";  // none, mercadopago, flow, paypal
+  bool enabled = false;
+  std::string public_key;
+  std::string access_token;
+  bool has_access_token = false;
+  std::string webhook_secret;
+  bool has_webhook_secret = false;
+  std::string currency = "CLP";
+  std::string plan_prices_json =
+      "{\"Starter\":9900,\"Pro\":24900,\"Enterprise\":59900,\"De por vida\":249000}";
+  bool auto_activate = true;
+  int64_t updated_at = 0;
+};
+
+struct PaymentOrderRecord {
+  int64_t id = 0;
+  int64_t user_id = 0;
+  std::string username;
+  std::string plan_name;
+  int64_t amount_cents = 0;
+  std::string currency = "CLP";
+  std::string provider;
+  std::string external_ref;
+  std::string status = "pending";  // pending, paid, failed
+  std::string checkout_url;
+  int64_t created_at = 0;
+  int64_t paid_at = 0;
 };
 
 struct RemoteCommandRecord {
@@ -445,6 +518,48 @@ class AccountStore {
       const std::string& my_id, const std::string& peer_id,
       int64_t since_id, int limit = 200);
   void PurgeExpiredChat();
+
+  // Feature #2: Script Library & Batch Folder Device Listing
+  std::vector<SavedScriptRecord> ListScripts(int64_t user_id) const;
+  std::optional<SavedScriptRecord> CreateScript(
+      int64_t user_id, const std::string& name, const std::string& description,
+      const std::string& os_target, const std::string& command_type,
+      const std::string& command_text, std::string* error);
+  bool DeleteScript(int64_t user_id, int64_t script_id, std::string* error);
+  std::vector<AccountSavedDevice> ListFolderDevicesForUser(
+      int64_t user_id, int64_t folder_id, bool require_edit,
+      std::string* error) const;
+  std::vector<AccountSavedDevice> FindPeerDevicesInSameFolders(
+      int64_t user_id, const std::string& target_device_id) const;
+
+  // Feature #6: Soporte Rápido Queue & CSAT
+  std::optional<SupportQueueItem> EnqueueSupportRequest(
+      const std::string& slug, const std::string& client_name,
+      const std::string& client_problem, const std::string& device_id,
+      std::string* error);
+  std::vector<SupportQueueItem> ListSupportQueue(int64_t owner_user_id,
+                                                 int limit = 60) const;
+  bool UpdateSupportQueueStatus(int64_t owner_user_id, int64_t item_id,
+                                const std::string& status, std::string* error);
+  bool SubmitSessionCsat(const std::string& session_uid, int rating,
+                         const std::string& comment, std::string* error);
+
+  // Feature #7: License Expiry Reminders & Payment Gateways
+  std::vector<ExpiryReminderAccount> ListAccountsNeedingExpiryReminder() const;
+  void MarkAccountExpiryNotified(int64_t user_id, int level);
+  PaymentGatewayConfig GetPaymentConfig() const;
+  bool SavePaymentConfig(const PaymentGatewayConfig& cfg, bool keep_access_token,
+                         bool keep_webhook_secret, std::string* error);
+  std::optional<PaymentOrderRecord> CreatePaymentOrder(
+      int64_t user_id, const std::string& username,
+      const std::string& plan_name, int64_t amount_cents,
+      const std::string& currency, const std::string& provider,
+      const std::string& external_ref, const std::string& checkout_url,
+      std::string* error);
+  std::vector<PaymentOrderRecord> ListPaymentOrders(int64_t restrict_user_id,
+                                                    int limit = 100) const;
+  bool CompletePaymentOrder(const std::string& external_ref,
+                            std::string* summary_out, std::string* error);
 
   static std::string NormalizeUsername(const std::string& raw);
   static bool ValidUsername(const std::string& normalized);

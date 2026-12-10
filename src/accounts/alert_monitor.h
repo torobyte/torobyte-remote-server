@@ -21,10 +21,13 @@ class AlertMonitor {
 
   // Sends an immediate test alert through all configured channels.
   bool SendTestAlert(std::string* summary_out);
+  // Checks and sends 7-day / 1-day license expiry reminders immediately.
+  int SendExpiryRemindersNow(std::string* summary_out);
 
  private:
   void WorkerLoop();
   void CheckCriticalDevicesOnce();
+  void CheckExpiringLicensesOnce();
   std::string DispatchChannels(const AlertConfig& cfg,
                                const std::string& title,
                                const std::string& body,

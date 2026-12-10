@@ -637,7 +637,8 @@ std::vector<SessionReportRecord> AccountStore::ListSessionReports(
   std::string sql =
       "SELECT id, session_uid, user_id, username, display_name, company_name, "
       "folder_name, device_id, device_name, source, view_only, started_at, "
-      "ended_at, duration_seconds, notes, status FROM session_reports WHERE 1=1";
+      "ended_at, duration_seconds, notes, status, csat_rating, csat_comment, csat_at "
+      "FROM session_reports WHERE 1=1";
   if (f.from_ts > 0) sql += " AND started_at >= ?";
   if (f.to_ts > 0) sql += " AND started_at <= ?";
   if (!f.company_name.empty()) sql += " AND (LOWER(company_name) LIKE LOWER(?) OR LOWER(folder_name) LIKE LOWER(?))";
@@ -692,6 +693,9 @@ std::vector<SessionReportRecord> AccountStore::ListSessionReports(
     r.duration_seconds = sqlite3_column_int64(g.stmt, 13);
     r.notes = ColumnText(g.stmt, 14);
     r.status = ColumnText(g.stmt, 15);
+    r.csat_rating = sqlite3_column_int(g.stmt, 16);
+    r.csat_comment = ColumnText(g.stmt, 17);
+    r.csat_at = sqlite3_column_int64(g.stmt, 18);
     rows.push_back(std::move(r));
   }
   return rows;
@@ -702,7 +706,7 @@ std::string AccountStore::BuildSessionReportsCsv(
   std::ostringstream out;
   // UTF-8 BOM for clean Excel compatibility in Spanish
   out << "\xEF\xBB\xBF";
-  out << "ID,Inicio (UTC),Fin (UTC),Duracion (HH:MM:SS),Duracion (min),Tecnico,Usuario,Empresa,Carpeta,Equipo,ID Equipo,Origen,Modo,Estado,Notas de cierre\r\n";
+  out << "ID,Inicio (UTC),Fin (UTC),Duracion (HH:MM:SS),Duracion (min),Tecnico,Usuario,Empresa,Carpeta,Equipo,ID Equipo,Origen,Modo,Estado,Notas de cierre,Calificacion CSAT,Comentario CSAT\r\n";
   for (const auto& r : rows) {
     const double mins = static_cast<double>(r.duration_seconds) / 60.0;
     std::ostringstream mins_s;
@@ -721,7 +725,9 @@ std::string AccountStore::BuildSessionReportsCsv(
         << CsvEscape(r.source) << ","
         << (r.view_only ? "Solo ver" : "Control total") << ","
         << (r.status == "completed" ? "Finalizada" : "Activa") << ","
-        << CsvEscape(r.notes) << "\r\n";
+        << CsvEscape(r.notes) << ","
+        << (r.csat_rating > 0 ? std::to_string(r.csat_rating) + "/5" : "") << ","
+        << CsvEscape(r.csat_comment) << "\r\n";
   }
   return out.str();
 }
@@ -741,8 +747,8 @@ bool AccountStore::UpsertDeviceTelemetry(const DeviceTelemetryRecord& raw,
           "INSERT INTO device_telemetry("
           "device_id, hostname, os_name, os_version, app_version, cpu_percent, "
           "ram_used_mb, ram_total_mb, disk_used_gb, disk_total_gb, uptime_seconds, "
-          "logged_user, ip_local, updated_at) "
-          "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+          "logged_user, ip_local, mac_address, subnet_broadcast, updated_at) "
+          "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
           "ON CONFLICT(device_id) DO UPDATE SET "
           "hostname=excluded.hostname, os_name=excluded.os_name, "
           "os_version=excluded.os_version, app_version=excluded.app_version, "
@@ -750,6 +756,8 @@ bool AccountStore::UpsertDeviceTelemetry(const DeviceTelemetryRecord& raw,
           "ram_total_mb=excluded.ram_total_mb, disk_used_gb=excluded.disk_used_gb, "
           "disk_total_gb=excluded.disk_total_gb, uptime_seconds=excluded.uptime_seconds, "
           "logged_user=excluded.logged_user, ip_local=excluded.ip_local, "
+          "mac_address=CASE WHEN excluded.mac_address != '' THEN excluded.mac_address ELSE device_telemetry.mac_address END, "
+          "subnet_broadcast=CASE WHEN excluded.subnet_broadcast != '' THEN excluded.subnet_broadcast ELSE device_telemetry.subnet_broadcast END, "
           "updated_at=excluded.updated_at;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
@@ -768,7 +776,9 @@ bool AccountStore::UpsertDeviceTelemetry(const DeviceTelemetryRecord& raw,
   sqlite3_bind_int64(g.stmt, 11, std::max<int64_t>(0, raw.uptime_seconds));
   sqlite3_bind_text(g.stmt, 12, raw.logged_user.substr(0, 80).c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 13, raw.ip_local.substr(0, 64).c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int64(g.stmt, 14, now);
+  sqlite3_bind_text(g.stmt, 14, raw.mac_address.substr(0, 32).c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 15, raw.subnet_broadcast.substr(0, 64).c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 16, now);
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return false;
@@ -786,7 +796,8 @@ std::optional<DeviceTelemetryRecord> AccountStore::GetDeviceTelemetry(
           db_,
           "SELECT device_id, hostname, os_name, os_version, app_version, cpu_percent, "
           "ram_used_mb, ram_total_mb, disk_used_gb, disk_total_gb, uptime_seconds, "
-          "logged_user, ip_local, updated_at FROM device_telemetry WHERE device_id = ?;",
+          "logged_user, ip_local, mac_address, subnet_broadcast, updated_at "
+          "FROM device_telemetry WHERE device_id = ?;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     return std::nullopt;
   }
@@ -806,7 +817,9 @@ std::optional<DeviceTelemetryRecord> AccountStore::GetDeviceTelemetry(
   r.uptime_seconds = sqlite3_column_int64(g.stmt, 10);
   r.logged_user = ColumnText(g.stmt, 11);
   r.ip_local = ColumnText(g.stmt, 12);
-  r.updated_at = sqlite3_column_int64(g.stmt, 13);
+  r.mac_address = ColumnText(g.stmt, 13);
+  r.subnet_broadcast = ColumnText(g.stmt, 14);
+  r.updated_at = sqlite3_column_int64(g.stmt, 15);
   return r;
 }
 
@@ -818,7 +831,7 @@ std::map<std::string, DeviceTelemetryRecord> AccountStore::GetAllTelemetryMap() 
           db_,
           "SELECT device_id, hostname, os_name, os_version, app_version, cpu_percent, "
           "ram_used_mb, ram_total_mb, disk_used_gb, disk_total_gb, uptime_seconds, "
-          "logged_user, ip_local, updated_at FROM device_telemetry;",
+          "logged_user, ip_local, mac_address, subnet_broadcast, updated_at FROM device_telemetry;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     return out;
   }
@@ -837,7 +850,9 @@ std::map<std::string, DeviceTelemetryRecord> AccountStore::GetAllTelemetryMap() 
     r.uptime_seconds = sqlite3_column_int64(g.stmt, 10);
     r.logged_user = ColumnText(g.stmt, 11);
     r.ip_local = ColumnText(g.stmt, 12);
-    r.updated_at = sqlite3_column_int64(g.stmt, 13);
+    r.mac_address = ColumnText(g.stmt, 13);
+    r.subnet_broadcast = ColumnText(g.stmt, 14);
+    r.updated_at = sqlite3_column_int64(g.stmt, 15);
     out[r.device_id] = std::move(r);
   }
   return out;
@@ -853,14 +868,19 @@ std::optional<RemoteCommandRecord> AccountStore::CreateRemoteCommand(
     return std::nullopt;
   }
   const std::string cmd_type = Trim(raw_cmd_type);
-  static const std::array<const char*, 6> kAllowed = {
-      "remote_update", "diag_ping", "diag_net",
-      "diag_sysinfo", "diag_processes", "shell"};
+  static const std::array<const char*, 15> kAllowed = {
+      "remote_update", "diag_ping", "diag_net", "diag_sysinfo",
+      "diag_processes", "shell", "powershell", "bash", "script",
+      "wake_on_lan", "fs_list", "fs_download", "fs_upload",
+      "fs_mkdir", "fs_delete"};
   if (std::find(kAllowed.begin(), kAllowed.end(), cmd_type) == kAllowed.end()) {
     if (error) *error = "invalid_command_type";
     return std::nullopt;
   }
-  const std::string arg = Trim(raw_arg).substr(0, 500);
+  const size_t max_arg = (cmd_type == "fs_upload") ? (12 * 1024 * 1024) : 4096;
+  const std::string arg = (cmd_type == "fs_upload")
+                              ? raw_arg.substr(0, max_arg)
+                              : Trim(raw_arg).substr(0, max_arg);
   const int64_t now = NowSeconds();
   std::lock_guard<std::mutex> lock(mutex_);
   StmtGuard g;
@@ -949,7 +969,7 @@ bool AccountStore::CompleteRemoteCommand(int64_t command_id,
                                          int exit_code, std::string* error) {
   const std::string dev_id = NormalizeDeviceId(raw_device_id);
   const std::string st = (raw_status == "failed") ? "failed" : "completed";
-  const std::string clipped = output.substr(0, 32768);
+  const std::string clipped = output.substr(0, 12 * 1024 * 1024);
   std::lock_guard<std::mutex> lock(mutex_);
   StmtGuard g;
   if (sqlite3_prepare_v2(

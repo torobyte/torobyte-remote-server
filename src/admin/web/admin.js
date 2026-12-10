@@ -376,7 +376,7 @@
         if (!cnt) {
           const tr = document.createElement('tr');
           const td = document.createElement('td');
-          td.colSpan = 8;
+          td.colSpan = 9;
           td.className = 'muted';
           td.textContent = 'No hay sesiones registradas para este filtro.';
           tr.append(td);
@@ -386,6 +386,9 @@
         for (const r of lastReportRows) {
           const tr = document.createElement('tr');
           const dStr = r.started_at ? new Date(r.started_at * 1000).toLocaleString() : '—';
+          const csatTxt = r.csat_rating > 0
+            ? ('★'.repeat(r.csat_rating) + '☆'.repeat(5 - r.csat_rating) + (r.csat_comment ? ' · ' + r.csat_comment : ''))
+            : '—';
           const cells = [
             dStr,
             `${r.display_name || r.username} (@${r.username})`,
@@ -393,6 +396,7 @@
             `${r.device_name || r.device_id} (${r.device_id})`,
             formatDurationShort(r.duration_seconds),
             `${r.source || 'desktop'} · ${r.view_only ? 'Solo ver' : 'Control'}`,
+            csatTxt,
             r.notes || '—'
           ];
           for (const txt of cells) {
@@ -772,7 +776,7 @@
       loadRuntimeSettings();
       if (currentPage === 'about') loadUpdate();
       if (currentPage === 'announcements') loadAnnouncements();
-      if (currentPage === 'commercial') loadCommercial();
+      if (currentPage === 'commercial') { loadCommercial(); loadPayments(); }
       if (currentPage === 'accounts') loadAccounts();
       if (currentPage === 'branding') loadBranding();
       if (currentPage === 'audit') loadAudit();
@@ -1549,6 +1553,19 @@
       display('hostname', data?.hostname || '—');
       display('os', data?.os_name ? `${data.os_name} ${data.kernel_release || ''} (${data.arch || ''})` : '—');
       display('version', data?.server_version || '—');
+      if (Number.isFinite(data?.ssl_days_remaining)) {
+        const d = data.ssl_days_remaining;
+        const sslEl = document.getElementById('resource-ssl-days');
+        if (sslEl) {
+          sslEl.textContent = `${d} días` + (d <= 15 ? ' ⚠️' : ' ✓');
+          sslEl.style.color = d <= 7 ? '#dc3545' : d <= 20 ? '#d97706' : '#198754';
+          sslEl.style.fontWeight = '700';
+        }
+        display('ssl-info', `${data.ssl_subject || 'TLS'} · vence ${data.ssl_expires_utc || '—'}`);
+      } else {
+        display('ssl-days', '—');
+        display('ssl-info', '—');
+      }
 
       setText('res-kpi-cpu', cpuPct !== null ? `${number(cpuPct, 1)}%` : '—');
       setText('res-kpi-cpu-sub', `${Number.isFinite(data?.cpu_cores) ? data.cpu_cores + ' vCPU' : '—'} · Load ${Number.isFinite(data?.load_1m) ? number(data.load_1m, 2) : '—'}`);
@@ -3470,6 +3487,8 @@
         document.getElementById('brand-win-url').value = b.download_win_url || '';
         document.getElementById('brand-mac-url').value = b.download_mac_url || '';
         document.getElementById('brand-footer').value = b.footer_text || '';
+        const cdEl = document.getElementById('brand-custom-domain');
+        if (cdEl) cdEl.value = b.custom_domain || '';
         const guestInput = document.getElementById('brand-guest-limit');
         if (guestInput) guestInput.value = String(b.guest_session_limit_seconds ?? 60);
         updateBrandingPreview();
@@ -3524,6 +3543,7 @@
             download_win_url: document.getElementById('brand-win-url').value.trim(),
             download_mac_url: document.getElementById('brand-mac-url').value.trim(),
             footer_text: document.getElementById('brand-footer').value.trim(),
+            custom_domain: document.getElementById('brand-custom-domain')?.value.trim() || '',
             guest_session_limit_seconds: Math.max(0, Math.min(86400, parseInt(document.getElementById('brand-guest-limit')?.value ?? '60', 10) || 0))
           })
         });
@@ -3636,6 +3656,10 @@
           : 'Contraseña del usuario FTP';
         bkpEl('dir').value = c.remote_dir || '/torobyte-backups';
         bkpEl('hour').value = String(c.schedule_hour ?? 3);
+        const tgCb = bkpEl('send-telegram');
+        if (tgCb) tgCb.checked = Boolean(c.send_to_telegram);
+        const emCb = bkpEl('send-email');
+        if (emCb) emCb.checked = Boolean(c.send_to_email);
         bkpEl('last-status').textContent = c.last_status === 'ok' ? 'Correcto' : c.last_status === 'error' ? 'Error' : '—';
         bkpEl('last-time').textContent = c.last_run_at ? new Date(c.last_run_at * 1000).toLocaleString(locale()) : '—';
         bkpEl('last-file').textContent = c.last_filename || '—';
@@ -3667,7 +3691,9 @@
             password: pw,
             keep_password: pw === '',
             remote_dir: bkpEl('dir').value.trim() || '/torobyte-backups',
-            schedule_hour: Number(bkpEl('hour').value) || 0
+            schedule_hour: Number(bkpEl('hour').value) || 0,
+            send_to_telegram: Boolean(bkpEl('send-telegram')?.checked),
+            send_to_email: Boolean(bkpEl('send-email')?.checked)
           })
         });
         setMessage('backup-status', 'FTP settings saved.');
@@ -3710,6 +3736,36 @@
 
     bkpEl('download-btn').addEventListener('click', () => {
       window.location.href = '/api/admin/backups/download';
+    });
+
+    bkpEl('run-notify-btn')?.addEventListener('click', async () => {
+      if (backupsBusy) return;
+      backupsBusy = true;
+      const btn = bkpEl('run-notify-btn');
+      if (btn) btn.disabled = true;
+      setMessage('backup-error', '');
+      setMessage('backup-status', 'Generando y enviando respaldo a Telegram / Correo…');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const resp = await fetch('/api/admin/backups/run-notify', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: '{}',
+          signal: AbortSignal.timeout(120000)
+        });
+        if (resp.status === 401) { showLogin(''); return; }
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || data.error || 'notify_backup_failed');
+        setMessage('backup-status', 'Respaldo enviado: ' + (data.summary || data.filename || 'OK'));
+      } catch (error) {
+        if (loginView.classList.contains('hidden')) setMessage('backup-error', error.message || 'Error al enviar respaldo.');
+      } finally {
+        backupsBusy = false;
+        if (btn) btn.disabled = false;
+        await loadBackups();
+      }
     });
 
     document.getElementById('admin-password-form').addEventListener('submit', async event => {
@@ -3789,7 +3845,7 @@
         if (!cnt) {
           const tr = document.createElement('tr');
           const td = document.createElement('td');
-          td.colSpan = 8;
+          td.colSpan = 9;
           td.className = 'muted';
           td.textContent = 'No hay sesiones registradas para este filtro.';
           tr.append(td);
@@ -3799,6 +3855,9 @@
         for (const r of lastReportRows) {
           const tr = document.createElement('tr');
           const dStr = r.started_at ? new Date(r.started_at * 1000).toLocaleString() : '—';
+          const csatTxt = r.csat_rating > 0
+            ? ('★'.repeat(r.csat_rating) + '☆'.repeat(5 - r.csat_rating) + (r.csat_comment ? ' · ' + r.csat_comment : ''))
+            : '—';
           const cells = [
             dStr,
             `${r.display_name || r.username} (@${r.username})`,
@@ -3806,6 +3865,7 @@
             `${r.device_name || r.device_id} (${r.device_id})`,
             formatDurationShort(r.duration_seconds),
             `${r.source || 'desktop'} · ${r.view_only ? 'Solo ver' : 'Control'}`,
+            csatTxt,
             r.notes || '—'
           ];
           for (const txt of cells) {
@@ -4277,6 +4337,132 @@
       } finally {
         if (pushBtn) pushBtn.disabled = false;
         if (testBtn) testBtn.disabled = false;
+      }
+    });
+
+    // === Payment Gateway & Automatic 7d/1d License Expiry Reminders ===
+    async function loadPayments() {
+      if (currentPage !== 'commercial' || !loginView.classList.contains('hidden')) return;
+      try {
+        const [cfgData, ordData] = await Promise.all([
+          accountRequest('/api/admin/payments/config'),
+          accountRequest('/api/admin/payments/orders')
+        ]);
+        const c = cfgData.config || {};
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        setVal('pay-enabled', c.enabled ? '1' : '0');
+        setVal('pay-provider', c.provider || 'none');
+        setVal('pay-currency', c.currency || 'CLP');
+        setVal('pay-auto-activate', c.auto_activate ? '1' : '0');
+        setVal('pay-public-key', c.public_key || '');
+        setVal('pay-access-token', '');
+        setVal('pay-webhook-secret', '');
+        if (c.plan_prices_json) setVal('pay-prices-json', c.plan_prices_json);
+        const atEl = document.getElementById('pay-access-token');
+        if (atEl) atEl.placeholder = c.has_access_token ? '•••••••• (guardado)' : 'Token privado';
+        const wsEl = document.getElementById('pay-webhook-secret');
+        if (wsEl) wsEl.placeholder = c.has_webhook_secret ? '•••••••• (guardado)' : 'Clave secreta webhook';
+
+        const tbody = document.getElementById('pay-orders-rows');
+        if (tbody) {
+          tbody.replaceChildren();
+          const orders = ordData.orders || [];
+          if (!orders.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 6; td.className = 'muted';
+            td.textContent = 'Sin órdenes registradas todavía.';
+            tr.append(td); tbody.append(tr);
+          } else {
+            for (const o of orders) {
+              const tr = document.createElement('tr');
+              for (const val of [
+                o.external_ref,
+                o.username,
+                o.plan_name,
+                `${Math.round((o.amount_cents || 0) / 100)} ${o.currency || ''}`,
+                o.status === 'paid' ? 'Pagada ✓' : 'Pendiente'
+              ]) {
+                const td = document.createElement('td');
+                td.textContent = val;
+                tr.append(td);
+              }
+              const act = document.createElement('td');
+              if (o.status !== 'paid') {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = 'Activar';
+                btn.addEventListener('click', async () => {
+                  try {
+                    const session = await accountRequest('/api/admin/data-session');
+                    await accountRequest('/api/admin/payments/mark-paid', {
+                      method: 'POST',
+                      headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+                      body: JSON.stringify({external_ref: o.external_ref})
+                    });
+                    setMessage('pay-status', `Orden ${o.external_ref} activada.`);
+                    await loadPayments();
+                    await loadCommercial();
+                  } catch (err) {
+                    setMessage('pay-error', err.message || 'No se pudo activar la orden.');
+                  }
+                });
+                act.append(btn);
+              } else {
+                act.textContent = '—';
+              }
+              tr.append(act);
+              tbody.append(tr);
+            }
+          }
+        }
+      } catch (err) {
+        setMessage('pay-error', err.message || 'No se pudo cargar pasarela de pagos.');
+      }
+    }
+
+    document.getElementById('pay-orders-refresh')?.addEventListener('click', loadPayments);
+    document.getElementById('payment-config-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      setMessage('pay-error', ''); setMessage('pay-status', '');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const at = document.getElementById('pay-access-token')?.value.trim() || '';
+        const ws = document.getElementById('pay-webhook-secret')?.value.trim() || '';
+        await accountRequest('/api/admin/payments/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({
+            enabled: document.getElementById('pay-enabled')?.value === '1',
+            provider: document.getElementById('pay-provider')?.value || 'none',
+            currency: document.getElementById('pay-currency')?.value || 'CLP',
+            auto_activate: document.getElementById('pay-auto-activate')?.value === '1',
+            public_key: document.getElementById('pay-public-key')?.value.trim() || '',
+            access_token: at,
+            keep_access_token: at === '',
+            webhook_secret: ws,
+            keep_webhook_secret: ws === '',
+            plan_prices_json: document.getElementById('pay-prices-json')?.value.trim() || ''
+          })
+        });
+        setMessage('pay-status', 'Pasarela de pagos guardada correctamente.');
+        await loadPayments();
+      } catch (err) {
+        setMessage('pay-error', err.message || 'No se pudo guardar la pasarela.');
+      }
+    });
+
+    document.getElementById('commercial-send-reminders')?.addEventListener('click', async () => {
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const res = await accountRequest('/api/admin/alerts/expiry-reminders', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: '{}'
+        });
+        alert(res.summary || 'Revisión de vencimientos ejecutada.');
+      } catch (err) {
+        alert(err.message || 'No se pudieron enviar los recordatorios.');
       }
     });
 

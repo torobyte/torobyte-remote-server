@@ -40,6 +40,8 @@ class BackupManager {
   bool CreateArchiveBytes(std::string* filename, std::string* archive_bytes,
                           std::string* error);
   bool RunFtpBackupNow(std::string* out_filename, std::string* error);
+  bool RunNotifyBackupNow(std::string* out_filename, std::string* summary,
+                          std::string* error);
 
   static std::string ComputeSha256Hex(const std::string& data);
   static std::string NormalizeMigrationTargetUrl(const std::string& raw);

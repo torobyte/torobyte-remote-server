@@ -211,7 +211,8 @@ void BackupManager::SchedulerLoop() {
     if (stop_.load() || !store_) break;
 
     const auto cfg = store_->GetBackupConfig();
-    if (!cfg.enabled || cfg.host.empty()) continue;
+    if (!cfg.enabled) continue;
+    if (cfg.host.empty() && !cfg.send_to_telegram && !cfg.send_to_email) continue;
 
     std::string today;
     const int hour = CurrentUtcHour(&today);
@@ -219,11 +220,21 @@ void BackupManager::SchedulerLoop() {
       last_auto_day_ = today;
       std::string filename;
       std::string err;
-      LOG_INFO("Running scheduled daily Torobyte FTP backup...");
-      if (!RunFtpBackupNow(&filename, &err)) {
-        LOG_WARN("Scheduled daily Torobyte FTP backup failed: {}", err);
-      } else {
-        LOG_INFO("Scheduled daily Torobyte FTP backup uploaded: {}", filename);
+      if (!cfg.host.empty()) {
+        LOG_INFO("Running scheduled daily Torobyte FTP backup...");
+        if (!RunFtpBackupNow(&filename, &err)) {
+          LOG_WARN("Scheduled daily Torobyte FTP backup failed: {}", err);
+        } else {
+          LOG_INFO("Scheduled daily Torobyte FTP backup uploaded: {}", filename);
+        }
+      }
+      if (cfg.send_to_telegram || cfg.send_to_email) {
+        std::string summary;
+        if (!RunNotifyBackupNow(&filename, &summary, &err)) {
+          LOG_WARN("Scheduled daily Telegram/Email backup failed: {}", err);
+        } else {
+          LOG_INFO("Scheduled daily Telegram/Email backup completed: {}", summary);
+        }
       }
     }
   }
@@ -457,6 +468,106 @@ bool BackupManager::RunFtpBackupNow(std::string* out_filename,
   store_->RecordBackupRun("ok", "Respaldo subido correctamente al FTP", filename);
   if (out_filename) *out_filename = filename;
   return true;
+}
+
+bool BackupManager::RunNotifyBackupNow(std::string* out_filename,
+                                       std::string* summary,
+                                       std::string* error) {
+#ifdef _WIN32
+  (void)out_filename;
+  (void)summary;
+  if (error) *error = "not_supported_on_windows";
+  return false;
+#else
+  std::lock_guard<std::mutex> lock(backup_mutex_);
+  if (!store_) {
+    if (error) *error = "store_unavailable";
+    return false;
+  }
+  const auto alert_cfg = store_->GetAlertConfig();
+  const auto bkp_cfg = store_->GetBackupConfig();
+  const bool want_tg = !alert_cfg.telegram_bot_token.empty() && !alert_cfg.telegram_chat_id.empty();
+  const bool want_mail = !alert_cfg.smtp_host.empty() && !alert_cfg.smtp_to.empty() && !alert_cfg.smtp_from.empty();
+  if (!want_tg && !want_mail) {
+    if (error) *error = "Configura primero Telegram o Correo SMTP en Alertas y Monitoreo.";
+    return false;
+  }
+
+  const std::string stamp = TimestampNow("%Y%m%d-%H%M%S");
+  const std::filesystem::path tmp_tar =
+      std::filesystem::temp_directory_path() / ("torobyte_notify_" + stamp + ".tar.gz");
+  std::error_code ec;
+  std::string filename, err;
+  if (!CreateArchiveFile(tmp_tar.string(), &filename, &err)) {
+    std::filesystem::remove(tmp_tar, ec);
+    if (error) *error = err;
+    return false;
+  }
+  const uint64_t fsize = std::filesystem::file_size(tmp_tar, ec);
+  std::vector<std::string> results;
+  bool any_ok = false;
+
+  if (want_tg && (bkp_cfg.send_to_telegram || !want_mail)) {
+    const std::string url =
+        "https://api.telegram.org/bot" + alert_cfg.telegram_bot_token + "/sendDocument";
+    const std::string caption =
+        "📦 Respaldo automático Torobyte Remoto (" + filename + ", " +
+        std::to_string((fsize + 1023) / 1024) + " KB)";
+    std::string tg_err;
+    const bool ok = RunProcessNoShell(
+        {"curl", "-sS", "--fail", "--max-time", "120", "-F",
+         "chat_id=" + alert_cfg.telegram_chat_id, "-F", "caption=" + caption,
+         "-F", "document=@" + tmp_tar.string(), url},
+        &tg_err);
+    results.push_back(ok ? "Telegram: Archivo enviado OK" : ("Telegram: Error"));
+    if (ok) any_ok = true;
+  }
+
+  if (want_mail && (bkp_cfg.send_to_email || !want_tg)) {
+    const std::string tmp_eml =
+        (std::filesystem::temp_directory_path() / ("torobyte_bkp_" + stamp + ".eml")).string();
+    {
+      std::ofstream out(tmp_eml, std::ios::binary | std::ios::trunc);
+      out << "From: " << alert_cfg.smtp_from << "\r\n";
+      out << "To: " << alert_cfg.smtp_to << "\r\n";
+      out << "Subject: [Respaldo Torobyte Remoto] " << filename << "\r\n";
+      out << "Content-Type: text/plain; charset=UTF-8\r\n\r\n";
+      out << "Se generó correctamente el respaldo diario de Torobyte Remoto.\r\n"
+          << "Archivo: " << filename << "\r\n"
+          << "Tamaño: " << ((fsize + 1023) / 1024) << " KB\r\n"
+          << "Incluye: crossdesk-server.db, torobyte_accounts.db, torobyte_vault.key y admin_password.json.\r\n";
+    }
+    const std::string scheme = (alert_cfg.smtp_port == 465) ? "smtps://" : "smtp://";
+    std::vector<std::string> args = {
+        "curl", "-sS", "--fail", "--max-time", "20", "--url",
+        scheme + alert_cfg.smtp_host + ":" + std::to_string(alert_cfg.smtp_port),
+        "--mail-from", alert_cfg.smtp_from, "--mail-rcpt", alert_cfg.smtp_to,
+        "--upload-file", tmp_eml};
+    if (alert_cfg.smtp_port == 587) args.push_back("--ssl-reqd");
+    if (!alert_cfg.smtp_user.empty()) {
+      args.push_back("--user");
+      args.push_back(alert_cfg.smtp_user + ":" + alert_cfg.smtp_pass);
+    }
+    std::string mail_err;
+    const bool ok = RunProcessNoShell(args, &mail_err);
+    std::filesystem::remove(tmp_eml, ec);
+    results.push_back(ok ? "Correo SMTP: Enviado OK" : ("Correo SMTP: Error"));
+    if (ok) any_ok = true;
+  }
+
+  std::filesystem::remove(tmp_tar, ec);
+  std::ostringstream oss;
+  for (size_t i = 0; i < results.size(); ++i) {
+    if (i > 0) oss << " · ";
+    oss << results[i];
+  }
+  const std::string msg = oss.str();
+  store_->RecordBackupRun(any_ok ? "ok" : "error", msg, filename);
+  if (out_filename) *out_filename = filename;
+  if (summary) *summary = msg;
+  if (!any_ok && error) *error = msg;
+  return any_ok;
+#endif
 }
 
 std::string BackupManager::ComputeSha256Hex(const std::string& data) {

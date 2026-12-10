@@ -442,6 +442,10 @@ AdminHttpResponse AdminController::Handle(const AdminHttpRequest& request) {
       path.rfind("/api/admin/alerts/", 0) == 0) {
     return HandleAlerts(request);
   }
+  if (path == "/api/admin/payments" ||
+      path.rfind("/api/admin/payments/", 0) == 0) {
+    return HandlePayments(request);
+  }
 
   if (NotificationService::IsAdminRoute(path)) {
     if (!notifications_) return ErrorResponse(503, "notifications_unavailable");
@@ -1341,6 +1345,7 @@ AdminHttpResponse AdminController::HandleBranding(
                            {"download_win_url", b.download_win_url},
                            {"download_mac_url", b.download_mac_url},
                            {"footer_text", b.footer_text},
+                           {"custom_domain", b.custom_domain},
                            {"guest_session_limit_seconds", b.guest_session_limit_seconds},
                            {"updated_at", b.updated_at}}}});
   }
@@ -1369,6 +1374,7 @@ AdminHttpResponse AdminController::HandleBranding(
   cfg.download_win_url = body.value("download_win_url", "");
   cfg.download_mac_url = body.value("download_mac_url", "");
   cfg.footer_text = body.value("footer_text", "");
+  cfg.custom_domain = body.value("custom_domain", "");
   cfg.guest_session_limit_seconds =
       std::clamp(body.value("guest_session_limit_seconds", 60), 0, 86400);
   std::string err;
@@ -1449,6 +1455,8 @@ AdminHttpResponse AdminController::HandleBackups(
                            {"has_password", cfg.has_password},
                            {"remote_dir", cfg.remote_dir},
                            {"schedule_hour", cfg.schedule_hour},
+                           {"send_to_telegram", cfg.send_to_telegram},
+                           {"send_to_email", cfg.send_to_email},
                            {"last_run_at", cfg.last_run_at},
                            {"last_status", cfg.last_status},
                            {"last_message", cfg.last_message},
@@ -1498,6 +1506,8 @@ AdminHttpResponse AdminController::HandleBackups(
     cfg.password = body.value("password", "");
     cfg.remote_dir = body.value("remote_dir", "/torobyte-backups");
     cfg.schedule_hour = body.value("schedule_hour", 3);
+    cfg.send_to_telegram = body.value("send_to_telegram", false);
+    cfg.send_to_email = body.value("send_to_email", false);
     const bool keep_pw = body.value("keep_password", cfg.password.empty());
     std::string err;
     if (!accounts_->SaveBackupConfig(cfg, keep_pw, &err)) {
@@ -1515,6 +1525,16 @@ AdminHttpResponse AdminController::HandleBackups(
                                 {"detail", err}});
     }
     return JsonResponse(200, {{"ok", true}, {"filename", filename}});
+  }
+
+  if (path == "/api/admin/backups/run-notify") {
+    std::string filename, summary, err;
+    if (!backups_->RunNotifyBackupNow(&filename, &summary, &err)) {
+      return JsonResponse(502, {{"ok", false},
+                                {"error", "notify_backup_failed"},
+                                {"detail", err}});
+    }
+    return JsonResponse(200, {{"ok", true}, {"filename", filename}, {"summary", summary}});
   }
 
   return ErrorResponse(404, "not_found");
@@ -1559,8 +1579,14 @@ AdminHttpResponse AdminController::HandleSessionReports(
     }
     nlohmann::json arr = nlohmann::json::array();
     int64_t total_secs = 0;
+    int64_t csat_sum = 0;
+    int csat_count = 0;
     for (const auto& r : rows) {
       total_secs += r.duration_seconds;
+      if (r.csat_rating >= 1 && r.csat_rating <= 5) {
+        csat_sum += r.csat_rating;
+        ++csat_count;
+      }
       arr.push_back({{"id", r.id},
                      {"session_uid", r.session_uid},
                      {"user_id", r.user_id},
@@ -1576,12 +1602,17 @@ AdminHttpResponse AdminController::HandleSessionReports(
                      {"ended_at", r.ended_at},
                      {"duration_seconds", r.duration_seconds},
                      {"notes", r.notes},
-                     {"status", r.status}});
+                     {"status", r.status},
+                     {"csat_rating", r.csat_rating},
+                     {"csat_comment", r.csat_comment},
+                     {"csat_at", r.csat_at}});
     }
     return JsonResponse(200, {{"ok", true},
                               {"sessions", arr},
                               {"total_count", static_cast<int64_t>(rows.size())},
-                              {"total_duration_seconds", total_secs}});
+                              {"total_duration_seconds", total_secs},
+                              {"csat_count", csat_count},
+                              {"csat_avg", csat_count > 0 ? (double(csat_sum) / double(csat_count)) : 0.0}});
   }
 
   // POST /api/admin/session-reports/<id>/notes
@@ -1717,6 +1748,98 @@ AdminHttpResponse AdminController::HandleAlerts(
     std::string summary;
     const bool ok = alerts_->SendTestAlert(&summary);
     return JsonResponse(200, {{"ok", ok}, {"summary", summary}});
+  }
+
+  if (path == "/api/admin/alerts/expiry-reminders") {
+    if (!alerts_) return ErrorResponse(503, "alerts_unavailable");
+    std::string summary;
+    const int count = alerts_->SendExpiryRemindersNow(&summary);
+    return JsonResponse(200, {{"ok", true}, {"sent", count}, {"summary", summary}});
+  }
+
+  return ErrorResponse(404, "not_found");
+}
+
+AdminHttpResponse AdminController::HandlePayments(
+    const AdminHttpRequest& request) {
+  if (!accounts_) return ErrorResponse(503, "accounts_unavailable");
+  const std::string path = ResourcePath(request.resource);
+
+  if (path == "/api/admin/payments/config" && request.method == "GET") {
+    const auto c = accounts_->GetPaymentConfig();
+    return JsonResponse(200, {{"ok", true},
+                              {"config",
+                               {{"provider", c.provider},
+                                {"enabled", c.enabled},
+                                {"public_key", c.public_key},
+                                {"has_access_token", c.has_access_token},
+                                {"has_webhook_secret", c.has_webhook_secret},
+                                {"currency", c.currency},
+                                {"plan_prices_json", c.plan_prices_json},
+                                {"auto_activate", c.auto_activate},
+                                {"updated_at", c.updated_at}}}});
+  }
+
+  if (path == "/api/admin/payments/orders" && request.method == "GET") {
+    nlohmann::json arr = nlohmann::json::array();
+    for (const auto& o : accounts_->ListPaymentOrders(0, 100)) {
+      arr.push_back({{"id", o.id},
+                     {"user_id", o.user_id},
+                     {"username", o.username},
+                     {"plan_name", o.plan_name},
+                     {"amount_cents", o.amount_cents},
+                     {"currency", o.currency},
+                     {"provider", o.provider},
+                     {"external_ref", o.external_ref},
+                     {"status", o.status},
+                     {"checkout_url", o.checkout_url},
+                     {"created_at", o.created_at},
+                     {"paid_at", o.paid_at}});
+    }
+    return JsonResponse(200, {{"ok", true}, {"orders", arr}});
+  }
+
+  if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+  const auto token = AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+  if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+    return ErrorResponse(403, "invalid_csrf");
+  }
+  if (request.content_type != "application/json" &&
+      request.content_type != "application/json; charset=utf-8") {
+    return ErrorResponse(415, "json_required");
+  }
+  auto body = nlohmann::json::parse(request.body, nullptr, false);
+  if (body.is_discarded() || !body.is_object()) return ErrorResponse(400, "invalid_json");
+
+  if (path == "/api/admin/payments/config") {
+    PaymentGatewayConfig cfg;
+    cfg.provider = body.value("provider", std::string{"none"});
+    cfg.enabled = body.value("enabled", false);
+    cfg.public_key = body.value("public_key", std::string{});
+    cfg.access_token = body.value("access_token", std::string{});
+    cfg.webhook_secret = body.value("webhook_secret", std::string{});
+    cfg.currency = body.value("currency", std::string{"CLP"});
+    cfg.plan_prices_json = body.value("plan_prices_json", std::string{});
+    cfg.auto_activate = body.value("auto_activate", true);
+    const bool keep_at = body.value("keep_access_token", cfg.access_token.empty());
+    const bool keep_ws = body.value("keep_webhook_secret", cfg.webhook_secret.empty());
+    std::string err;
+    if (!accounts_->SavePaymentConfig(cfg, keep_at, keep_ws, &err)) {
+      return ErrorResponse(400, err.empty() ? "save_failed" : err);
+    }
+    accounts_->RecordAuditLog("admin", "payment_config_update", cfg.provider,
+                              cfg.enabled ? ("Activó pasarela " + cfg.provider)
+                                          : "Desactivó pasarela de pagos");
+    return JsonResponse(200, {{"ok", true}});
+  }
+
+  if (path == "/api/admin/payments/mark-paid") {
+    const std::string ref = body.value("external_ref", std::string{});
+    std::string summary, err;
+    if (!accounts_->CompletePaymentOrder(ref, &summary, &err)) {
+      return ErrorResponse(400, err.empty() ? "mark_paid_failed" : err);
+    }
+    return JsonResponse(200, {{"ok", true}, {"summary", summary}});
   }
 
   return ErrorResponse(404, "not_found");

@@ -87,6 +87,8 @@ nlohmann::json TelemetryToJson(const DeviceTelemetryRecord& t) {
           {"uptime_seconds", t.uptime_seconds},
           {"logged_user", t.logged_user},
           {"ip_local", t.ip_local},
+          {"mac_address", t.mac_address},
+          {"subnet_broadcast", t.subnet_broadcast},
           {"updated_at", t.updated_at}};
 }
 
@@ -106,7 +108,10 @@ nlohmann::json SessionReportToJson(const SessionReportRecord& r) {
           {"ended_at", r.ended_at},
           {"duration_seconds", r.duration_seconds},
           {"notes", r.notes},
-          {"status", r.status}};
+          {"status", r.status},
+          {"csat_rating", r.csat_rating},
+          {"csat_comment", r.csat_comment},
+          {"csat_at", r.csat_at}};
 }
 
 std::vector<std::string> SplitPath(const std::string& path) {
@@ -302,7 +307,70 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                          {"download_win_url", b.download_win_url},
                          {"download_mac_url", b.download_mac_url},
                          {"footer_text", b.footer_text},
+                         {"custom_domain", b.custom_domain},
                          {"guest_session_limit_seconds", b.guest_session_limit_seconds}});
+  }
+
+  // POST /api/account/sr/public/<slug>/queue (public Soporte Rápido waiting queue)
+  if (parts.size() == 6 && parts[2] == "sr" && parts[3] == "public" &&
+      parts[5] == "queue" && request.method == "POST") {
+    nlohmann::json body;
+    if (!ParseJsonBody(request.body, &body)) {
+      return ErrorResponse(400, "invalid_json");
+    }
+    std::string err;
+    auto item = store_->EnqueueSupportRequest(
+        parts[4], GetStr(body, "client_name"), GetStr(body, "client_problem"),
+        GetStr(body, "device_id"), &err);
+    if (!item) return ErrorResponse(ErrorStatus(err), err.empty() ? "queue_failed" : err);
+    return JsonResponse(201, {{"ok", true},
+                              {"ticket",
+                               {{"id", item->id},
+                                {"client_name", item->client_name},
+                                {"status", item->status},
+                                {"created_at", item->created_at}}}});
+  }
+
+  // POST /api/account/csat/<session_uid> (public post-session satisfaction survey)
+  if (parts.size() == 4 && parts[2] == "csat" && request.method == "POST") {
+    nlohmann::json body;
+    if (!ParseJsonBody(request.body, &body)) {
+      return ErrorResponse(400, "invalid_json");
+    }
+    const int rating = static_cast<int>(GetInt64(body, "rating", 0));
+    std::string err;
+    if (!store_->SubmitSessionCsat(parts[3], rating, GetStr(body, "comment"), &err)) {
+      return ErrorResponse(ErrorStatus(err), err.empty() ? "csat_failed" : err);
+    }
+    return JsonResponse(200, {{"ok", true}});
+  }
+
+  // POST /api/account/payments/webhook/<provider> (public payment gateway callback)
+  if (parts.size() == 5 && parts[2] == "payments" && parts[3] == "webhook" &&
+      request.method == "POST") {
+    const auto pcfg = store_->GetPaymentConfig();
+    if (!pcfg.enabled || !pcfg.auto_activate) {
+      return ErrorResponse(403, "payments_disabled");
+    }
+    nlohmann::json body;
+    if (!ParseJsonBody(request.body, &body)) {
+      return ErrorResponse(400, "invalid_json");
+    }
+    if (!pcfg.webhook_secret.empty()) {
+      const std::string supplied = GetStr(body, "secret");
+      if (supplied != pcfg.webhook_secret &&
+          request.authorization != ("Bearer " + pcfg.webhook_secret)) {
+        return ErrorResponse(401, "invalid_webhook_secret");
+      }
+    }
+    std::string ext_ref = GetStr(body, "external_ref");
+    if (ext_ref.empty()) ext_ref = GetStr(body, "external_reference");
+    if (ext_ref.empty()) ext_ref = GetStr(body, "commerceOrder");
+    std::string summary, err;
+    if (!store_->CompletePaymentOrder(ext_ref, &summary, &err)) {
+      return ErrorResponse(ErrorStatus(err), err.empty() ? "webhook_failed" : err);
+    }
+    return JsonResponse(200, {{"ok", true}, {"summary", summary}});
   }
 
   // Soporte Rápido public routes:
@@ -472,6 +540,8 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       rec.uptime_seconds = GetInt64(body, "uptime_seconds");
       rec.logged_user = GetStr(body, "logged_user");
       rec.ip_local = GetStr(body, "ip_local");
+      rec.mac_address = GetStr(body, "mac_address");
+      rec.subnet_broadcast = GetStr(body, "subnet_broadcast");
       std::string err;
       if (!store_->UpsertDeviceTelemetry(rec, &err)) {
         return ErrorResponse(400, err.empty() ? "telemetry_failed" : err);
@@ -896,6 +966,196 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       return JsonResponse(200, {{"ok", true}});
     }
 
+    // POST /api/account/folders/<id>/batch-command (run script on all online devices in folder)
+    if (parts.size() == 5 && parts[4] == "batch-command" && request.method == "POST") {
+      if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) {
+        return ErrorResponse(400, "invalid_json");
+      }
+      std::string err;
+      const auto devs = store_->ListFolderDevicesForUser(user->id, folder_id, false, &err);
+      if (!err.empty()) return ErrorResponse(ErrorStatus(err), err);
+      const std::string cmd_type = GetStr(body, "command_type");
+      const std::string cmd_arg = GetStr(body, "command_arg");
+      const auto tel_map = store_->GetAllTelemetryMap();
+      const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                              std::chrono::system_clock::now().time_since_epoch())
+                              .count();
+      nlohmann::json queued = nlohmann::json::array();
+      int skipped_offline = 0;
+      for (const auto& d : devs) {
+        bool online = presence_ ? presence_->IsOnline(d.device_id) : false;
+        if (!online) {
+          auto it = tel_map.find(d.device_id);
+          if (it != tel_map.end() && now - it->second.updated_at <= 120) online = true;
+        }
+        if (!online) {
+          ++skipped_offline;
+          continue;
+        }
+        std::string cerr;
+        auto rec = store_->CreateRemoteCommand(d.device_id, user->username, cmd_type, cmd_arg, &cerr);
+        if (rec) {
+          queued.push_back({{"device_id", d.device_id}, {"device_name", d.name}, {"command_id", rec->id}});
+        }
+      }
+      store_->RecordAuditLog(user->username, "batch_command",
+                             "folder:" + std::to_string(folder_id),
+                             cmd_type + " en " + std::to_string(queued.size()) + " equipo(s)");
+      return JsonResponse(200, {{"ok", true},
+                                {"queued_count", static_cast<int>(queued.size())},
+                                {"skipped_offline", skipped_offline},
+                                {"devices", queued}});
+    }
+
+    return ErrorResponse(404, "not_found");
+  }
+
+  // /api/account/scripts (saved IT script library)
+  if (parts[2] == "scripts") {
+    if (parts.size() == 3 && request.method == "GET") {
+      nlohmann::json arr = nlohmann::json::array();
+      for (const auto& s : store_->ListScripts(user->id)) {
+        arr.push_back({{"id", s.id},
+                       {"name", s.name},
+                       {"description", s.description},
+                       {"os_target", s.os_target},
+                       {"command_type", s.command_type},
+                       {"command_text", s.command_text},
+                       {"is_builtin", s.is_builtin},
+                       {"created_at", s.created_at}});
+      }
+      return JsonResponse(200, {{"ok", true}, {"scripts", arr}});
+    }
+    if (parts.size() == 3 && request.method == "POST") {
+      if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) return ErrorResponse(400, "invalid_json");
+      std::string err;
+      auto rec = store_->CreateScript(
+          user->id, GetStr(body, "name"), GetStr(body, "description"),
+          GetStr(body, "os_target"), GetStr(body, "command_type"),
+          GetStr(body, "command_text"), &err);
+      if (!rec) return ErrorResponse(400, err.empty() ? "create_failed" : err);
+      return JsonResponse(201, {{"ok", true}, {"id", rec->id}});
+    }
+    if ((parts.size() == 4 && request.method == "DELETE") ||
+        (parts.size() == 5 && parts[4] == "delete" && request.method == "POST")) {
+      int64_t sid = 0;
+      if (!ParseInt64(parts[3], &sid)) return ErrorResponse(400, "invalid_id");
+      std::string err;
+      if (!store_->DeleteScript(user->id, sid, &err)) {
+        return ErrorResponse(ErrorStatus(err), err);
+      }
+      return JsonResponse(200, {{"ok", true}});
+    }
+    return ErrorResponse(404, "not_found");
+  }
+
+  // /api/account/sr-queue (Soporte Rápido waiting queue for logged-in technician)
+  if (parts[2] == "sr-queue") {
+    if (parts.size() == 3 && request.method == "GET") {
+      nlohmann::json arr = nlohmann::json::array();
+      int waiting = 0;
+      for (const auto& q : store_->ListSupportQueue(user->id, 60)) {
+        if (q.status == "waiting") ++waiting;
+        arr.push_back({{"id", q.id},
+                       {"slug", q.slug},
+                       {"client_name", q.client_name},
+                       {"client_problem", q.client_problem},
+                       {"device_id", q.device_id},
+                       {"status", q.status},
+                       {"created_at", q.created_at},
+                       {"attended_at", q.attended_at}});
+      }
+      return JsonResponse(200, {{"ok", true}, {"waiting_count", waiting}, {"items", arr}});
+    }
+    if (parts.size() == 5 && parts[4] == "status" && request.method == "POST") {
+      int64_t qid = 0;
+      if (!ParseInt64(parts[3], &qid)) return ErrorResponse(400, "invalid_id");
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) return ErrorResponse(400, "invalid_json");
+      std::string err;
+      if (!store_->UpdateSupportQueueStatus(user->id, qid, GetStr(body, "status"), &err)) {
+        return ErrorResponse(ErrorStatus(err), err);
+      }
+      return JsonResponse(200, {{"ok", true}});
+    }
+    return ErrorResponse(404, "not_found");
+  }
+
+  // /api/account/payments (self-service plan upgrade & orders)
+  if (parts[2] == "payments") {
+    if (parts.size() == 4 && parts[3] == "plans" && request.method == "GET") {
+      const auto pcfg = store_->GetPaymentConfig();
+      auto prices = nlohmann::json::parse(pcfg.plan_prices_json, nullptr, false);
+      if (prices.is_discarded() || !prices.is_object()) prices = nlohmann::json::object();
+      nlohmann::json orders = nlohmann::json::array();
+      for (const auto& o : store_->ListPaymentOrders(user->id, 20)) {
+        orders.push_back({{"id", o.id},
+                          {"plan_name", o.plan_name},
+                          {"amount_cents", o.amount_cents},
+                          {"currency", o.currency},
+                          {"provider", o.provider},
+                          {"external_ref", o.external_ref},
+                          {"status", o.status},
+                          {"checkout_url", o.checkout_url},
+                          {"created_at", o.created_at},
+                          {"paid_at", o.paid_at}});
+      }
+      return JsonResponse(200, {{"ok", true},
+                                {"enabled", pcfg.enabled},
+                                {"provider", pcfg.provider},
+                                {"currency", pcfg.currency},
+                                {"prices", prices},
+                                {"orders", orders}});
+    }
+    if (parts.size() == 4 && parts[3] == "checkout" && request.method == "POST") {
+      const auto pcfg = store_->GetPaymentConfig();
+      if (!pcfg.enabled || pcfg.provider == "none") {
+        return ErrorResponse(400, "payments_disabled");
+      }
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) return ErrorResponse(400, "invalid_json");
+      const std::string plan = GetStr(body, "plan_name");
+      auto prices = nlohmann::json::parse(pcfg.plan_prices_json, nullptr, false);
+      if (prices.is_discarded() || !prices.contains(plan)) {
+        return ErrorResponse(400, "invalid_plan");
+      }
+      const int64_t amount = prices[plan].get<int64_t>();
+      const int64_t ts = std::chrono::duration_cast<std::chrono::seconds>(
+                             std::chrono::system_clock::now().time_since_epoch())
+                             .count();
+      const std::string ref = "TB-" + std::to_string(user->id) + "-" + std::to_string(ts);
+      std::string checkout_url;
+      const auto brand = store_->GetBrandingConfig();
+      const std::string base = brand.support_url.empty() ? "https://remoto.torobyte.com" : brand.support_url;
+      if (pcfg.provider == "mercadopago") {
+        checkout_url = "https://www.mercadopago.cl/checkout/v1/redirect?pref_id=" + ref;
+      } else if (pcfg.provider == "flow") {
+        checkout_url = "https://www.flow.cl/app/web/pay.php?token=" + ref;
+      } else if (pcfg.provider == "paypal") {
+        checkout_url = "https://www.paypal.com/checkoutnow?token=" + ref;
+      } else {
+        checkout_url = base + "/portal/";
+      }
+      std::string err;
+      auto ord = store_->CreatePaymentOrder(
+          user->id, user->username, plan, amount * 100, pcfg.currency,
+          pcfg.provider, ref, checkout_url, &err);
+      if (!ord) return ErrorResponse(500, err.empty() ? "order_failed" : err);
+      return JsonResponse(201, {{"ok", true},
+                                {"order",
+                                 {{"id", ord->id},
+                                  {"external_ref", ord->external_ref},
+                                  {"plan_name", ord->plan_name},
+                                  {"amount", amount},
+                                  {"currency", ord->currency},
+                                  {"provider", ord->provider},
+                                  {"checkout_url", ord->checkout_url},
+                                  {"status", ord->status}}}});
+    }
     return ErrorResponse(404, "not_found");
   }
 
@@ -1026,6 +1286,62 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                                   {"created_at", rec->created_at}}}});
     }
 
+    // POST /api/account/devices/<device_id>/wol (Wake-on-LAN via any online peer in same folder)
+    if (parts.size() == 5 && parts[4] == "wol" && request.method == "POST") {
+      if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
+      const std::string dev9 = AccountStore::NormalizeDeviceId(parts[3]);
+      if (dev9.size() != 9) return ErrorResponse(400, "invalid_device_id");
+      if (user->role != "super_admin" && !store_->UserHasAccessToDevice(user->id, dev9, false)) {
+        return ErrorResponse(403, "forbidden");
+      }
+      const auto target_tel = store_->GetDeviceTelemetry(dev9);
+      if (!target_tel || target_tel->mac_address.empty()) {
+        return ErrorResponse(400, "mac_address_not_recorded");
+      }
+      const auto peers = store_->FindPeerDevicesInSameFolders(user->id, dev9);
+      const auto tel_map = store_->GetAllTelemetryMap();
+      const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                              std::chrono::system_clock::now().time_since_epoch())
+                              .count();
+      const AccountSavedDevice* chosen = nullptr;
+      for (const auto& peer : peers) {
+        bool online = presence_ ? presence_->IsOnline(peer.device_id) : false;
+        if (!online) {
+          auto it = tel_map.find(peer.device_id);
+          if (it != tel_map.end() && now - it->second.updated_at <= 120) online = true;
+        }
+        if (online) {
+          chosen = &peer;
+          // Prefer peer on exact same subnet_broadcast if available
+          auto it = tel_map.find(peer.device_id);
+          if (it != tel_map.end() && !target_tel->subnet_broadcast.empty() &&
+              it->second.subnet_broadcast == target_tel->subnet_broadcast) {
+            break;
+          }
+        }
+      }
+      if (!chosen) {
+        return ErrorResponse(400, "no_online_lan_bridge");
+      }
+      const std::string bcast = target_tel->subnet_broadcast.empty()
+                                    ? "255.255.255.255"
+                                    : target_tel->subnet_broadcast;
+      std::string err;
+      auto cmd = store_->CreateRemoteCommand(
+          chosen->device_id, user->username, "wake_on_lan",
+          target_tel->mac_address + "|" + bcast, &err);
+      if (!cmd) return ErrorResponse(500, err.empty() ? "wol_queue_failed" : err);
+      store_->RecordAuditLog(user->username, "wake_on_lan", dev9,
+                             "Paquete mágico enviado a " + target_tel->mac_address +
+                                 " vía puente " + chosen->name + " (" + chosen->device_id + ")");
+      return JsonResponse(200, {{"ok", true},
+                                {"mac_address", target_tel->mac_address},
+                                {"subnet_broadcast", bcast},
+                                {"bridge_device_id", chosen->device_id},
+                                {"bridge_device_name", chosen->name},
+                                {"command_id", cmd->id}});
+    }
+
     // DELETE /api/account/devices/<id> or POST /api/account/devices/<id>/delete
     if ((parts.size() == 4 && request.method == "DELETE") ||
         (parts.size() == 5 && parts[4] == "delete" && request.method == "POST")) {
@@ -1035,6 +1351,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       }
       return JsonResponse(200, {{"ok", true}});
     }
+
 
     return ErrorResponse(404, "not_found");
   }

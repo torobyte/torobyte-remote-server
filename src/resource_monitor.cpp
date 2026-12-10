@@ -1,9 +1,12 @@
 #include "resource_monitor.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <openssl/pem.h>
+#include <openssl/x509.h>
 #include <sstream>
 #include <utility>
 #ifndef _WIN32
@@ -269,6 +272,37 @@ void ReadPosixSystemExtras(Json& output) {
     if (total > 0) {
       output["disk_percent"] = 100.0 * double(used) / double(total);
     }
+  }
+
+  // Inspect active TLS certificate for SSL days remaining
+  const char* cert_candidates[] = {
+      "/var/lib/crossdesk/certs/api.crossdesk.cn_bundle.crt",
+      "certs/api.crossdesk.cn_bundle.crt"};
+  for (const char* cp : cert_candidates) {
+    FILE* fp = std::fopen(cp, "r");
+    if (!fp) continue;
+    X509* cert = PEM_read_X509(fp, nullptr, nullptr, nullptr);
+    std::fclose(fp);
+    if (!cert) continue;
+    int pday = 0, psec = 0;
+    const ASN1_TIME* not_after = X509_get0_notAfter(cert);
+    if (not_after && ASN1_TIME_diff(&pday, &psec, nullptr, not_after) == 1) {
+      output["ssl_days_remaining"] = pday;
+      output["ssl_seconds_remaining"] = static_cast<int64_t>(pday) * 86400 + psec;
+      const std::time_t exp_t = std::time(nullptr) + static_cast<int64_t>(pday) * 86400 + psec;
+      std::tm tm_val{};
+      gmtime_r(&exp_t, &tm_val);
+      char tbuf[32]{};
+      std::strftime(tbuf, sizeof(tbuf), "%Y-%m-%d", &tm_val);
+      output["ssl_expires_utc"] = std::string(tbuf);
+    }
+    char subj[256]{};
+    X509_NAME* name = X509_get_subject_name(cert);
+    if (name && X509_NAME_get_text_by_NID(name, NID_commonName, subj, sizeof(subj)) > 0) {
+      output["ssl_subject"] = std::string(subj);
+    }
+    X509_free(cert);
+    break;
   }
 }
 #endif

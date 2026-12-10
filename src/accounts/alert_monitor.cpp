@@ -102,6 +102,7 @@ void AlertMonitor::WorkerLoop() {
         if (cfg.enabled) {
           CheckCriticalDevicesOnce();
         }
+        CheckExpiringLicensesOnce();
       }
     } catch (const std::exception& e) {
       LOG_WARN("AlertMonitor tick error: {}", e.what());
@@ -305,4 +306,67 @@ bool AlertMonitor::SendTestAlert(std::string* summary_out) {
                            "Monitoreo", "test", body, status);
   if (summary_out) *summary_out = status;
   return any_ok;
+}
+
+int AlertMonitor::SendExpiryRemindersNow(std::string* summary_out) {
+  if (!store_) {
+    if (summary_out) *summary_out = "store_unavailable";
+    return 0;
+  }
+  const auto cfg = store_->GetAlertConfig();
+  const auto accounts = store_->ListAccountsNeedingExpiryReminder();
+  if (accounts.empty()) {
+    if (summary_out) *summary_out = "No hay licencias pendientes de aviso (7d / 1d).";
+    return 0;
+  }
+  int sent = 0;
+  const int64_t now = NowSeconds();
+  for (const auto& a : accounts) {
+    const std::string tag = (a.reminder_level == 1) ? "VENCE MAÑANA (1 día)" : "POR VENCER (≤ 7 días)";
+    const std::string title = "[LICENCIA " + tag + "] " +
+                              (a.company_name.empty() ? a.username : a.company_name);
+    const std::string body =
+        "La licencia del cliente " +
+        (a.display_name.empty() ? a.username : a.display_name) +
+        " (" + a.username + ", Plan " + a.plan_name +
+        (a.company_name.empty() ? "" : (", empresa " + a.company_name)) +
+        ") vence en " + std::to_string(std::max(1, a.days_remaining)) +
+        " día(s). Recuerda gestionar la renovación.";
+    nlohmann::json payload = {
+        {"event", "license_expiry_reminder"},
+        {"level_days", a.reminder_level},
+        {"username", a.username},
+        {"company_name", a.company_name},
+        {"plan_name", a.plan_name},
+        {"days_remaining", a.days_remaining},
+        {"title", title},
+        {"text", body},
+        {"content", title + "\n" + body},
+        {"timestamp", now},
+    };
+    bool ok = false;
+    const std::string ch = DispatchChannels(cfg, title, body, payload, &ok);
+    store_->MarkAccountExpiryNotified(a.user_id, a.reminder_level);
+    store_->RecordAlertEvent("000000000", a.username, a.company_name,
+                             "Licencias", "expiry", body, ch);
+    store_->RecordAuditLog("system", "license_expiry_reminder", a.username,
+                           tag + " · " + ch);
+    ++sent;
+  }
+  if (summary_out) {
+    *summary_out = "Recordatorios enviados para " + std::to_string(sent) + " cuenta(s).";
+  }
+  return sent;
+}
+
+void AlertMonitor::CheckExpiringLicensesOnce() {
+  static int64_t last_check_ts = 0;
+  const int64_t now = NowSeconds();
+  if (now - last_check_ts < 1800) return;  // Check every 30 min
+  last_check_ts = now;
+  std::string summary;
+  const int count = SendExpiryRemindersNow(&summary);
+  if (count > 0) {
+    LOG_INFO("License expiry reminders processed: {}", summary);
+  }
 }
