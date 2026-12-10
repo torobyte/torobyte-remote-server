@@ -1129,3 +1129,24 @@ body.dark-theme .tel-pill { color: #cbd5e1; }
   .sidebar { position: fixed; left: 0; top: 0; bottom: 0; z-index: 60; }
   .portal-kpis { grid-template-columns: 1fr; }
 }
+
+/* Minimalist Lucide-style SVG Icon Alignment */
+.ico-svg {
+  width: 15px;
+  height: 15px;
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.ico-svg.lg {
+  width: 20px;
+  height: 20px;
+}
+.btn, .top-chip, .vbtn, .lte-icon-btn, .fmain {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn.icon-only {
+  padding-inline: 8px;
+}

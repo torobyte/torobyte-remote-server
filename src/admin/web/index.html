@@ -1354,65 +1354,80 @@
             </ol>
           </div>
 
-          <div class="saas-split-grid">
-            <!-- Destination card: Generate API token -->
-            <section class="panel lte-card-success" aria-labelledby="mig-dest-title">
-              <div class="section-heading">
-                <h2 id="mig-dest-title">1. Recibir migración (Este servidor es el NUEVO)</h2>
-                <span id="mig-token-badge" class="badge">Sin token activo</span>
+          <div class="mig-role-selector" role="radiogroup" aria-label="Rol de este servidor en la migración">
+            <label class="mig-role-card active" id="mig-role-source-card">
+              <input type="radio" name="mig-server-role" id="mig-role-source" value="source" checked>
+              <div>
+                <span class="mig-role-title">Este es el servidor ACTUAL (Origen)</span>
+                <span class="mig-role-desc">Enviar mis bases de datos, clientes, IDs de 9 dígitos y contraseñas hacia un servidor nuevo.</span>
               </div>
-              <dl class="detail-grid" style="margin-bottom:14px;">
-                <div><dt>Hostname local</dt><dd id="mig-local-host">—</dd></div>
-                <div><dt>Versión</dt><dd id="mig-local-ver">—</dd></div>
-                <div><dt>BD Señalización</dt><dd id="mig-local-db-main">—</dd></div>
-                <div><dt>BD Técnicos</dt><dd id="mig-local-db-acc">—</dd></div>
-              </dl>
-              <div style="display:flex;flex-direction:column;gap:10px;">
-                <label style="display:flex;flex-direction:column;gap:5px;">
-                  <span style="font-size:12px;font-weight:600;color:var(--muted);">Clave API temporal de migración (un solo uso · válida 30 min)</span>
-                  <div style="display:flex;gap:8px;">
-                    <input id="mig-generated-token" type="text" readonly placeholder="Presiona «Generar clave» en el servidor destino" style="flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;">
-                    <button id="mig-copy-token-btn" type="button" disabled>Copiar</button>
-                  </div>
-                </label>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <button id="mig-gen-token-btn" type="button" class="primary">🔑 Generar clave API (30 min)</button>
-                  <button id="mig-revoke-token-btn" type="button" class="hidden">Revocar clave</button>
-                  <span id="mig-token-expiry" class="muted" style="font-size:12px;"></span>
-                </div>
-                <div id="mig-dest-status" role="status"></div>
-                <div id="mig-dest-error" class="error" role="alert"></div>
+            </label>
+            <label class="mig-role-card" id="mig-role-dest-card">
+              <input type="radio" name="mig-server-role" id="mig-role-dest" value="dest">
+              <div>
+                <span class="mig-role-title">Este es el servidor NUEVO (Destino)</span>
+                <span class="mig-role-desc">Generar la clave API temporal de un solo uso para recibir los datos desde el servidor actual.</span>
               </div>
-            </section>
-
-            <!-- Source card: Push live migration -->
-            <section class="panel lte-card-primary" aria-labelledby="mig-src-title">
-              <div class="section-heading">
-                <h2 id="mig-src-title">2. Migrar hacia otro servidor (Este es el ACTUAL)</h2>
-              </div>
-              <form id="mig-push-form" style="display:flex;flex-direction:column;gap:12px;">
-                <label style="display:flex;flex-direction:column;gap:5px;">
-                  <span style="font-size:12px;font-weight:600;color:var(--muted);">IP o dominio del servidor destino (puerto 9099 por defecto)</span>
-                  <input id="mig-target-url" type="text" required autocomplete="off" placeholder="ej: 203.0.113.50 o https://nuevo.torobyte.com:9099">
-                </label>
-                <label style="display:flex;flex-direction:column;gap:5px;">
-                  <span style="font-size:12px;font-weight:600;color:var(--muted);">Clave API / Token generado en el servidor destino</span>
-                  <input id="mig-target-token" type="password" required autocomplete="off" placeholder="Pega la clave de 64 caracteres del servidor destino">
-                </label>
-                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                  <input id="mig-include-admin-pw" type="checkbox" checked>
-                  <span style="font-size:13px;">Migrar también la contraseña actual del panel de administración</span>
-                </label>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button id="mig-test-btn" type="button">Probar conexión</button>
-                  <button id="mig-push-btn" type="submit" class="primary">🚀 Iniciar migración en caliente</button>
-                </div>
-              </form>
-              <div id="mig-test-result" class="lte-callout lte-callout-success hidden" style="margin-top:12px;"></div>
-              <div id="mig-src-status" role="status" style="margin-top:8px;"></div>
-              <div id="mig-src-error" class="error" role="alert" style="margin-top:8px;"></div>
-            </section>
+            </label>
           </div>
+
+          <!-- Destination card: Generate API token -->
+          <section id="mig-dest-panel" class="panel lte-card-success hidden" aria-labelledby="mig-dest-title">
+            <div class="section-heading">
+              <h2 id="mig-dest-title">Recibir migración (Este servidor es el NUEVO)</h2>
+              <span id="mig-token-badge" class="badge">Sin token activo</span>
+            </div>
+            <dl class="detail-grid" style="margin-bottom:14px;">
+              <div><dt>Hostname local</dt><dd id="mig-local-host">—</dd></div>
+              <div><dt>Versión</dt><dd id="mig-local-ver">—</dd></div>
+              <div><dt>BD Señalización</dt><dd id="mig-local-db-main">—</dd></div>
+              <div><dt>BD Técnicos</dt><dd id="mig-local-db-acc">—</dd></div>
+            </dl>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <label style="display:flex;flex-direction:column;gap:5px;">
+                <span style="font-size:12px;font-weight:600;color:var(--muted);">Clave API temporal de migración (un solo uso · válida 30 min)</span>
+                <div style="display:flex;gap:8px;">
+                  <input id="mig-generated-token" type="text" readonly placeholder="Presiona «Generar clave» en este servidor nuevo" style="flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;">
+                  <button id="mig-copy-token-btn" type="button" disabled>Copiar</button>
+                </div>
+              </label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button id="mig-gen-token-btn" type="button" class="primary">Generar clave API (30 min)</button>
+                <button id="mig-revoke-token-btn" type="button" class="hidden">Revocar clave</button>
+                <span id="mig-token-expiry" class="muted" style="font-size:12px;"></span>
+              </div>
+              <div id="mig-dest-status" role="status"></div>
+              <div id="mig-dest-error" class="error" role="alert"></div>
+            </div>
+          </section>
+
+          <!-- Source card: Push live migration -->
+          <section id="mig-src-panel" class="panel lte-card-primary" aria-labelledby="mig-src-title">
+            <div class="section-heading">
+              <h2 id="mig-src-title">Enviar migración hacia el servidor nuevo (Este es el ACTUAL)</h2>
+            </div>
+            <form id="mig-push-form" style="display:flex;flex-direction:column;gap:12px;">
+              <label style="display:flex;flex-direction:column;gap:5px;">
+                <span style="font-size:12px;font-weight:600;color:var(--muted);">IP o dominio del servidor NUEVO (prueba automáticamente puertos 9099 y 443)</span>
+                <input id="mig-target-url" type="text" required autocomplete="off" placeholder="ej: 203.0.113.50 o nuevo.torobyte.com">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:5px;">
+                <span style="font-size:12px;font-weight:600;color:var(--muted);">Clave API / Token generado en el servidor NUEVO</span>
+                <input id="mig-target-token" type="password" required autocomplete="off" placeholder="Pega la clave de 64 caracteres generada en el servidor destino">
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input id="mig-include-admin-pw" type="checkbox" checked>
+                <span style="font-size:13px;">Migrar también la contraseña actual del panel de administración</span>
+              </label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="mig-test-btn" type="button">Probar conexión</button>
+                <button id="mig-push-btn" type="submit" class="primary">Iniciar migración en caliente</button>
+              </div>
+            </form>
+            <div id="mig-test-result" class="lte-callout lte-callout-success hidden" style="margin-top:12px;"></div>
+            <div id="mig-src-status" role="status" style="margin-top:8px;"></div>
+            <div id="mig-src-error" class="error" role="alert" style="margin-top:8px;"></div>
+          </section>
 
           <!-- Live migration execution log & steps -->
           <section id="mig-progress-card" class="panel lte-card-info hidden" aria-label="Progreso de migración">

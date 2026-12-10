@@ -130,6 +130,26 @@
     }
   }
 
+  const SVG = {
+    monitor: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
+    eye: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    terminal: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+    folder: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+    subfolder: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>`,
+    building: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="9" y1="6" x2="9" y2="6.01"/><line x1="15" y1="6" x2="15" y2="6.01"/><line x1="9" y1="10" x2="9" y2="10.01"/><line x1="15" y1="10" x2="15" y2="10.01"/><line x1="9" y1="14" x2="9" y2="14.01"/><line x1="15" y1="14" x2="15" y2="14.01"/><path d="M9 22v-4h6v4"/></svg>`,
+    zap: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+    chat: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+    video: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>`,
+    bell: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
+    bellOff: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`,
+    edit: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`,
+    trash: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+    shield: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+    shieldCheck: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>`,
+    starFill: `<svg class="ico-svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+    star: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
+  };
+
   function showPortal() {
     setTechAuthCookie(true);
     $("login-view").classList.add("hidden");
@@ -142,7 +162,7 @@
       $("role-pill").classList.remove("hidden");
     }
     if ($("btn-2fa")) {
-      $("btn-2fa").textContent = u.totp_enabled ? "🔒 2FA ✓" : "🔓 2FA";
+      $("btn-2fa").innerHTML = u.totp_enabled ? `${SVG.shieldCheck}<span>2FA</span>` : `${SVG.shield}<span>2FA</span>`;
     }
   }
 
@@ -280,7 +300,7 @@
         const shareCount = (f.shares || []).length;
         btn.innerHTML = `
           <div class="fmain" style="min-width:0;">
-            <span class="fic">${depth > 0 ? "↳" : (isSr ? "⚡" : "🏢")}</span>
+            <span class="fic">${depth > 0 ? SVG.subfolder : (isSr ? SVG.zap : SVG.building)}</span>
             <div style="min-width:0;">
               <span class="fname"></span>
               ${shareCount ? `<span class="fsub">Compartida (${shareCount})</span>` : ""}
@@ -459,7 +479,7 @@
         </div>`;
       }
       left.innerHTML = `
-        <button type="button" class="fav-star-btn" title="${d.is_favorite ? "Quitar de favoritos" : "Agregar a favoritos"}" style="background:none;border:none;cursor:pointer;font-size:18px;line-height:1;padding:2px 4px;color:${d.is_favorite ? "#f59e0b" : "#94a3b8"};">${d.is_favorite ? "★" : "☆"}</button>
+        <button type="button" class="fav-star-btn" title="${d.is_favorite ? "Quitar de favoritos" : "Agregar a favoritos"}" style="background:none;border:none;cursor:pointer;display:inline-flex;align-items:center;padding:2px 4px;color:${d.is_favorite ? "#f59e0b" : "#94a3b8"};">${d.is_favorite ? SVG.starFill : SVG.star}</button>
         <span class="status-dot ${d.online ? "online" : ""}"></span>
         <div class="dev-info">
           <div class="dev-title">
@@ -502,7 +522,7 @@
       const connBtn = document.createElement("button");
       connBtn.type = "button";
       connBtn.className = "btn primary sm";
-      connBtn.textContent = isViewer ? "👁 Solo ver" : "Conectar";
+      connBtn.innerHTML = isViewer ? `${SVG.eye}<span>Solo ver</span>` : `${SVG.monitor}<span>Conectar</span>`;
       connBtn.addEventListener("click", () =>
         openWebConnection(d.device_id, d.password, d.name, { viewOnly: isViewer, folderName: d.folder_name })
       );
@@ -511,8 +531,8 @@
       if (!isViewer) {
         const viewBtn = document.createElement("button");
         viewBtn.type = "button";
-        viewBtn.className = "btn sm";
-        viewBtn.textContent = "👁";
+        viewBtn.className = "btn sm icon-only";
+        viewBtn.innerHTML = SVG.eye;
         viewBtn.title = "Conectar en modo Solo ver (sin mouse ni teclado)";
         viewBtn.addEventListener("click", () =>
           openWebConnection(d.device_id, d.password, d.name, { viewOnly: true, folderName: d.folder_name })
@@ -522,8 +542,8 @@
 
       const diagBtn = document.createElement("button");
       diagBtn.type = "button";
-      diagBtn.className = "btn sm";
-      diagBtn.textContent = "🩺";
+      diagBtn.className = "btn sm icon-only";
+      diagBtn.innerHTML = SVG.terminal;
       diagBtn.title = "Diagnóstico rápido, consola remota y biblioteca de scripts";
       diagBtn.addEventListener("click", () => openDiagnosticsModal(d.device_id, d.name));
       actions.append(diagBtn);
@@ -531,8 +551,8 @@
       if (!isViewer && d.online) {
         const filesBtn = document.createElement("button");
         filesBtn.type = "button";
-        filesBtn.className = "btn sm";
-        filesBtn.textContent = "📁";
+        filesBtn.className = "btn sm icon-only";
+        filesBtn.innerHTML = SVG.folder;
         filesBtn.title = "Explorador de archivos en segundo plano (sin abrir escritorio)";
         filesBtn.addEventListener("click", () => openFilesModal(d.device_id, d.name));
         actions.append(filesBtn);
@@ -542,7 +562,7 @@
         const wolBtn = document.createElement("button");
         wolBtn.type = "button";
         wolBtn.className = "btn sm";
-        wolBtn.textContent = "⚡ Encender";
+        wolBtn.innerHTML = `${SVG.zap}<span>Encender</span>`;
         wolBtn.title = `Despertar por Wake-on-LAN (MAC ${d.telemetry.mac_address})`;
         wolBtn.addEventListener("click", async () => {
           wolBtn.disabled = true;
@@ -568,7 +588,7 @@
       const chatBtn = document.createElement("button");
       chatBtn.type = "button";
       chatBtn.className = "btn sm";
-      chatBtn.textContent = "💬 Chat";
+      chatBtn.innerHTML = `${SVG.chat}<span>Chat</span>`;
       chatBtn.title = "Chat previo con historial de 15 días";
       chatBtn.addEventListener("click", () => openPreChatModal(d.device_id, d.name));
       actions.append(chatBtn);
@@ -576,8 +596,8 @@
       if (!isViewer) {
         const callBtn = document.createElement("button");
         callBtn.type = "button";
-        callBtn.className = "btn sm";
-        callBtn.textContent = "📹";
+        callBtn.className = "btn sm icon-only";
+        callBtn.innerHTML = SVG.video;
         callBtn.title = "Iniciar llamada HD de audio/video WebRTC con este equipo";
         callBtn.addEventListener("click", async () => {
           const room = `tb_${String(d.device_id).replace(/\D/g, "")}_${Date.now().toString(36)}`;
@@ -601,8 +621,8 @@
       if (d.canEdit && !isViewer) {
         const critBtn = document.createElement("button");
         critBtn.type = "button";
-        critBtn.className = "btn sm";
-        critBtn.textContent = d.is_critical ? "🔔" : "🔕";
+        critBtn.className = "btn sm icon-only";
+        critBtn.innerHTML = d.is_critical ? SVG.bell : SVG.bellOff;
         critBtn.title = d.is_critical ? "Quitar monitoreo crítico / editar umbral" : "Marcar como equipo crítico con alerta por desconexión";
         critBtn.addEventListener("click", async () => {
           const nextCrit = !d.is_critical;
@@ -629,13 +649,13 @@
         const editBtn = document.createElement("button");
         editBtn.type = "button";
         editBtn.className = "btn sm";
-        editBtn.textContent = "✏ Editar";
+        editBtn.innerHTML = `${SVG.edit}<span>Editar</span>`;
         editBtn.addEventListener("click", () => openEditDeviceModal(d));
 
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "btn danger-outline sm";
-        delBtn.textContent = "🗑 Eliminar";
+        delBtn.innerHTML = `${SVG.trash}<span>Eliminar</span>`;
         delBtn.addEventListener("click", async () => {
           if (!window.confirm(`¿Eliminar el equipo «${d.name}»?`)) return;
           try {

@@ -585,35 +585,38 @@ std::string BackupManager::ComputeSha256Hex(const std::string& data) {
   return oss.str();
 }
 
-std::string BackupManager::NormalizeMigrationTargetUrl(const std::string& raw) {
+static std::vector<std::string> BuildMigrationCandidateUrls(const std::string& raw) {
   std::string s = raw;
   while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
   while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
-  if (s.empty()) return "";
-  // Strip any accidental control chars or quotes
+  if (s.empty()) return {};
   for (unsigned char c : s) {
-    if (c <= 0x20 || c == '"' || c == '\'' || c == '\\' || c == '`') return "";
+    if (c <= 0x20 || c == '"' || c == '\'' || c == '\\' || c == '`') return {};
   }
   if (s.rfind("http://", 0) != 0 && s.rfind("https://", 0) != 0) {
     s = "https://" + s;
   }
   while (!s.empty() && s.back() == '/') s.pop_back();
-  // Strip trailing /admin or /api/... if user pasted full console URL
   auto pos = s.find("://");
-  if (pos != std::string::npos) {
-    auto slash = s.find('/', pos + 3);
-    if (slash != std::string::npos) s = s.substr(0, slash);
-    // Append default admin port 9099 if no explicit port was given
-    const std::string hostport = s.substr(pos + 3);
-    const bool has_port =
-        (!hostport.empty() && hostport.front() == '[')
-            ? (hostport.find("]:") != std::string::npos)
-            : (hostport.find(':') != std::string::npos);
-    if (!has_port) {
-      s += ":9099";
-    }
+  if (pos == std::string::npos) return {};
+  auto slash = s.find('/', pos + 3);
+  if (slash != std::string::npos) s = s.substr(0, slash);
+  const std::string hostport = s.substr(pos + 3);
+  if (hostport.empty()) return {};
+  const bool has_port =
+      (hostport.front() == '[')
+          ? (hostport.find("]:") != std::string::npos)
+          : (hostport.find(':') != std::string::npos);
+  if (has_port) {
+    return {s};
   }
-  return s;
+  // No explicit port: try direct admin port 9099 first, then HTTPS 443 (Nginx proxy).
+  return {s + ":9099", s};
+}
+
+std::string BackupManager::NormalizeMigrationTargetUrl(const std::string& raw) {
+  const auto candidates = BuildMigrationCandidateUrls(raw);
+  return candidates.empty() ? std::string{} : candidates.front();
 }
 
 bool BackupManager::TestMigrationTarget(const std::string& target_url,
@@ -627,8 +630,8 @@ bool BackupManager::TestMigrationTarget(const std::string& target_url,
   if (error) *error = "migration_not_supported_on_windows";
   return false;
 #else
-  const std::string base = NormalizeMigrationTargetUrl(target_url);
-  if (base.empty()) {
+  const auto candidates = BuildMigrationCandidateUrls(target_url);
+  if (candidates.empty()) {
     if (error) *error = "invalid_target_url";
     return false;
   }
@@ -636,53 +639,57 @@ bool BackupManager::TestMigrationTarget(const std::string& target_url,
     if (error) *error = "invalid_migration_token";
     return false;
   }
-  const std::string url = base + "/api/admin/migrate/ping";
-  const std::filesystem::path cfg_path =
-      std::filesystem::temp_directory_path() /
-      ("torobyte_mig_ping_" + TimestampNow("%Y%m%d%H%M%S") + ".cfg");
-  {
-    std::ofstream out(cfg_path, std::ios::binary | std::ios::trunc);
-    if (!out) {
-      if (error) *error = "cannot_create_curl_config";
-      return false;
+  std::string last_err;
+  for (const auto& base : candidates) {
+    const std::string url = base + "/api/admin/migrate/ping";
+    const std::filesystem::path cfg_path =
+        std::filesystem::temp_directory_path() /
+        ("torobyte_mig_ping_" + TimestampNow("%Y%m%d%H%M%S") + ".cfg");
+    {
+      std::ofstream out(cfg_path, std::ios::binary | std::ios::trunc);
+      if (!out) {
+        if (error) *error = "cannot_create_curl_config";
+        return false;
+      }
+      out << "url = \"" << EscapeCurlConfigValue(url) << "\"\n";
+      out << "header = \"X-Torobyte-Migration-Token: "
+          << EscapeCurlConfigValue(migration_token) << "\"\n";
+      out.close();
+      chmod(cfg_path.c_str(), 0600);
     }
-    out << "url = \"" << EscapeCurlConfigValue(url) << "\"\n";
-    out << "header = \"X-Torobyte-Migration-Token: "
-        << EscapeCurlConfigValue(migration_token) << "\"\n";
-    out.close();
-    chmod(cfg_path.c_str(), 0600);
-  }
-  std::string out_body, err_text;
-  const bool ok = RunProcessNoShellCapture(
-      {"curl", "-k", "--silent", "--show-error", "--connect-timeout", "15",
-       "--max-time", "25", "-w", "\n%{http_code}", "-K", cfg_path.string()},
-      &out_body, &err_text);
-  std::error_code ec;
-  std::filesystem::remove(cfg_path, ec);
-  if (!ok) {
-    if (error) *error = err_text.empty() ? "target_unreachable" : err_text;
-    return false;
-  }
-  long http_code = 0;
-  auto nl = out_body.rfind('\n');
-  std::string body_only = out_body;
-  if (nl != std::string::npos) {
-    try {
-      http_code = std::stol(out_body.substr(nl + 1));
-    } catch (...) {
-      http_code = 0;
+    std::string out_body, err_text;
+    const bool ok = RunProcessNoShellCapture(
+        {"curl", "-k", "--silent", "--show-error", "--connect-timeout", "10",
+         "--max-time", "20", "-w", "\n%{http_code}", "-K", cfg_path.string()},
+        &out_body, &err_text);
+    std::error_code ec;
+    std::filesystem::remove(cfg_path, ec);
+    if (!ok) {
+      last_err = base + " -> " + (err_text.empty() ? "target_unreachable" : err_text);
+      continue;
     }
-    body_only = out_body.substr(0, nl);
-  }
-  if (remote_json) *remote_json = body_only;
-  if (http_code < 200 || http_code >= 300) {
-    if (error) {
-      *error = "http_" + std::to_string(http_code) +
+    long http_code = 0;
+    auto nl = out_body.rfind('\n');
+    std::string body_only = out_body;
+    if (nl != std::string::npos) {
+      try {
+        http_code = std::stol(out_body.substr(nl + 1));
+      } catch (...) {
+        http_code = 0;
+      }
+      body_only = out_body.substr(0, nl);
+    }
+    if (remote_json) *remote_json = body_only;
+    if (http_code >= 200 && http_code < 300) {
+      return true;
+    }
+    last_err = base + " -> http_" + std::to_string(http_code) +
                (body_only.empty() ? "" : (": " + body_only));
-    }
-    return false;
+    // If the server explicitly rejected the token (401), don't retry other port.
+    if (http_code == 401) break;
   }
-  return true;
+  if (error) *error = last_err.empty() ? "target_unreachable" : last_err;
+  return false;
 #endif
 }
 
@@ -700,8 +707,8 @@ bool BackupManager::PushMigrationToServer(const std::string& target_url,
   return false;
 #else
   std::lock_guard<std::mutex> lock(backup_mutex_);
-  const std::string base = NormalizeMigrationTargetUrl(target_url);
-  if (base.empty()) {
+  const auto candidates = BuildMigrationCandidateUrls(target_url);
+  if (candidates.empty()) {
     result->error = "invalid_target_url";
     return false;
   }
@@ -746,57 +753,64 @@ bool BackupManager::PushMigrationToServer(const std::string& target_url,
   archive_bytes.clear();
   archive_bytes.shrink_to_fit();
 
-  const std::string url = base + "/api/admin/migrate/receive";
-  {
-    std::ofstream out(cfg_path, std::ios::binary | std::ios::trunc);
-    if (!out) {
+  std::string last_err;
+  for (const auto& base : candidates) {
+    const std::string url = base + "/api/admin/migrate/receive";
+    {
+      std::ofstream out(cfg_path, std::ios::binary | std::ios::trunc);
+      if (!out) {
+        cleanup();
+        result->error = "cannot_create_curl_config";
+        return false;
+      }
+      out << "url = \"" << EscapeCurlConfigValue(url) << "\"\n";
+      out << "header = \"Content-Type: application/octet-stream\"\n";
+      out << "header = \"X-Torobyte-Migration-Token: "
+          << EscapeCurlConfigValue(migration_token) << "\"\n";
+      out << "header = \"X-Torobyte-Migration-Sha256: "
+          << EscapeCurlConfigValue(result->sha256) << "\"\n";
+      out << "header = \"X-Torobyte-Include-Admin-Password: "
+          << (include_admin_password ? "1" : "0") << "\"\n";
+      out.close();
+      chmod(cfg_path.c_str(), 0600);
+    }
+
+    std::string out_body, err_text;
+    const bool ok = RunProcessNoShellCapture(
+        {"curl", "-k", "--silent", "--show-error", "-X", "POST",
+         "--connect-timeout", "15", "--max-time", "280",
+         "--data-binary", "@" + tmp_tar.string(),
+         "-w", "\n%{http_code}", "-K", cfg_path.string()},
+        &out_body, &err_text);
+
+    if (!ok) {
+      last_err = base + " -> " + (err_text.empty() ? "migration_transfer_failed" : err_text);
+      continue;
+    }
+    auto nl = out_body.rfind('\n');
+    std::string body_only = out_body;
+    result->http_code = 0;
+    if (nl != std::string::npos) {
+      try {
+        result->http_code = std::stol(out_body.substr(nl + 1));
+      } catch (...) {
+        result->http_code = 0;
+      }
+      body_only = out_body.substr(0, nl);
+    }
+    result->remote_response = body_only;
+    if (result->http_code >= 200 && result->http_code < 300) {
       cleanup();
-      result->error = "cannot_create_curl_config";
-      return false;
+      result->ok = true;
+      return true;
     }
-    out << "url = \"" << EscapeCurlConfigValue(url) << "\"\n";
-    out << "header = \"Content-Type: application/octet-stream\"\n";
-    out << "header = \"X-Torobyte-Migration-Token: "
-        << EscapeCurlConfigValue(migration_token) << "\"\n";
-    out << "header = \"X-Torobyte-Migration-Sha256: "
-        << EscapeCurlConfigValue(result->sha256) << "\"\n";
-    out << "header = \"X-Torobyte-Include-Admin-Password: "
-        << (include_admin_password ? "1" : "0") << "\"\n";
-    out.close();
-    chmod(cfg_path.c_str(), 0600);
+    last_err = base + " -> remote_http_" + std::to_string(result->http_code) +
+               (body_only.empty() ? "" : (": " + body_only));
+    if (result->http_code == 401 || result->http_code == 400) break;
   }
-
-  std::string out_body, err_text;
-  const bool ok = RunProcessNoShellCapture(
-      {"curl", "-k", "--silent", "--show-error", "-X", "POST",
-       "--connect-timeout", "20", "--max-time", "300",
-       "--data-binary", "@" + tmp_tar.string(),
-       "-w", "\n%{http_code}", "-K", cfg_path.string()},
-      &out_body, &err_text);
   cleanup();
-
-  if (!ok) {
-    result->error = err_text.empty() ? "migration_transfer_failed" : err_text;
-    return false;
-  }
-  auto nl = out_body.rfind('\n');
-  std::string body_only = out_body;
-  if (nl != std::string::npos) {
-    try {
-      result->http_code = std::stol(out_body.substr(nl + 1));
-    } catch (...) {
-      result->http_code = 0;
-    }
-    body_only = out_body.substr(0, nl);
-  }
-  result->remote_response = body_only;
-  if (result->http_code < 200 || result->http_code >= 300) {
-    result->error = "remote_http_" + std::to_string(result->http_code) +
-                    (body_only.empty() ? "" : (": " + body_only));
-    return false;
-  }
-  result->ok = true;
-  return true;
+  result->error = last_err.empty() ? "migration_transfer_failed" : last_err;
+  return false;
 #endif
 }
 

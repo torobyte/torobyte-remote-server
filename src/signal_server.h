@@ -88,6 +88,7 @@ class SignalServer {
     bool announcement_v2 = false;
     size_t announcement_page = 0;
     server::connection_ptr pending_http;  // Network thread; retains deferred HTTP.
+    int64_t pending_http_timeout_ms = 0;
     std::atomic<bool> alive{true};
     std::atomic<size_t> pending_messages{0};
     // Steady-clock epoch milliseconds; application worker publishes, I/O reads.

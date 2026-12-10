@@ -3009,7 +3009,8 @@
     }
 
     async function accountRequest(url, options = {}) {
-      const response = await fetch(url, {...options, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(12000)});
+      const {timeoutMs, ...fetchOpts} = options || {};
+      const response = await fetch(url, {...fetchOpts, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs || 15000)});
       if (response.status === 401) { showLogin(''); throw new Error('unauthorized'); }
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'accounts_unavailable');
@@ -4200,6 +4201,22 @@
       }
     });
 
+    function syncMigrationRoleUI() {
+      const role = document.querySelector('input[name="mig-server-role"]:checked')?.value || 'source';
+      const srcPanel = document.getElementById('mig-src-panel');
+      const destPanel = document.getElementById('mig-dest-panel');
+      const srcCard = document.getElementById('mig-role-source-card');
+      const destCard = document.getElementById('mig-role-dest-card');
+      if (srcPanel) srcPanel.classList.toggle('hidden', role !== 'source');
+      if (destPanel) destPanel.classList.toggle('hidden', role !== 'dest');
+      if (srcCard) srcCard.classList.toggle('active', role === 'source');
+      if (destCard) destCard.classList.toggle('active', role === 'dest');
+    }
+    document.querySelectorAll('input[name="mig-server-role"]').forEach((r) => {
+      r.addEventListener('change', syncMigrationRoleUI);
+    });
+    syncMigrationRoleUI();
+
     document.getElementById('mig-test-btn')?.addEventListener('click', async () => {
       const targetUrl = document.getElementById('mig-target-url')?.value.trim() || '';
       const targetToken = document.getElementById('mig-target-token')?.value.trim() || '';
@@ -4215,6 +4232,7 @@
         const session = await accountRequest('/api/admin/data-session');
         const res = await accountRequest('/api/admin/migrate/test', {
           method: 'POST',
+          timeoutMs: 35000,
           headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
           body: JSON.stringify({target_url: targetUrl, migration_token: targetToken})
         });
@@ -4290,6 +4308,7 @@
         const session = await accountRequest('/api/admin/data-session');
         await accountRequest('/api/admin/migrate/test', {
           method: 'POST',
+          timeoutMs: 35000,
           headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
           body: JSON.stringify({target_url: targetUrl, migration_token: targetToken})
         });
@@ -4300,6 +4319,7 @@
 
         const pushRes = await accountRequest('/api/admin/migrate/push', {
           method: 'POST',
+          timeoutMs: 300000,
           headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
           body: JSON.stringify({
             target_url: targetUrl,

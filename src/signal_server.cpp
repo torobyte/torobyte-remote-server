@@ -1102,6 +1102,8 @@ void SignalServer::OnHttp(websocketpp::connection_hdl hdl) {
   // library's handshake timer. Our deadline below bounds their lifetime.
   con->defer_http_response();
   state->pending_http = con;
+  state->pending_http_timeout_ms =
+      (resource.rfind("/api/admin/migrate/", 0) == 0) ? 300000L : http_timeout_ms_;
   state->accepted = Clock::now();
   const HttpRoute route = account ? HttpRoute::Account
                         : admin   ? HttpRoute::SharedAdmin
@@ -1384,7 +1386,10 @@ void SignalServer::ScheduleMaintenance() {
           ++diagnostics_.authentication_timeouts;
           CloseConnection(entry.first, "Authentication timeout",
                           websocketpp::close::status::policy_violation);
-        } else if (state->pending_http && lifetime > http_timeout_ms_) {
+        } else if (state->pending_http &&
+                   lifetime > (state->pending_http_timeout_ms > 0
+                                   ? state->pending_http_timeout_ms
+                                   : http_timeout_ms_)) {
           CloseConnection(entry.first, "HTTP response timeout",
                           websocketpp::close::status::going_away);
         } else {

@@ -1468,28 +1468,7 @@ body:has(#login-view:not(.hidden)) .header-context { display: none; }
   user-select: none;
 }
 
-/* Upgrade Commercial KPI cards to AdminLTE v4 Small-Box style */
-.saas-kpi-grid {
-  gap: 14px !important;
-}
-.saas-kpi {
-  border-radius: 8px !important;
-  border: 0 !important;
-  color: #ffffff !important;
-  padding: 16px 18px !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
-}
-.saas-kpi .kpi-label,
-.saas-kpi strong,
-.saas-kpi .kpi-sub { color: #ffffff !important; }
-.saas-kpi .kpi-label { opacity: 0.9; font-weight: 600; }
-.saas-kpi .kpi-sub { opacity: 0.84; }
-.saas-kpi.kpi-mrr { background: linear-gradient(135deg, #198754, #146c43) !important; }
-.saas-kpi.kpi-active { background: linear-gradient(135deg, #0d6efd, #0a58ca) !important; }
-.saas-kpi.kpi-companies { background: linear-gradient(135deg, #0284c7, #0369a1) !important; }
-.saas-kpi.kpi-devices { background: linear-gradient(135deg, #6f42c1, #59359a) !important; }
-.saas-kpi.kpi-sr { background: linear-gradient(135deg, #f59e0b, #d97706) !important; }
-.saas-kpi.kpi-alerts { background: linear-gradient(135deg, #dc3545, #b02a37) !important; }
+/* Commercial & Operational KPI cards — styled cleanly below for Light & Dark themes */
 
 /* Live Sparkline Chart */
 .lte-chart-legend { display: flex; gap: 12px; align-items: center; font-size: 12px; font-weight: 600; }
@@ -1711,10 +1690,66 @@ button.primary:hover, .btn-link.primary:hover {
   font-weight: 800;
 }
 
+/* Header & Brand clipping fixes */
+.header-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  padding-right: 16px !important;
+}
+.brand {
+  overflow: hidden;
+  min-width: 0;
+  gap: 8px !important;
+  padding: 0 12px !important;
+}
+.brand-copy {
+  min-width: 0;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+.brand-name {
+  display: block;
+  font-size: 14.5px !important;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+.brand-caption {
+  font-size: 11px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.server-version {
+  display: none !important;
+}
+.header-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px !important;
+  margin-left: auto;
+}
+.header-actions button, .header-actions select {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 @media (min-width: 1200px) {
   .brand {
     background: var(--sidebar-navy) !important;
-    border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
   }
   .brand-name { color: #ffffff !important; font-weight: 800; }
   .brand-caption { color: #93c5fd !important; }
@@ -1726,18 +1761,18 @@ button.primary:hover, .btn-link.primary:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: #ecfdf5;
   border: 1px solid #bbf7d0;
   color: #047857;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   white-space: nowrap;
 }
 .server-live-pill .live-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #10b981;
 }
@@ -1745,12 +1780,12 @@ button.primary:hover, .btn-link.primary:hover {
 /* Page Hero Icon + Pastel KPI Cards (Mockups #3 - #7) */
 .page-title-row { display: flex; align-items: center; gap: 14px; }
 .page-hero-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 13px;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
   background: #e0effe;
   color: #1565c0;
-  font-size: 24px;
+  font-size: 22px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1758,24 +1793,104 @@ button.primary:hover, .btn-link.primary:hover {
 }
 .saas-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 14px !important;
   margin-bottom: 18px;
 }
 .saas-kpi {
   border-radius: 14px !important;
   padding: 16px 18px !important;
   border: 1px solid var(--line) !important;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03) !important;
+  border-top: 3px solid var(--action) !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
   transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
-.saas-kpi:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06) !important; }
-.saas-kpi.kpi-mrr { background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 70%) !important; border-color: #bbf7d0 !important; }
-.saas-kpi.kpi-active { background: linear-gradient(135deg, #eff6ff 0%, #ffffff 70%) !important; border-color: #bfdbfe !important; }
-.saas-kpi.kpi-companies { background: linear-gradient(135deg, #ecfeff 0%, #ffffff 70%) !important; border-color: #a5f3fc !important; }
-.saas-kpi.kpi-devices { background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 70%) !important; border-color: #ddd6fe !important; }
-.saas-kpi.kpi-sr { background: linear-gradient(135deg, #fffbeb 0%, #ffffff 70%) !important; border-color: #fde68a !important; }
-.saas-kpi.kpi-alerts { background: linear-gradient(135deg, #fef2f2 0%, #ffffff 70%) !important; border-color: #fecaca !important; }
+.saas-kpi:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07) !important; }
+.saas-kpi .kpi-label {
+  display: block;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #475569 !important;
+  opacity: 1 !important;
+}
+.saas-kpi strong {
+  display: block;
+  margin: 6px 0 3px;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+  line-height: 1.1;
+  color: #0f172a !important;
+}
+.saas-kpi .kpi-sub {
+  display: block;
+  font-size: 12px !important;
+  color: #64748b !important;
+  opacity: 1 !important;
+}
+.saas-kpi.kpi-mrr { background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 75%) !important; border-color: #bbf7d0 !important; border-top-color: #10b981 !important; }
+.saas-kpi.kpi-mrr strong { color: #065f46 !important; }
+.saas-kpi.kpi-active { background: linear-gradient(135deg, #eff6ff 0%, #ffffff 75%) !important; border-color: #bfdbfe !important; border-top-color: #2563eb !important; }
+.saas-kpi.kpi-active strong { color: #1e40af !important; }
+.saas-kpi.kpi-companies { background: linear-gradient(135deg, #ecfeff 0%, #ffffff 75%) !important; border-color: #a5f3fc !important; border-top-color: #0891b2 !important; }
+.saas-kpi.kpi-companies strong { color: #155e75 !important; }
+.saas-kpi.kpi-devices { background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 75%) !important; border-color: #ddd6fe !important; border-top-color: #7c3aed !important; }
+.saas-kpi.kpi-devices strong { color: #5b21b6 !important; }
+.saas-kpi.kpi-sr { background: linear-gradient(135deg, #fffbeb 0%, #ffffff 75%) !important; border-color: #fde68a !important; border-top-color: #f59e0b !important; }
+.saas-kpi.kpi-sr strong { color: #92400e !important; }
+.saas-kpi.kpi-alerts { background: linear-gradient(135deg, #fef2f2 0%, #ffffff 75%) !important; border-color: #fecaca !important; border-top-color: #ef4444 !important; }
+.saas-kpi.kpi-alerts strong { color: #991b1b !important; }
+
+/* Migration Role Radio Selector */
+.mig-role-selector {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.mig-role-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 13px;
+  border: 2px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.mig-role-card:hover {
+  border-color: #93c5fd;
+}
+.mig-role-card.active {
+  border-color: #1565c0;
+  background: rgba(21, 101, 192, 0.06);
+  box-shadow: 0 4px 14px rgba(21, 101, 192, 0.12);
+}
+.mig-role-card input[type="radio"] {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  accent-color: #1565c0;
+  flex-shrink: 0;
+}
+.mig-role-card .mig-role-title {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+.mig-role-card .mig-role-desc {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
 
 /* Panels, Filter Bars & Structured Tables */
 .panel {
@@ -1859,25 +1974,63 @@ button.primary:hover, .btn-link.primary:hover {
 .status-pill-blue { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #dbeafe; color: #1d4ed8; font-size: 12px; font-weight: 700; }
 .status-pill-gray { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 12px; font-weight: 700; }
 
-/* Dark Theme Overrides */
-body.lte-dark {
+/* Dark Theme Overrides (uses html[data-theme="dark"] set by admin.js) */
+html[data-theme="dark"] {
+  color-scheme: dark;
   --canvas: #0b1322;
   --surface: #111c30;
   --surface-2: #162238;
+  --sunken: #1e2d47;
   --line: #22324d;
+  --line-2: #33486b;
+  --control: #33486b;
   --text: #f1f5f9;
+  --ink-2: #cbd5e1;
   --muted: #94a3b8;
+  --muted-2: #64748b;
 }
-body.lte-dark .saas-kpi.kpi-mrr,
-body.lte-dark .saas-kpi.kpi-active,
-body.lte-dark .saas-kpi.kpi-companies,
-body.lte-dark .saas-kpi.kpi-devices,
-body.lte-dark .saas-kpi.kpi-sr,
-body.lte-dark .saas-kpi.kpi-alerts {
+html[data-theme="dark"] .app-header {
+  background: rgba(13, 24, 44, 0.94) !important;
+  border-bottom-color: var(--line) !important;
+}
+html[data-theme="dark"] .saas-kpi,
+html[data-theme="dark"] .saas-kpi.kpi-mrr,
+html[data-theme="dark"] .saas-kpi.kpi-active,
+html[data-theme="dark"] .saas-kpi.kpi-companies,
+html[data-theme="dark"] .saas-kpi.kpi-devices,
+html[data-theme="dark"] .saas-kpi.kpi-sr,
+html[data-theme="dark"] .saas-kpi.kpi-alerts {
+  background: linear-gradient(160deg, #16233a 0%, #111c30 100%) !important;
+  border-color: #243554 !important;
+}
+html[data-theme="dark"] .saas-kpi .kpi-label { color: #94a3b8 !important; }
+html[data-theme="dark"] .saas-kpi strong { color: #f8fafc !important; }
+html[data-theme="dark"] .saas-kpi .kpi-sub { color: #94a3b8 !important; }
+html[data-theme="dark"] .saas-kpi.kpi-mrr strong { color: #34d399 !important; }
+html[data-theme="dark"] .saas-kpi.kpi-active strong { color: #60a5fa !important; }
+html[data-theme="dark"] .saas-kpi.kpi-companies strong { color: #38bdf8 !important; }
+html[data-theme="dark"] .saas-kpi.kpi-devices strong { color: #c084fc !important; }
+html[data-theme="dark"] .saas-kpi.kpi-sr strong { color: #fbbf24 !important; }
+html[data-theme="dark"] .saas-kpi.kpi-alerts strong { color: #f87171 !important; }
+html[data-theme="dark"] .page-hero-icon { background: rgba(37, 99, 235, 0.22); color: #60a5fa; }
+html[data-theme="dark"] .server-live-pill { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.35); color: #6ee7b7; }
+html[data-theme="dark"] .res-mini-track { background: #22324d; }
+html[data-theme="dark"] .badge-soft-blue { background: rgba(14,165,233,0.18); color: #7dd3fc; }
+html[data-theme="dark"] .status-pill-gray { background: #1e293b; color: #94a3b8; }
+html[data-theme="dark"] .status-pill-green { background: rgba(16,185,129,0.18); color: #6ee7b7; }
+html[data-theme="dark"] .status-pill-amber { background: rgba(245,158,11,0.18); color: #fcd34d; }
+html[data-theme="dark"] .status-pill-blue { background: rgba(59,130,246,0.2); color: #93c5fd; }
+html[data-theme="dark"] .mig-role-card.active { background: rgba(37, 99, 235, 0.16); border-color: #3b82f6; }
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .login-card-clean {
   background: var(--surface) !important;
   border-color: var(--line) !important;
 }
-body.lte-dark .server-live-pill { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.35); color: #6ee7b7; }
-body.lte-dark .res-mini-track { background: #22324d; }
-body.lte-dark .badge-soft-blue { background: rgba(14,165,233,0.18); color: #7dd3fc; }
-body.lte-dark .status-pill-gray { background: #1e293b; color: #94a3b8; }
+html[data-theme="dark"] .panel tbody tr:hover td { background: rgba(59, 130, 246, 0.08); }
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background: #0d1627 !important;
+  color: #f1f5f9 !important;
+  border-color: #2b3e5e !important;
+}
