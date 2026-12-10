@@ -520,6 +520,7 @@ void AccountStore::InitSchema() {
   sqlite3_exec(db_, "ALTER TABLE backup_settings ADD COLUMN send_to_email INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN expiry_notified_7d INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN expiry_notified_1d INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE folders ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   PurgeExpiredChatLocked();
 }
 
@@ -1296,16 +1297,16 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
   {
     StmtGuard g;
     const char* sql = R"SQL(
-      SELECT id, owner_user_id, username, display_name, name, owned, perm
+      SELECT id, parent_id, owner_user_id, username, display_name, name, owned, perm
       FROM (
-        SELECT f.id AS id, f.owner_user_id AS owner_user_id,
+        SELECT f.id AS id, f.parent_id AS parent_id, f.owner_user_id AS owner_user_id,
                u.username AS username, u.display_name AS display_name,
                f.name AS name, 1 AS owned, 'owner' AS perm
         FROM folders f
         JOIN users u ON u.id = f.owner_user_id
         WHERE f.owner_user_id = ?
         UNION ALL
-        SELECT f.id AS id, f.owner_user_id AS owner_user_id,
+        SELECT f.id AS id, f.parent_id AS parent_id, f.owner_user_id AS owner_user_id,
                u.username AS username, u.display_name AS display_name,
                f.name AS name, 0 AS owned, fs.permission AS perm
         FROM folder_shares fs
@@ -1313,7 +1314,7 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
         JOIN users u ON u.id = f.owner_user_id
         WHERE fs.shared_with_user_id = ? AND u.active = 1
       )
-      ORDER BY owned DESC, LOWER(name) ASC, id ASC;
+      ORDER BY owned DESC, parent_id ASC, LOWER(name) ASC, id ASC;
     )SQL";
     if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) {
       LOG_ERROR("GetAddressBook prepare failed: {}", sqlite3_errmsg(db_));
@@ -1324,12 +1325,13 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
     while (sqlite3_step(g.stmt) == SQLITE_ROW) {
       AccountFolder f;
       f.id = sqlite3_column_int64(g.stmt, 0);
-      f.owner_user_id = sqlite3_column_int64(g.stmt, 1);
-      f.owner_username = ColumnText(g.stmt, 2);
-      f.owner_display_name = ColumnText(g.stmt, 3);
-      f.name = ColumnText(g.stmt, 4);
-      f.owned = sqlite3_column_int(g.stmt, 5) != 0;
-      f.permission = ColumnText(g.stmt, 6);
+      f.parent_id = sqlite3_column_int64(g.stmt, 1);
+      f.owner_user_id = sqlite3_column_int64(g.stmt, 2);
+      f.owner_username = ColumnText(g.stmt, 3);
+      f.owner_display_name = ColumnText(g.stmt, 4);
+      f.name = ColumnText(g.stmt, 5);
+      f.owned = sqlite3_column_int(g.stmt, 6) != 0;
+      f.permission = ColumnText(g.stmt, 7);
       folders.push_back(std::move(f));
     }
   }
@@ -1394,27 +1396,34 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
 
 std::optional<int64_t> AccountStore::CreateFolder(int64_t owner_user_id,
                                                   const std::string& raw_name,
-                                                  std::string* error) {
+                                                  std::string* error,
+                                                  int64_t parent_id) {
   const std::string name = Trim(raw_name);
   if (!ValidLabel(name, 1, 80)) {
     if (error) *error = "invalid_folder_name";
     return std::nullopt;
   }
   std::lock_guard<std::mutex> lock(mutex_);
+  if (parent_id < 0) parent_id = 0;
+  if (parent_id > 0 && !IsFolderOwnerLocked(owner_user_id, parent_id)) {
+    if (error) *error = "invalid_parent_folder";
+    return std::nullopt;
+  }
   const int64_t now = NowSeconds();
   StmtGuard g;
   if (sqlite3_prepare_v2(
           db_,
-          "INSERT INTO folders(owner_user_id, name, created_at, updated_at) "
-          "VALUES(?, ?, ?, ?);",
+          "INSERT INTO folders(owner_user_id, parent_id, name, created_at, updated_at) "
+          "VALUES(?, ?, ?, ?, ?);",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
     return std::nullopt;
   }
   sqlite3_bind_int64(g.stmt, 1, owner_user_id);
-  sqlite3_bind_text(g.stmt, 2, name.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int64(g.stmt, 3, now);
+  sqlite3_bind_int64(g.stmt, 2, parent_id);
+  sqlite3_bind_text(g.stmt, 3, name.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_int64(g.stmt, 4, now);
+  sqlite3_bind_int64(g.stmt, 5, now);
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return std::nullopt;
@@ -1424,7 +1433,8 @@ std::optional<int64_t> AccountStore::CreateFolder(int64_t owner_user_id,
 
 bool AccountStore::RenameFolder(int64_t user_id, int64_t folder_id,
                                 const std::string& raw_name,
-                                std::string* error) {
+                                std::string* error,
+                                int64_t parent_id) {
   const std::string name = Trim(raw_name);
   if (!ValidLabel(name, 1, 80)) {
     if (error) *error = "invalid_folder_name";
@@ -1434,6 +1444,50 @@ bool AccountStore::RenameFolder(int64_t user_id, int64_t folder_id,
   if (!IsFolderOwnerLocked(user_id, folder_id)) {
     if (error) *error = "forbidden";
     return false;
+  }
+  if (parent_id >= 0) {
+    if (parent_id == folder_id) {
+      if (error) *error = "invalid_parent_folder";
+      return false;
+    }
+    if (parent_id > 0) {
+      if (!IsFolderOwnerLocked(user_id, parent_id)) {
+        if (error) *error = "invalid_parent_folder";
+        return false;
+      }
+      // Cycle detection walking ancestors up to 20 hops
+      int64_t cur = parent_id;
+      for (int hop = 0; hop < 20 && cur > 0; ++hop) {
+        if (cur == folder_id) {
+          if (error) *error = "folder_cycle";
+          return false;
+        }
+        StmtGuard gp;
+        if (sqlite3_prepare_v2(db_, "SELECT parent_id FROM folders WHERE id = ?;", -1,
+                               &gp.stmt, nullptr) != SQLITE_OK) {
+          break;
+        }
+        sqlite3_bind_int64(gp.stmt, 1, cur);
+        cur = (sqlite3_step(gp.stmt) == SQLITE_ROW) ? sqlite3_column_int64(gp.stmt, 0) : 0;
+      }
+    }
+    StmtGuard g;
+    if (sqlite3_prepare_v2(
+            db_,
+            "UPDATE folders SET name = ?, parent_id = ?, updated_at = ? WHERE id = ?;",
+            -1, &g.stmt, nullptr) != SQLITE_OK) {
+      if (error) *error = "db_error";
+      return false;
+    }
+    sqlite3_bind_text(g.stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(g.stmt, 2, parent_id);
+    sqlite3_bind_int64(g.stmt, 3, NowSeconds());
+    sqlite3_bind_int64(g.stmt, 4, folder_id);
+    if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+      if (error) *error = "db_error";
+      return false;
+    }
+    return true;
   }
   StmtGuard g;
   if (sqlite3_prepare_v2(db_,
@@ -1458,6 +1512,27 @@ bool AccountStore::DeleteFolder(int64_t user_id, int64_t folder_id,
   if (!IsFolderOwnerLocked(user_id, folder_id)) {
     if (error) *error = "forbidden";
     return false;
+  }
+  // Re-parent any child subfolders to this folder's parent so nothing is orphaned.
+  int64_t old_parent = 0;
+  {
+    StmtGuard gp;
+    if (sqlite3_prepare_v2(db_, "SELECT parent_id FROM folders WHERE id = ?;", -1,
+                           &gp.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(gp.stmt, 1, folder_id);
+      if (sqlite3_step(gp.stmt) == SQLITE_ROW) {
+        old_parent = sqlite3_column_int64(gp.stmt, 0);
+      }
+    }
+  }
+  {
+    StmtGuard gr;
+    if (sqlite3_prepare_v2(db_, "UPDATE folders SET parent_id = ? WHERE parent_id = ?;",
+                           -1, &gr.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(gr.stmt, 1, old_parent);
+      sqlite3_bind_int64(gr.stmt, 2, folder_id);
+      sqlite3_step(gr.stmt);
+    }
   }
   StmtGuard g;
   if (sqlite3_prepare_v2(db_, "DELETE FROM folders WHERE id = ?;", -1, &g.stmt,

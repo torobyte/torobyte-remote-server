@@ -256,25 +256,65 @@
       p.textContent = "Crea una empresa con «+ Nueva».";
       ownedWrap.append(p);
     }
+
+    // Build recursive subfolder tree for owned folders
+    const ownedById = new Map(owned.map((f) => [f.id, f]));
+    const childrenMap = new Map();
     for (const f of owned) {
-      const isSr = f.name === "Soporte Rápido";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "folder-item" + (isSr ? " sr-folder" : "") + (selectedFolderId === f.id ? " active" : "");
-      const shareCount = (f.shares || []).length;
-      btn.innerHTML = `
-        <div style="min-width:0;">
-          <span class="fname"></span>
-          ${shareCount ? `<span class="fsub">Compartida (${shareCount})</span>` : ""}
-        </div>
-        <span class="fcount ${f._online > 0 ? "online" : ""}">${f._online}/${(f.devices || []).length}</span>
-      `;
-      btn.querySelector(".fname").textContent = isSr ? `⚡ ${f.name}` : f.name;
-      btn.addEventListener("click", () => {
-        selectedFolderId = f.id;
-        render();
-      });
-      ownedWrap.append(btn);
+      const pid = f.parent_id && ownedById.has(f.parent_id) ? f.parent_id : 0;
+      if (!childrenMap.has(pid)) childrenMap.set(pid, []);
+      childrenMap.get(pid).push(f);
+    }
+    const flatOwnedOrder = [];
+    const renderFolderTree = (parentId, depth, visited = new Set()) => {
+      const listChildren = childrenMap.get(parentId) || [];
+      for (const f of listChildren) {
+        if (visited.has(f.id)) continue;
+        visited.add(f.id);
+        flatOwnedOrder.push({ folder: f, depth });
+        const isSr = f.name === "Soporte Rápido";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "folder-item" + (isSr ? " sr-folder" : "") + (selectedFolderId === f.id ? " active" : "");
+        if (depth > 0) btn.style.paddingLeft = `${10 + Math.min(depth, 4) * 16}px`;
+        const shareCount = (f.shares || []).length;
+        btn.innerHTML = `
+          <div class="fmain" style="min-width:0;">
+            <span class="fic">${depth > 0 ? "↳" : (isSr ? "⚡" : "🏢")}</span>
+            <div style="min-width:0;">
+              <span class="fname"></span>
+              ${shareCount ? `<span class="fsub">Compartida (${shareCount})</span>` : ""}
+            </div>
+          </div>
+          <span class="fcount ${f._online > 0 ? "online" : ""}">${f._online}/${(f.devices || []).length}</span>
+        `;
+        btn.querySelector(".fname").textContent = f.name;
+        btn.addEventListener("click", () => {
+          selectedFolderId = f.id;
+          render();
+        });
+        ownedWrap.append(btn);
+        renderFolderTree(f.id, depth + 1, visited);
+      }
+    };
+    renderFolderTree(0, 0);
+
+    // Populate parent folder dropdown in Folder modal
+    const folderParentSel = $("folder-parent");
+    if (folderParentSel) {
+      const prevParent = folderParentSel.value;
+      folderParentSel.replaceChildren();
+      const rootOpt = document.createElement("option");
+      rootOpt.value = "0";
+      rootOpt.textContent = "— Nivel principal (Empresa) —";
+      folderParentSel.append(rootOpt);
+      for (const { folder: f, depth } of flatOwnedOrder) {
+        const opt = document.createElement("option");
+        opt.value = String(f.id);
+        opt.textContent = `${"↳ ".repeat(depth)}${f.name}`;
+        folderParentSel.append(opt);
+      }
+      if (prevParent) folderParentSel.value = prevParent;
     }
 
     const sharedSec = $("shared-section");
@@ -304,6 +344,7 @@
     if (selectedFolderId === -1) {
       $("selected-title").textContent = "★ Favoritos";
       $("selected-subtitle").textContent = `${totalFavorites} ${totalFavorites === 1 ? "equipo favorito" : "equipos favoritos"}`;
+      $("btn-new-subfolder")?.classList.add("hidden");
       $("btn-batch-script")?.classList.add("hidden");
       $("btn-share-folder").classList.add("hidden");
       $("btn-rename-folder").classList.add("hidden");
@@ -312,6 +353,7 @@
     } else if (!selectedFolder) {
       $("selected-title").textContent = "Todos los equipos";
       $("selected-subtitle").textContent = `${owned.length} propias · ${shared.length} compartidas contigo`;
+      $("btn-new-subfolder")?.classList.add("hidden");
       $("btn-batch-script")?.classList.add("hidden");
       $("btn-share-folder").classList.add("hidden");
       $("btn-rename-folder").classList.add("hidden");
@@ -323,10 +365,11 @@
         const sc = (selectedFolder.shares || []).length;
         $("selected-subtitle").textContent = sc
           ? `Empresa propia · Compartida con ${sc} ${sc === 1 ? "técnico" : "técnicos"}`
-          : "Empresa propia";
+          : (selectedFolder.parent_id ? "Subcarpeta propia" : "Empresa propia");
       } else {
         $("selected-subtitle").textContent = `Compartida por ${selectedFolder.owner_display_name || selectedFolder.owner_username} · Permiso: ${selectedFolder.permission === "edit" ? "Editar" : "Solo ver y conectar"}`;
       }
+      $("btn-new-subfolder")?.classList.toggle("hidden", !selectedFolder.owned);
       $("btn-batch-script")?.classList.toggle("hidden", session?.user?.role === "viewer");
       $("btn-share-folder").classList.toggle("hidden", !selectedFolder.owned);
       $("btn-rename-folder").classList.toggle("hidden", !selectedFolder.owned);
@@ -334,17 +377,35 @@
       $("btn-add-device").classList.toggle("hidden", !(selectedFolder.owned || selectedFolder.permission === "edit"));
     }
 
-    // Populate folder selector in Add/Edit Device modal
+    // Populate folder selector in Add/Edit Device modal (including indented subfolders)
     const devFolderSel = $("dev-folder");
     const prevSelVal = devFolderSel.value;
     devFolderSel.replaceChildren();
-    for (const f of editableFolders) {
+    const depthById = new Map(flatOwnedOrder.map(({ folder, depth }) => [folder.id, depth]));
+    const orderedEditable = [
+      ...flatOwnedOrder.map((x) => x.folder),
+      ...shared.filter((f) => f.permission === "edit"),
+    ];
+    for (const f of orderedEditable) {
       const opt = document.createElement("option");
       opt.value = String(f.id);
-      opt.textContent = f.owned ? f.name : `${f.name} (de ${f.owner_username})`;
+      const d = depthById.get(f.id) || 0;
+      opt.textContent = f.owned ? `${"↳ ".repeat(d)}${f.name}` : `${f.name} (de ${f.owner_username})`;
       devFolderSel.append(opt);
     }
     if (prevSelVal) devFolderSel.value = prevSelVal;
+
+    // Collect selected folder + all descendant subfolder IDs
+    const selectedFolderIds = new Set();
+    if (selectedFolderId > 0) {
+      const stack = [selectedFolderId];
+      while (stack.length) {
+        const cur = stack.pop();
+        if (selectedFolderIds.has(cur)) continue;
+        selectedFolderIds.add(cur);
+        for (const child of (childrenMap.get(cur) || [])) stack.push(child.id);
+      }
+    }
 
     // Render devices
     const q = searchQuery.trim().toLowerCase();
@@ -352,7 +413,7 @@
     list.replaceChildren();
     const visibleDevices = [];
     for (const f of folders) {
-      if (selectedFolderId > 0 && f.id !== selectedFolderId) continue;
+      if (selectedFolderId > 0 && !selectedFolderIds.has(f.id)) continue;
       const canEdit = f.owned || f.permission === "edit";
       for (const d of f.devices || []) {
         if (selectedFolderId === -1 && !d.is_favorite) continue;
@@ -388,9 +449,10 @@
       if (tel) {
         const ramPct = tel.ram_total_mb > 0 ? Math.round((tel.ram_used_mb / tel.ram_total_mb) * 100) : 0;
         const diskPct = tel.disk_total_gb > 0 ? Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100) : 0;
+        const cleanVer = tel.app_version ? String(tel.app_version).replace(/^v+/i, "") : "";
         telHtml = `<div class="dev-telemetry">
           ${tel.os_name ? `<span class="tel-pill">${tel.os_name}</span>` : ""}
-          ${tel.app_version ? `<span class="tel-pill">v${tel.app_version}</span>` : ""}
+          ${cleanVer ? `<span class="tel-pill">v${cleanVer}</span>` : ""}
           <span class="tel-pill">CPU ${Math.round(tel.cpu_percent || 0)}%</span>
           ${tel.ram_total_mb > 0 ? `<span class="tel-pill">RAM ${ramPct}%</span>` : ""}
           ${tel.disk_total_gb > 0 ? `<span class="tel-pill">Disco ${diskPct}%</span>` : ""}
@@ -506,10 +568,35 @@
       const chatBtn = document.createElement("button");
       chatBtn.type = "button";
       chatBtn.className = "btn sm";
-      chatBtn.textContent = "Chat";
+      chatBtn.textContent = "💬 Chat";
       chatBtn.title = "Chat previo con historial de 15 días";
       chatBtn.addEventListener("click", () => openPreChatModal(d.device_id, d.name));
       actions.append(chatBtn);
+
+      if (!isViewer) {
+        const callBtn = document.createElement("button");
+        callBtn.type = "button";
+        callBtn.className = "btn sm";
+        callBtn.textContent = "📹";
+        callBtn.title = "Iniciar llamada HD de audio/video WebRTC con este equipo";
+        callBtn.addEventListener("click", async () => {
+          const room = `tb_${String(d.device_id).replace(/\D/g, "")}_${Date.now().toString(36)}`;
+          const techName = session?.user?.display_name || session?.user?.username || "Técnico";
+          const callUrl = `${location.origin}/call/?room=${encodeURIComponent(room)}&mode=video&name=${encodeURIComponent(techName)}`;
+          const inviteUrl = `${location.origin}/call/?room=${encodeURIComponent(room)}&mode=video&name=${encodeURIComponent(d.name || "Cliente")}`;
+          window.open(callUrl, `torobyte_call_${room}`, "width=1020,height=700,resizable=yes");
+          try {
+            await api("/api/account/chat/send", {
+              method: "POST",
+              body: JSON.stringify({
+                peer_id: d.device_id,
+                text: `📞 Invitación a videollamada HD de soporte: ${inviteUrl}`
+              })
+            });
+          } catch (_) {}
+        });
+        actions.append(callBtn);
+      }
 
       if (d.canEdit && !isViewer) {
         const critBtn = document.createElement("button");
@@ -542,13 +629,13 @@
         const editBtn = document.createElement("button");
         editBtn.type = "button";
         editBtn.className = "btn sm";
-        editBtn.textContent = "Editar";
+        editBtn.textContent = "✏ Editar";
         editBtn.addEventListener("click", () => openEditDeviceModal(d));
 
         const delBtn = document.createElement("button");
         delBtn.type = "button";
-        delBtn.className = "btn danger sm";
-        delBtn.textContent = "Eliminar";
+        delBtn.className = "btn danger-outline sm";
+        delBtn.textContent = "🗑 Eliminar";
         delBtn.addEventListener("click", async () => {
           if (!window.confirm(`¿Eliminar el equipo «${d.name}»?`)) return;
           try {
@@ -731,6 +818,17 @@
   $("btn-new-folder").addEventListener("click", () => {
     $("modal-folder-title").textContent = "Nueva empresa / carpeta";
     $("folder-id").value = "0";
+    if ($("folder-parent")) $("folder-parent").value = "0";
+    $("folder-name").value = "";
+    $("modal-folder").classList.remove("hidden");
+    $("folder-name").focus();
+  });
+
+  $("btn-new-subfolder")?.addEventListener("click", () => {
+    const parent = folders.find((x) => x.id === selectedFolderId && x.owned);
+    $("modal-folder-title").textContent = parent ? `Nueva subcarpeta en «${parent.name}»` : "Nueva subcarpeta";
+    $("folder-id").value = "0";
+    if ($("folder-parent")) $("folder-parent").value = parent ? String(parent.id) : "0";
     $("folder-name").value = "";
     $("modal-folder").classList.remove("hidden");
     $("folder-name").focus();
@@ -739,8 +837,9 @@
   $("btn-rename-folder").addEventListener("click", () => {
     const f = folders.find((x) => x.id === selectedFolderId);
     if (!f) return;
-    $("modal-folder-title").textContent = "Renombrar empresa / carpeta";
+    $("modal-folder-title").textContent = "Editar carpeta / empresa";
     $("folder-id").value = String(f.id);
+    if ($("folder-parent")) $("folder-parent").value = String(f.parent_id || 0);
     $("folder-name").value = f.name;
     $("modal-folder").classList.remove("hidden");
     $("folder-name").focus();
@@ -749,7 +848,7 @@
   $("btn-delete-folder").addEventListener("click", async () => {
     const f = folders.find((x) => x.id === selectedFolderId);
     if (!f) return;
-    if (!window.confirm(`¿Eliminar la empresa «${f.name}» junto con todos sus equipos?`)) return;
+    if (!window.confirm(`¿Eliminar la carpeta «${f.name}» junto con todos sus equipos?`)) return;
     try {
       await api(`/api/account/folders/${f.id}/delete`, { method: "POST", body: "{}" });
       selectedFolderId = 0;
@@ -762,13 +861,14 @@
   $("form-folder").addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = Number($("folder-id").value) || 0;
+    const parent_id = Number($("folder-parent")?.value) || 0;
     const name = $("folder-name").value.trim();
     try {
       if (id === 0) {
-        const res = await api("/api/account/folders", { method: "POST", body: JSON.stringify({ name }) });
+        const res = await api("/api/account/folders", { method: "POST", body: JSON.stringify({ name, parent_id }) });
         if (res.id) selectedFolderId = res.id;
       } else {
-        await api(`/api/account/folders/${id}/rename`, { method: "POST", body: JSON.stringify({ name }) });
+        await api(`/api/account/folders/${id}`, { method: "PUT", body: JSON.stringify({ name, parent_id }) });
       }
       $("modal-folder").classList.add("hidden");
       await refresh();
@@ -1515,6 +1615,171 @@
     return n + " B";
   }
 
+  let filesEntriesCache = [];
+  let filesShortcuts = {};
+
+  function fileIconFor(entry) {
+    if (entry.is_dir) return "📁 ";
+    const n = String(entry.name || "").toLowerCase();
+    if (n.endsWith(".pdf")) return "📕 ";
+    if (/\.(png|jpe?g|gif|webp|svg|bmp|ico)$/.test(n)) return "🖼 ";
+    if (/\.(zip|rar|7z|tar|gz|tgz)$/.test(n)) return "🗜 ";
+    if (/\.(exe|msi|pkg|dmg|apk|bat|ps1|sh)$/.test(n)) return "⚙ ";
+    if (/\.(xlsx?|csv|ods)$/.test(n)) return "📊 ";
+    if (/\.(docx?|txt|md|log|json|xml|ini|cfg)$/.test(n)) return "📝 ";
+    if (/\.(mp4|mov|mkv|avi|mp3|wav)$/.test(n)) return "🎬 ";
+    return "📄 ";
+  }
+
+  function renderFileBreadcrumbs(fullPath) {
+    const bc = $("files-breadcrumbs");
+    if (!bc) return;
+    bc.replaceChildren();
+    if (!fullPath || fullPath === "__DRIVES__") {
+      const s = document.createElement("span");
+      s.textContent = "💾 Unidades de disco";
+      s.style.fontWeight = "700";
+      bc.append(s);
+      return;
+    }
+    const isWin = fullPath.includes("\\") || /^[A-Za-z]:/.test(fullPath);
+    const sep = isWin ? "\\" : "/";
+    const parts = fullPath.split(/[\\/]+/).filter(Boolean);
+    if (!isWin) {
+      const rootBtn = document.createElement("button");
+      rootBtn.type = "button"; rootBtn.className = "files-crumb"; rootBtn.textContent = "/";
+      rootBtn.addEventListener("click", () => browseRemoteFolder("/"));
+      bc.append(rootBtn);
+    }
+    let acc = isWin ? "" : "";
+    parts.forEach((seg, idx) => {
+      if (idx > 0) {
+        const s = document.createElement("span"); s.textContent = "›"; s.style.opacity = "0.5";
+        bc.append(s);
+      }
+      if (isWin) {
+        acc = idx === 0 ? (seg.endsWith(":") ? seg + "\\" : seg) : (acc.replace(/\\+$/, "") + "\\" + seg);
+      } else {
+        acc = "/" + parts.slice(0, idx + 1).join("/");
+      }
+      const target = acc;
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "files-crumb"; b.textContent = seg;
+      b.addEventListener("click", () => browseRemoteFolder(target));
+      bc.append(b);
+    });
+  }
+
+  function renderFilesTable() {
+    const tbody = $("files-rows");
+    tbody.replaceChildren();
+    const filterQ = ($("files-filter-input")?.value || "").trim().toLowerCase();
+    const entries = filterQ
+      ? filesEntriesCache.filter((e) => String(e.name || "").toLowerCase().includes(filterQ))
+      : filesEntriesCache;
+    if (!entries.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.textContent = filterQ ? "(Sin coincidencias para el filtro)" : "(Carpeta vacía)";
+      td.style.textAlign = "center";
+      tr.append(td);
+      tbody.append(tr);
+      return;
+    }
+    for (const e of entries) {
+      const tr = document.createElement("tr");
+      const tdName = document.createElement("td");
+      tdName.style.cursor = e.is_dir ? "pointer" : "default";
+      tdName.style.fontWeight = e.is_dir ? "700" : "500";
+      tdName.textContent = fileIconFor(e) + e.name;
+      if (e.is_dir) {
+        tdName.addEventListener("click", () => browseRemoteFolder(e.full_path));
+      }
+      const tdType = document.createElement("td");
+      tdType.textContent = e.is_dir ? "Carpeta" : "Archivo";
+      const tdSize = document.createElement("td");
+      tdSize.textContent = e.is_dir ? "—" : fmtBytesShort(e.size);
+      const tdMod = document.createElement("td");
+      tdMod.style.fontSize = "11.5px";
+      tdMod.style.color = "var(--muted)";
+      tdMod.textContent = e.modified ? new Date(e.modified * 1000).toLocaleString("es-CL") : "—";
+      const tdAct = document.createElement("td");
+      tdAct.style.cssText = "display:flex;gap:4px;flex-wrap:wrap;";
+      if (e.is_dir) {
+        const openBtn = document.createElement("button");
+        openBtn.type = "button"; openBtn.className = "btn sm"; openBtn.textContent = "Abrir";
+        openBtn.addEventListener("click", () => browseRemoteFolder(e.full_path));
+        tdAct.append(openBtn);
+      } else {
+        const dlBtn = document.createElement("button");
+        dlBtn.type = "button"; dlBtn.className = "btn primary sm"; dlBtn.textContent = "⬇ Descargar";
+        dlBtn.addEventListener("click", async () => {
+          dlBtn.disabled = true;
+          $("files-alert").textContent = `Descargando ${e.name}...`;
+          $("files-alert").className = "alert ok";
+          try {
+            const r = await runFileCommandAndWait(filesDeviceId, "fs_download", e.full_path);
+            if (r.status !== "completed") throw new Error(r.output || "Error al leer archivo");
+            const bin = atob(r.output.trim());
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            const blob = new Blob([arr]);
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = e.name;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+            $("files-alert").className = "alert hidden";
+          } catch (err) {
+            $("files-alert").textContent = err.message;
+            $("files-alert").className = "alert error";
+          } finally {
+            dlBtn.disabled = false;
+          }
+        });
+        tdAct.append(dlBtn);
+      }
+      const renBtn = document.createElement("button");
+      renBtn.type = "button"; renBtn.className = "btn sm"; renBtn.textContent = "✏";
+      renBtn.title = "Renombrar";
+      renBtn.addEventListener("click", async () => {
+        const nextName = window.prompt(`Nuevo nombre para «${e.name}»:`, e.name);
+        if (!nextName || !nextName.trim() || nextName.trim() === e.name) return;
+        const sep = e.full_path.includes("\\") ? "\\" : "/";
+        const base = e.full_path.slice(0, e.full_path.lastIndexOf(sep));
+        const dest = (base ? base + sep : "") + nextName.trim();
+        try {
+          const r = await runFileCommandAndWait(filesDeviceId, "fs_rename", e.full_path + "\n" + dest);
+          if (r.status !== "completed") throw new Error(r.output || "No se pudo renombrar");
+          await browseRemoteFolder(filesCurrentPath);
+        } catch (err) {
+          $("files-alert").textContent = err.message;
+          $("files-alert").className = "alert error";
+        }
+      });
+      tdAct.append(renBtn);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button"; delBtn.className = "btn danger-outline sm"; delBtn.textContent = "🗑";
+      delBtn.title = "Eliminar";
+      delBtn.addEventListener("click", async () => {
+        if (!window.confirm(`¿Eliminar «${e.name}» en el equipo remoto?`)) return;
+        try {
+          const r = await runFileCommandAndWait(filesDeviceId, "fs_delete", e.full_path);
+          if (r.status !== "completed") throw new Error(r.output || "No se pudo eliminar");
+          await browseRemoteFolder(filesCurrentPath);
+        } catch (err) {
+          $("files-alert").textContent = err.message;
+          $("files-alert").className = "alert error";
+        }
+      });
+      tdAct.append(delBtn);
+      tr.append(tdName, tdType, tdSize, tdMod, tdAct);
+      tbody.append(tr);
+    }
+  }
+
   async function browseRemoteFolder(pathStr) {
     if (!filesDeviceId) return;
     $("files-alert").textContent = "Cargando carpeta remota en segundo plano...";
@@ -1525,87 +1790,52 @@
       const data = JSON.parse(res.output || "{}");
       filesCurrentPath = data.path || "";
       filesParentPath = data.parent || "";
+      if (data.shortcuts && typeof data.shortcuts === "object") filesShortcuts = data.shortcuts;
       $("files-path-input").value = filesCurrentPath;
+      renderFileBreadcrumbs(filesCurrentPath);
       $("files-alert").className = "alert hidden";
-      const tbody = $("files-rows");
-      tbody.replaceChildren();
-      const entries = data.entries || [];
-      if (!entries.length) {
-        const tr = document.createElement("tr");
-        const td = document.createElement("td");
-        td.colSpan = 4; td.textContent = "(Carpeta vacía)"; td.style.textAlign = "center";
-        tr.append(td); tbody.append(tr);
-        return;
-      }
-      for (const e of entries) {
-        const tr = document.createElement("tr");
-        const tdName = document.createElement("td");
-        tdName.style.cursor = e.is_dir ? "pointer" : "default";
-        tdName.style.fontWeight = e.is_dir ? "700" : "500";
-        tdName.textContent = (e.is_dir ? "📁 " : "📄 ") + e.name;
-        if (e.is_dir) {
-          tdName.addEventListener("click", () => browseRemoteFolder(e.full_path));
-        }
-        const tdType = document.createElement("td");
-        tdType.textContent = e.is_dir ? "Carpeta" : "Archivo";
-        const tdSize = document.createElement("td");
-        tdSize.textContent = e.is_dir ? "—" : fmtBytesShort(e.size);
-        const tdAct = document.createElement("td");
-        tdAct.style.cssText = "display:flex;gap:4px;";
-        if (e.is_dir) {
-          const openBtn = document.createElement("button");
-          openBtn.type = "button"; openBtn.className = "btn sm"; openBtn.textContent = "Abrir";
-          openBtn.addEventListener("click", () => browseRemoteFolder(e.full_path));
-          tdAct.append(openBtn);
-        } else {
-          const dlBtn = document.createElement("button");
-          dlBtn.type = "button"; dlBtn.className = "btn primary sm"; dlBtn.textContent = "⬇ Descargar";
-          dlBtn.addEventListener("click", async () => {
-            dlBtn.disabled = true;
-            $("files-alert").textContent = `Descargando ${e.name}...`;
-            $("files-alert").className = "alert ok";
-            try {
-              const r = await runFileCommandAndWait(filesDeviceId, "fs_download", e.full_path);
-              if (r.status !== "completed") throw new Error(r.output || "Error al leer archivo");
-              const bin = atob(r.output.trim());
-              const arr = new Uint8Array(bin.length);
-              for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-              const blob = new Blob([arr]);
-              const a = document.createElement("a");
-              a.href = URL.createObjectURL(blob);
-              a.download = e.name;
-              a.click();
-              setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-              $("files-alert").className = "alert hidden";
-            } catch (err) {
-              $("files-alert").textContent = err.message;
-              $("files-alert").className = "alert error";
-            } finally {
-              dlBtn.disabled = false;
-            }
-          });
-          tdAct.append(dlBtn);
-        }
-        const delBtn = document.createElement("button");
-        delBtn.type = "button"; delBtn.className = "btn sm"; delBtn.textContent = "🗑";
-        delBtn.addEventListener("click", async () => {
-          if (!window.confirm(`¿Eliminar «${e.name}» en el equipo remoto?`)) return;
-          try {
-            const r = await runFileCommandAndWait(filesDeviceId, "fs_delete", e.full_path);
-            if (r.status !== "completed") throw new Error(r.output || "No se pudo eliminar");
-            await browseRemoteFolder(filesCurrentPath);
-          } catch (err) {
-            $("files-alert").textContent = err.message;
-            $("files-alert").className = "alert error";
-          }
-        });
-        tdAct.append(delBtn);
-        tr.append(tdName, tdType, tdSize, tdAct);
-        tbody.append(tr);
-      }
+      filesEntriesCache = data.entries || [];
+      renderFilesTable();
     } catch (err) {
       $("files-alert").textContent = err.message || "Error al explorar archivos.";
       $("files-alert").className = "alert error";
+    }
+  }
+
+  async function uploadMultipleFiles(fileList) {
+    const arr = Array.from(fileList || []);
+    if (!arr.length || !filesDeviceId) return;
+    let okCount = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const file = arr[i];
+      if (file.size > 12 * 1024 * 1024) {
+        $("files-alert").textContent = `«${file.name}» supera el límite de 12 MB.`;
+        $("files-alert").className = "alert error";
+        continue;
+      }
+      $("files-alert").textContent = `Subiendo (${i + 1}/${arr.length}) ${file.name} (${fmtBytesShort(file.size)})...`;
+      $("files-alert").className = "alert ok";
+      try {
+        const b64 = await new Promise((resolve, reject) => {
+          const rd = new FileReader();
+          rd.onload = () => resolve(String(rd.result || "").split(",")[1] || "");
+          rd.onerror = () => reject(new Error("No se pudo leer archivo local"));
+          rd.readAsDataURL(file);
+        });
+        const sep = filesCurrentPath.includes("\\") ? "\\" : "/";
+        const dest = filesCurrentPath ? (filesCurrentPath.replace(/[\\/]+$/, "") + sep + file.name) : file.name;
+        const r = await runFileCommandAndWait(filesDeviceId, "fs_upload", dest + "\n" + b64);
+        if (r.status !== "completed") throw new Error(r.output || "Error al subir archivo");
+        okCount++;
+      } catch (err) {
+        $("files-alert").textContent = `Error con ${file.name}: ${err.message}`;
+        $("files-alert").className = "alert error";
+      }
+    }
+    if (okCount > 0) {
+      $("files-alert").textContent = `✓ ${okCount} ${okCount === 1 ? "archivo subido" : "archivos subidos"} correctamente.`;
+      $("files-alert").className = "alert ok";
+      await browseRemoteFolder(filesCurrentPath);
     }
   }
 
@@ -1613,14 +1843,22 @@
     filesDeviceId = String(deviceId || "").replace(/\D/g, "");
     filesCurrentPath = "";
     filesParentPath = "";
+    filesEntriesCache = [];
+    if ($("files-filter-input")) $("files-filter-input").value = "";
     $("files-title").textContent = `📁 Archivos · ${name || formatId(filesDeviceId)}`;
-    $("files-subtitle").textContent = `ID ${formatId(filesDeviceId)} · Acceso silencioso en segundo plano (máx. 6 MB por archivo)`;
+    $("files-subtitle").textContent = `ID ${formatId(filesDeviceId)} · Acceso silencioso en segundo plano (máx. 12 MB por archivo · arrastra y suelta aquí)`;
     $("modal-files").classList.remove("hidden");
     browseRemoteFolder("");
   }
-  $("files-btn-home")?.addEventListener("click", () => browseRemoteFolder(""));
+  $("files-btn-home")?.addEventListener("click", () => browseRemoteFolder(filesShortcuts.home || ""));
+  $("files-btn-desktop")?.addEventListener("click", () => browseRemoteFolder(filesShortcuts.desktop || (filesCurrentPath.includes("\\") ? (filesShortcuts.home || "C:\\Users") + "\\Desktop" : (filesShortcuts.home || "") + "/Desktop")));
+  $("files-btn-docs")?.addEventListener("click", () => browseRemoteFolder(filesShortcuts.documents || (filesCurrentPath.includes("\\") ? (filesShortcuts.home || "C:\\Users") + "\\Documents" : (filesShortcuts.home || "") + "/Documents")));
+  $("files-btn-downloads")?.addEventListener("click", () => browseRemoteFolder(filesShortcuts.downloads || (filesCurrentPath.includes("\\") ? (filesShortcuts.home || "C:\\Users") + "\\Downloads" : (filesShortcuts.home || "") + "/Downloads")));
+  $("files-btn-drives")?.addEventListener("click", () => browseRemoteFolder(filesCurrentPath.includes("\\") || /^[A-Za-z]:/.test(filesCurrentPath) ? "__DRIVES__" : "/"));
   $("files-btn-up")?.addEventListener("click", () => browseRemoteFolder(filesParentPath));
+  $("files-btn-refresh")?.addEventListener("click", () => browseRemoteFolder(filesCurrentPath));
   $("files-btn-go")?.addEventListener("click", () => browseRemoteFolder($("files-path-input").value.trim()));
+  $("files-filter-input")?.addEventListener("input", renderFilesTable);
   $("files-btn-mkdir")?.addEventListener("click", async () => {
     const name = window.prompt("Nombre de la nueva carpeta:");
     if (!name || !name.trim()) return;
@@ -1636,35 +1874,20 @@
     }
   });
   $("files-upload-input")?.addEventListener("change", async (ev) => {
-    const file = ev.target.files?.[0];
+    const files = ev.target.files;
     ev.target.value = "";
-    if (!file || !filesDeviceId) return;
-    if (file.size > 6 * 1024 * 1024) {
-      $("files-alert").textContent = "El archivo supera el límite de 6 MB para transferencia en segundo plano.";
-      $("files-alert").className = "alert error";
-      return;
-    }
-    $("files-alert").textContent = `Subiendo ${file.name} (${fmtBytesShort(file.size)})...`;
-    $("files-alert").className = "alert ok";
-    try {
-      const b64 = await new Promise((resolve, reject) => {
-        const rd = new FileReader();
-        rd.onload = () => resolve(String(rd.result || "").split(",")[1] || "");
-        rd.onerror = () => reject(new Error("No se pudo leer archivo local"));
-        rd.readAsDataURL(file);
-      });
-      const sep = filesCurrentPath.includes("\\") ? "\\" : "/";
-      const dest = filesCurrentPath ? (filesCurrentPath.replace(/[\\/]+$/, "") + sep + file.name) : file.name;
-      const r = await runFileCommandAndWait(filesDeviceId, "fs_upload", dest + "\n" + b64);
-      if (r.status !== "completed") throw new Error(r.output || "Error al subir archivo");
-      $("files-alert").textContent = `✓ Archivo «${file.name}» subido correctamente.`;
-      $("files-alert").className = "alert ok";
-      await browseRemoteFolder(filesCurrentPath);
-    } catch (err) {
-      $("files-alert").textContent = err.message;
-      $("files-alert").className = "alert error";
-    }
+    await uploadMultipleFiles(files);
   });
+  const dropZone = $("files-dropzone");
+  if (dropZone) {
+    dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+    dropZone.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("drag-over");
+      if (e.dataTransfer?.files?.length) await uploadMultipleFiles(e.dataTransfer.files);
+    });
+  }
 
   // === Feature #6: Soporte Rápido Live Queue + Sound Alert ===
   let lastQueueWaiting = -1;

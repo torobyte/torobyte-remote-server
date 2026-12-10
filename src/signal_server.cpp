@@ -224,6 +224,7 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
   account_store_ = std::make_unique<AccountStore>(db_path);
   account_controller_ = std::make_unique<AccountController>(
       account_store_.get(), presence_manager_.get());
+  account_controller_->SetIceIssuer(settings->issuer);
   backup_manager_ = std::make_unique<BackupManager>(db_path, account_store_.get());
   alert_monitor_ = std::make_unique<AlertMonitor>(
       account_store_.get(), presence_manager_.get());

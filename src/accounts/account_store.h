@@ -117,6 +117,7 @@ struct AccountSavedDevice {
 
 struct AccountFolder {
   int64_t id = 0;
+  int64_t parent_id = 0;
   int64_t owner_user_id = 0;
   std::string owner_username;
   std::string owner_display_name;
@@ -125,6 +126,22 @@ struct AccountFolder {
   std::string permission;  // "owner", "edit", or "view"
   std::vector<AccountFolderShare> shares;
   std::vector<AccountSavedDevice> devices;
+};
+
+struct AdminDeviceRow {
+  int64_t id = 0;
+  int64_t folder_id = 0;
+  std::string folder_name;
+  std::string owner_username;
+  std::string owner_display_name;
+  std::string company_name;
+  std::string name;
+  std::string device_id;
+  std::string notes;
+  bool has_password = false;
+  bool is_favorite = false;
+  bool is_critical = false;
+  int64_t updated_at = 0;
 };
 
 struct BackupConfig {
@@ -419,13 +436,21 @@ class AccountStore {
   // Address book (owned + shared folders with decrypted passwords)
   std::vector<AccountFolder> GetAddressBook(int64_t user_id) const;
 
-  // Folders (companies)
+  // Folders (companies & subfolders)
   std::optional<int64_t> CreateFolder(int64_t owner_user_id,
                                       const std::string& name,
-                                      std::string* error);
+                                      std::string* error,
+                                      int64_t parent_id = 0);
   bool RenameFolder(int64_t user_id, int64_t folder_id,
-                    const std::string& name, std::string* error);
+                    const std::string& name, std::string* error,
+                    int64_t parent_id = -1);
   bool DeleteFolder(int64_t user_id, int64_t folder_id, std::string* error);
+
+  // Admin global inventory & support queue
+  std::vector<AdminDeviceRow> ListAllDevicesForAdmin() const;
+  std::vector<SupportQueueItem> ListAllSupportQueueForAdmin(int limit = 100) const;
+  bool UpdateSupportQueueStatusAdmin(int64_t id, const std::string& status,
+                                     std::string* error);
 
   // Folder sharing (owner only)
   bool ShareFolder(int64_t owner_user_id, int64_t folder_id,

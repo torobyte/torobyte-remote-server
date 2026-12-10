@@ -27,17 +27,18 @@
           </div>
         </div>
         <div class="header-context">
-          <span class="context-strong" data-i18n="Admin console">Admin console</span>
-          <span class="context-sep">/</span>
-          <span id="header-page">Overview</span>
+          <span class="context-strong" data-i18n="Admin console">Consola de administración</span>
+          <span class="context-sep">›</span>
+          <span id="header-page">Panel Comercial</span>
         </div>
         <div class="header-actions">
+          <span class="server-live-pill"><span class="live-dot"></span> Servidor en línea</span>
           <button id="lte-theme-toggle" class="lte-icon-btn" type="button" title="Cambiar modo claro / oscuro" aria-label="Cambiar modo claro / oscuro">🌙</button>
           <select id="language" aria-label="Language" data-i18n-aria-label="Language">
             <option value="es">Español</option>
             <option value="en">English</option>
           </select>
-          <button id="logout" class="hidden" data-i18n="Logout">Logout</button>
+          <button id="logout" class="hidden" data-i18n="Logout">Salir</button>
         </div>
       </div>
     </header>
@@ -56,9 +57,21 @@
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="10.5" r="2.5"/><circle cx="8.5" cy="7.5" r="2.5"/><circle cx="6.5" cy="12.5" r="2.5"/><path d="M12 22a10 10 0 1 1 10-10c0 2.5-1.5 4-4 4h-2a2 2 0 0 0-2 2c0 1.2.8 2 1.5 2.5"/></svg>
           <span>Marca Blanca</span>
         </a>
-        <a href="/admin/audit" data-page-link="audit">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          <span>Auditoría</span>
+      </div>
+      <div class="nav-group" role="group" aria-labelledby="nav-operation">
+        <span id="nav-operation" class="nav-label">Operación</span>
+        <a href="/admin/devices" data-page-link="devices">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span>Equipos</span>
+        </a>
+        <a href="/admin/requests" data-page-link="requests">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+          <span>Solicitudes</span>
+          <span id="nav-req-badge" class="nav-pill-badge hidden">0</span>
+        </a>
+        <a href="/admin/overview" data-page-link="overview">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-7 4 14L16 12h5"/></svg>
+          <span>Conexiones en vivo</span>
         </a>
         <a href="/admin/reports" data-page-link="reports">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 6-6"/></svg>
@@ -66,11 +79,7 @@
         </a>
       </div>
       <div class="nav-group" role="group" aria-labelledby="nav-monitoring">
-        <span id="nav-monitoring" class="nav-label" data-i18n="Monitoring">Operación</span>
-        <a href="/admin/overview" data-page-link="overview">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-7 4 14L16 12h5"/></svg>
-          <span>Conexiones en vivo</span>
-        </a>
+        <span id="nav-monitoring" class="nav-label">Monitoreo</span>
         <a href="/admin/alerts" data-page-link="alerts">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <span>Alertas y Monitoreo</span>
@@ -81,7 +90,7 @@
         </a>
       </div>
       <div class="nav-group" role="group" aria-labelledby="nav-management">
-        <span id="nav-management" class="nav-label" data-i18n="Management">Infraestructura</span>
+        <span id="nav-management" class="nav-label" data-i18n="Management">Gestión</span>
         <a href="/admin/backups" data-page-link="backups">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           <span data-i18n="Backups &amp; FTP">Respaldos y FTP</span>
@@ -96,54 +105,52 @@
         </a>
         <a href="/admin/risk" data-page-link="risk">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 7.8 7 10 4-2.2 7-5.5 7-10V6l-7-3Z"/><path d="M12 8v4M12 16h.01"/></svg>
-          <span data-i18n="Risk controls">Seguridad y riesgo</span>
+          <span data-i18n="Risk controls">Control de riesgos</span>
         </a>
       </div>
       <div class="nav-group" role="group" aria-labelledby="nav-system">
-        <span id="nav-system" class="nav-label" data-i18n="System">System</span>
+        <span id="nav-system" class="nav-label" data-i18n="System">Sistema</span>
+        <a href="/admin/audit" data-page-link="audit">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Auditoría</span>
+        </a>
         <a href="/admin/settings" data-page-link="settings">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h9M17 18h3"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg>
-          <span data-i18n="Settings">Settings</span>
+          <span data-i18n="Settings">Ajustes</span>
         </a>
         <a href="/admin/about" data-page-link="about">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
-          <span data-i18n="About">About</span>
+          <span data-i18n="About">Acerca de</span>
         </a>
       </div>
     </nav>
     <main id="main-content" tabindex="-1">
       <section id="auth-loading" class="auth-loading" role="status">
         <span class="loading-spinner" aria-hidden="true"></span>
-        <span data-i18n="Loading console…">Loading console…</span>
+        <span data-i18n="Loading console…">Cargando consola…</span>
       </section>
       <template id="login-template">
-        <div class="login-shell">
-          <aside class="login-brand">
-            <div class="login-lockup">
-              <img src="/admin/assets/crossdesk-logo.png" alt="" width="44" height="44">
-              <span>Torobyte Remoto · Consola SaaS</span>
+        <div class="login-shell-clean">
+          <form id="login-form" class="login-card-clean">
+            <div class="login-brand-clean">
+              <img src="/admin/assets/crossdesk-logo.png" alt="Torobyte Remoto" width="44" height="44">
+              <span class="login-brand-word"><strong>TOROBYTE</strong> <span class="sep">|</span> Remoto</span>
             </div>
-            <div>
-              <div class="login-hero">
-                <h1 data-i18n="Server admin console">Server admin console</h1>
-              </div>
+            <p class="login-brand-tagline">Soporte, control remoto y gestión de equipos</p>
+            <h1 id="login-title">Iniciar sesión</h1>
+            <p class="section-description" style="text-align:center;margin-top:-6px;">Accede a tu consola de administración</p>
+            <div class="login-input-wrap">
+              <label for="username" class="sr-only">Usuario</label>
+              <input id="username" autocomplete="username" placeholder="Usuario administrador" required>
             </div>
-            <div class="login-meta">{{SERVER_VERSION}}</div>
-          </aside>
-          <div class="login-main">
-            <form id="login-form" class="login-card">
-              <div>
-                <h1 id="login-title" data-i18n="Admin Login">Admin Login</h1>
-                <p class="section-description" data-i18n="Sign in with your server administrator account.">Sign in with your server administrator account.</p>
-              </div>
-              <label for="username" data-i18n="Username">Username</label>
-              <input id="username" autocomplete="username" placeholder="Username" data-i18n-placeholder="Username" required>
-              <label for="password" data-i18n="Password">Password</label>
-              <input id="password" autocomplete="current-password" placeholder="Password" data-i18n-placeholder="Password" type="password" required>
-              <div id="login-error" class="error" role="alert"></div>
-              <button id="login-submit" class="primary" type="submit" data-i18n="Login">Login</button>
-            </form>
-          </div>
+            <div class="login-input-wrap">
+              <label for="password" class="sr-only">Contraseña</label>
+              <input id="password" autocomplete="current-password" placeholder="Contraseña" type="password" required>
+            </div>
+            <div id="login-error" class="error" role="alert"></div>
+            <button id="login-submit" class="primary" type="submit">→ Iniciar sesión</button>
+            <div class="login-tls-footer">🛡 Conexión segura (TLS) · {{SERVER_VERSION}}</div>
+          </form>
         </div>
       </template>
       <section id="login-view" class="login hidden" aria-labelledby="login-title"></section>
@@ -582,6 +589,109 @@
           </section>
           <section class="panel settings-panel runtime-panel" data-runtime-group="risk"></section>
         </section>
+        <section id="devices-page" class="hidden" data-page="devices" aria-labelledby="devices-title">
+          <div class="page-heading heading-with-action">
+            <div class="page-title-row">
+              <span class="page-hero-icon">🖥</span>
+              <div>
+                <h1 id="devices-title">Equipos</h1>
+                <p class="section-description">Administra y supervisa todos los equipos registrados en la plataforma con telemetría en tiempo real.</p>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="admin-devices-refresh" type="button">↻ Actualizar</button>
+            </div>
+          </div>
+          <div class="saas-kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
+            <article class="saas-kpi kpi-active"><span class="kpi-label">En línea</span><strong id="ad-kpi-online">0</strong><span class="kpi-sub" id="ad-kpi-pct">0% conectados</span></article>
+            <article class="saas-kpi kpi-companies"><span class="kpi-label">Total de equipos</span><strong id="ad-kpi-total">0</strong><span class="kpi-sub">Registrados en cuentas</span></article>
+            <article class="saas-kpi kpi-sr"><span class="kpi-label">Favoritos</span><strong id="ad-kpi-fav">0</strong><span class="kpi-sub">Equipos destacados</span></article>
+            <article class="saas-kpi kpi-devices"><span class="kpi-label">Empresas / Carpetas</span><strong id="ad-kpi-companies">0</strong><span class="kpi-sub">Agrupaciones activas</span></article>
+          </div>
+          <section class="panel">
+            <div class="filter-toolbar">
+              <input id="ad-search" type="search" placeholder="🔍 Buscar equipo por nombre, ID de 9 dígitos, empresa o nota..." style="flex:2;min-width:220px;">
+              <select id="ad-filter-status">
+                <option value="all">Todos los estados</option>
+                <option value="online">Solo en línea</option>
+                <option value="offline">Desconectados</option>
+              </select>
+              <select id="ad-filter-os">
+                <option value="all">Todas las plataformas</option>
+                <option value="Windows">Windows</option>
+                <option value="macOS">macOS</option>
+                <option value="Linux">Linux</option>
+              </select>
+              <button id="ad-filter-clear" type="button">✕ Limpiar</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Equipo</th>
+                    <th>Empresa / Técnico</th>
+                    <th>Estado</th>
+                    <th>Plataforma / Versión</th>
+                    <th>Recursos (CPU / RAM / Disco)</th>
+                    <th>Última actividad</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-devices-rows"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <section id="requests-page" class="hidden" data-page="requests" aria-labelledby="requests-title">
+          <div class="page-heading heading-with-action">
+            <div class="page-title-row">
+              <span class="page-hero-icon">🎧</span>
+              <div>
+                <h1 id="requests-title">Solicitudes</h1>
+                <p class="section-description">Gestión centralizada de cola de Soporte Rápido, tickets y asistencia remota a clientes.</p>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="admin-requests-refresh" type="button">↻ Actualizar</button>
+            </div>
+          </div>
+          <div class="saas-kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
+            <article class="saas-kpi kpi-companies"><span class="kpi-label">Totales</span><strong id="ar-kpi-total">0</strong><span class="kpi-sub">Solicitudes registradas</span></article>
+            <article class="saas-kpi kpi-sr"><span class="kpi-label">Pendientes</span><strong id="ar-kpi-waiting">0</strong><span class="kpi-sub">Esperando técnico</span></article>
+            <article class="saas-kpi kpi-devices"><span class="kpi-label">En proceso</span><strong id="ar-kpi-active">0</strong><span class="kpi-sub">Atendiéndose</span></article>
+            <article class="saas-kpi kpi-active"><span class="kpi-label">Resueltas</span><strong id="ar-kpi-done">0</strong><span class="kpi-sub">Completadas</span></article>
+          </div>
+          <section class="panel">
+            <div class="filter-toolbar">
+              <input id="ar-search" type="search" placeholder="🔍 Buscar por cliente, problema, ID o técnico..." style="flex:2;min-width:220px;">
+              <select id="ar-filter-status">
+                <option value="all">Todos los estados</option>
+                <option value="waiting">Pendiente</option>
+                <option value="attending">En proceso</option>
+                <option value="done">Resuelta</option>
+                <option value="cancelled">Cancelada</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Asunto / Cliente</th>
+                    <th>Empresa / Enlace</th>
+                    <th>Equipo / ID</th>
+                    <th>Técnico</th>
+                    <th>Fecha</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-requests-rows"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
         <section id="commercial-page" class="hidden" data-page="commercial" aria-labelledby="commercial-title">
           <div class="page-heading heading-with-action">
             <div>

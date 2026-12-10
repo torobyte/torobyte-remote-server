@@ -868,16 +868,16 @@ std::optional<RemoteCommandRecord> AccountStore::CreateRemoteCommand(
     return std::nullopt;
   }
   const std::string cmd_type = Trim(raw_cmd_type);
-  static const std::array<const char*, 15> kAllowed = {
+  static const std::array<const char*, 16> kAllowed = {
       "remote_update", "diag_ping", "diag_net", "diag_sysinfo",
       "diag_processes", "shell", "powershell", "bash", "script",
       "wake_on_lan", "fs_list", "fs_download", "fs_upload",
-      "fs_mkdir", "fs_delete"};
+      "fs_mkdir", "fs_delete", "fs_rename"};
   if (std::find(kAllowed.begin(), kAllowed.end(), cmd_type) == kAllowed.end()) {
     if (error) *error = "invalid_command_type";
     return std::nullopt;
   }
-  const size_t max_arg = (cmd_type == "fs_upload") ? (12 * 1024 * 1024) : 4096;
+  const size_t max_arg = (cmd_type == "fs_upload") ? (18 * 1024 * 1024) : 4096;
   const std::string arg = (cmd_type == "fs_upload")
                               ? raw_arg.substr(0, max_arg)
                               : Trim(raw_arg).substr(0, max_arg);
@@ -969,7 +969,7 @@ bool AccountStore::CompleteRemoteCommand(int64_t command_id,
                                          int exit_code, std::string* error) {
   const std::string dev_id = NormalizeDeviceId(raw_device_id);
   const std::string st = (raw_status == "failed") ? "failed" : "completed";
-  const std::string clipped = output.substr(0, 12 * 1024 * 1024);
+  const std::string clipped = output.substr(0, 18 * 1024 * 1024);
   std::lock_guard<std::mutex> lock(mutex_);
   StmtGuard g;
   if (sqlite3_prepare_v2(

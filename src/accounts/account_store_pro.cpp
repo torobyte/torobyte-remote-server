@@ -741,3 +741,96 @@ bool AccountStore::CompletePaymentOrder(const std::string& external_ref,
   }
   return true;
 }
+
+std::vector<AdminDeviceRow> AccountStore::ListAllDevicesForAdmin() const {
+  std::vector<AdminDeviceRow> out;
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  const char* sql = R"SQL(
+    SELECT d.id, d.folder_id, f.name, u.username, u.display_name, u.company_name,
+           d.name, d.device_id, d.notes, d.password_enc, d.is_favorite,
+           d.is_critical, d.updated_at
+    FROM saved_devices d
+    JOIN folders f ON f.id = d.folder_id
+    JOIN users u ON u.id = f.owner_user_id
+    ORDER BY d.is_favorite DESC, d.updated_at DESC, d.id DESC;
+  )SQL";
+  if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) return out;
+  while (sqlite3_step(g.stmt) == SQLITE_ROW) {
+    AdminDeviceRow r;
+    r.id = sqlite3_column_int64(g.stmt, 0);
+    r.folder_id = sqlite3_column_int64(g.stmt, 1);
+    r.folder_name = ColumnText(g.stmt, 2);
+    r.owner_username = ColumnText(g.stmt, 3);
+    r.owner_display_name = ColumnText(g.stmt, 4);
+    r.company_name = ColumnText(g.stmt, 5);
+    r.name = ColumnText(g.stmt, 6);
+    r.device_id = ColumnText(g.stmt, 7);
+    r.notes = ColumnText(g.stmt, 8);
+    r.has_password = !ColumnText(g.stmt, 9).empty();
+    r.is_favorite = sqlite3_column_int(g.stmt, 10) != 0;
+    r.is_critical = sqlite3_column_int(g.stmt, 11) != 0;
+    r.updated_at = sqlite3_column_int64(g.stmt, 12);
+    out.push_back(std::move(r));
+  }
+  return out;
+}
+
+std::vector<SupportQueueItem> AccountStore::ListAllSupportQueueForAdmin(int limit) const {
+  std::vector<SupportQueueItem> out;
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  const char* sql = R"SQL(
+    SELECT q.id, q.owner_user_id, q.slug, q.client_name, q.client_problem,
+           q.device_id, q.status, q.created_at, q.attended_at
+    FROM sr_support_queue q
+    ORDER BY CASE q.status WHEN 'waiting' THEN 0 WHEN 'attending' THEN 1 ELSE 2 END,
+             q.created_at DESC
+    LIMIT ?;
+  )SQL";
+  if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) return out;
+  sqlite3_bind_int(g.stmt, 1, std::clamp(limit, 1, 500));
+  while (sqlite3_step(g.stmt) == SQLITE_ROW) {
+    SupportQueueItem it;
+    it.id = sqlite3_column_int64(g.stmt, 0);
+    it.owner_user_id = sqlite3_column_int64(g.stmt, 1);
+    it.slug = ColumnText(g.stmt, 2);
+    it.client_name = ColumnText(g.stmt, 3);
+    it.client_problem = ColumnText(g.stmt, 4);
+    it.device_id = ColumnText(g.stmt, 5);
+    it.status = ColumnText(g.stmt, 6);
+    it.created_at = sqlite3_column_int64(g.stmt, 7);
+    it.attended_at = sqlite3_column_int64(g.stmt, 8);
+    out.push_back(std::move(it));
+  }
+  return out;
+}
+
+bool AccountStore::UpdateSupportQueueStatusAdmin(int64_t id,
+                                                 const std::string& raw_status,
+                                                 std::string* error) {
+  std::string st = Trim(raw_status);
+  if (st == "active") st = "attending";
+  if (st == "dismissed") st = "cancelled";
+  if (st != "waiting" && st != "attending" && st != "done" && st != "cancelled") {
+    if (error) *error = "invalid_status";
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "UPDATE sr_support_queue SET status = ?, attended_at = ? WHERE id = ?;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  sqlite3_bind_text(g.stmt, 1, st.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 2, NowSeconds());
+  sqlite3_bind_int64(g.stmt, 3, id);
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  return sqlite3_changes(db_) > 0;
+}

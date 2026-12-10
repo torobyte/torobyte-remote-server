@@ -65,6 +65,7 @@ bool IsAdminPagePath(std::string path) {
   if (!path.empty() && path.back() == '/') path.pop_back();
   return path == "/admin" || path == "/admin/overview" ||
          path == "/admin/commercial" || path == "/admin/branding" ||
+         path == "/admin/devices" || path == "/admin/requests" ||
          path == "/admin/audit" || path == "/admin/reports" ||
          path == "/admin/alerts" || path == "/admin/migration" ||
          path == "/admin/resources" || path == "/admin/data" ||
@@ -445,6 +446,13 @@ AdminHttpResponse AdminController::Handle(const AdminHttpRequest& request) {
   if (path == "/api/admin/payments" ||
       path.rfind("/api/admin/payments/", 0) == 0) {
     return HandlePayments(request);
+  }
+  if (path == "/api/admin/devices" || path == "/api/admin/devices/") {
+    return HandleGlobalDevices(request);
+  }
+  if (path == "/api/admin/support-queue" ||
+      path.rfind("/api/admin/support-queue/", 0) == 0) {
+    return HandleGlobalSupportQueue(request);
   }
 
   if (NotificationService::IsAdminRoute(path)) {
@@ -2069,4 +2077,124 @@ AdminHttpResponse AdminController::HtmlResponse(
 AdminHttpResponse AdminController::ErrorResponse(
     int status, const std::string& error) const {
   return JsonResponse(status, {{"ok", false}, {"error", error}});
+}
+
+AdminHttpResponse AdminController::HandleGlobalDevices(
+    const AdminHttpRequest& request) {
+  if (!accounts_) return ErrorResponse(503, "accounts_unavailable");
+  if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
+  const auto devices = accounts_->ListAllDevicesForAdmin();
+  const auto tel_map = accounts_->GetAllTelemetryMap();
+  nlohmann::json arr = nlohmann::json::array();
+  int64_t online_count = 0;
+  int64_t fav_count = 0;
+  for (const auto& d : devices) {
+    const bool online = presence_ ? presence_->IsOnline(d.device_id) : false;
+    if (online) ++online_count;
+    if (d.is_favorite) ++fav_count;
+    nlohmann::json tel = nlohmann::json::object();
+    auto it = tel_map.find(d.device_id);
+    if (it != tel_map.end()) {
+      const auto& t = it->second;
+      double ram_pct = t.ram_total_mb > 0
+                           ? (static_cast<double>(t.ram_used_mb) * 100.0 /
+                              static_cast<double>(t.ram_total_mb))
+                           : 0.0;
+      double disk_pct = t.disk_total_gb > 0.0
+                            ? (t.disk_used_gb * 100.0 / t.disk_total_gb)
+                            : 0.0;
+      tel = {{"os_name", t.os_name},
+             {"os_version", t.os_version},
+             {"hostname", t.hostname},
+             {"logged_user", t.logged_user},
+             {"app_version", t.app_version},
+             {"ip_local", t.ip_local},
+             {"mac_address", t.mac_address},
+             {"cpu_percent", t.cpu_percent},
+             {"ram_percent", ram_pct},
+             {"disk_percent", disk_pct},
+             {"updated_at", t.updated_at}};
+    }
+    arr.push_back({{"id", d.id},
+                   {"folder_id", d.folder_id},
+                   {"folder_name", d.folder_name},
+                   {"owner_username", d.owner_username},
+                   {"owner_display_name", d.owner_display_name},
+                   {"company_name", d.company_name.empty() ? d.folder_name : d.company_name},
+                   {"name", d.name},
+                   {"device_id", d.device_id},
+                   {"notes", d.notes},
+                   {"has_password", d.has_password},
+                   {"is_favorite", d.is_favorite},
+                   {"is_critical", d.is_critical},
+                   {"online", online},
+                   {"updated_at", d.updated_at},
+                   {"telemetry", tel}});
+  }
+  return JsonResponse(200, {{"ok", true},
+                            {"total", static_cast<int64_t>(devices.size())},
+                            {"online", online_count},
+                            {"favorites", fav_count},
+                            {"devices", arr}});
+}
+
+AdminHttpResponse AdminController::HandleGlobalSupportQueue(
+    const AdminHttpRequest& request) {
+  if (!accounts_) return ErrorResponse(503, "accounts_unavailable");
+  const std::string path = ResourcePath(request.resource);
+  if (request.method == "GET") {
+    const auto items = accounts_->ListAllSupportQueueForAdmin(150);
+    const auto users = accounts_->ListAccounts();
+    std::map<int64_t, std::pair<std::string, std::string>> umap;
+    for (const auto& u : users) {
+      umap[u.id] = {u.display_name.empty() ? u.username : u.display_name, u.company_name};
+    }
+    nlohmann::json arr = nlohmann::json::array();
+    int64_t waiting = 0, active = 0, done = 0;
+    for (const auto& it : items) {
+      if (it.status == "waiting") ++waiting;
+      else if (it.status == "attending" || it.status == "active") ++active;
+      else if (it.status == "done") ++done;
+      std::string tech_name = it.slug;
+      std::string company_name = it.slug;
+      if (auto ui = umap.find(it.owner_user_id); ui != umap.end()) {
+        tech_name = ui->second.first;
+        if (!ui->second.second.empty()) company_name = ui->second.second;
+      }
+      arr.push_back({{"id", it.id},
+                     {"owner_user_id", it.owner_user_id},
+                     {"slug", it.slug},
+                     {"technician_name", tech_name},
+                     {"company_name", company_name},
+                     {"client_name", it.client_name},
+                     {"issue_text", it.client_problem},
+                     {"device_id", it.device_id},
+                     {"status", it.status},
+                     {"created_at", it.created_at},
+                     {"updated_at", it.attended_at}});
+    }
+    return JsonResponse(200, {{"ok", true},
+                              {"total", static_cast<int64_t>(items.size())},
+                              {"waiting", waiting},
+                              {"active", active},
+                              {"done", done},
+                              {"items", arr}});
+  }
+  if (request.method == "POST") {
+    const auto token =
+        AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+    if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+      return ErrorResponse(403, "invalid_csrf");
+    }
+    auto body = nlohmann::json::parse(request.body, nullptr, false);
+    if (!body.is_object()) return ErrorResponse(400, "invalid_json");
+    const int64_t id = body.value("id", int64_t{0});
+    const std::string status = body.value("status", std::string{});
+    std::string err;
+    if (id <= 0 || !accounts_->UpdateSupportQueueStatusAdmin(id, status, &err)) {
+      return ErrorResponse(400, err.empty() ? "update_failed" : err);
+    }
+    return JsonResponse(200, {{"ok", true}});
+  }
+  return ErrorResponse(405, "method_not_allowed");
 }

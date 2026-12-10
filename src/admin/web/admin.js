@@ -632,11 +632,12 @@
 
     const pagePath = window.location.pathname.replace(/\/$/, '');
     const pageLabels = {commercial: 'Panel Comercial', overview: 'Conexiones en vivo',
+      devices: 'Equipos', requests: 'Solicitudes',
       resources: 'Recursos del servidor', data: 'Gestión de datos',
-      risk: 'Seguridad y riesgo', announcements: 'Anuncios',
+      risk: 'Control de riesgos', announcements: 'Anuncios',
       accounts: 'Clientes y Licencias', branding: 'Marca Blanca',
       audit: 'Auditoría', reports: 'Reportes de sesiones', alerts: 'Alertas y Monitoreo',
-      backups: 'Respaldos y FTP', migration: 'Migración en caliente', settings: 'Configuración', about: 'Acerca de'};
+      backups: 'Respaldos y FTP', migration: 'Migración en caliente', settings: 'Ajustes', about: 'Acerca de'};
     const currentPage = Array.from(dashboardNav.querySelectorAll('[data-page-link]'))
       .find(link => link.pathname === pagePath)?.dataset.pageLink || 'commercial';
 
@@ -777,6 +778,8 @@
       if (currentPage === 'about') loadUpdate();
       if (currentPage === 'announcements') loadAnnouncements();
       if (currentPage === 'commercial') { loadCommercial(); loadPayments(); }
+      if (currentPage === 'devices') loadGlobalDevices();
+      if (currentPage === 'requests') loadGlobalRequests();
       if (currentPage === 'accounts') loadAccounts();
       if (currentPage === 'branding') loadBranding();
       if (currentPage === 'audit') loadAudit();
@@ -4465,6 +4468,249 @@
         alert(err.message || 'No se pudieron enviar los recordatorios.');
       }
     });
+
+    // === Global Admin Devices (Equipos) & Support Requests (Solicitudes) ===
+    let globalDevicesCache = [];
+    let globalRequestsCache = [];
+
+    function makeMiniBar(label, pct) {
+      const p = Math.max(0, Math.min(100, Math.round(pct || 0)));
+      const wrap = document.createElement('div');
+      wrap.className = 'res-mini-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = `${label} ${p}%`;
+      const track = document.createElement('div');
+      track.className = 'res-mini-track';
+      const fill = document.createElement('div');
+      fill.className = 'res-mini-fill' + (p >= 85 ? ' danger' : p >= 65 ? ' warn' : '');
+      fill.style.width = `${p}%`;
+      track.append(fill);
+      wrap.append(lbl, track);
+      return wrap;
+    }
+
+    function renderGlobalDevices() {
+      const tbody = document.getElementById('admin-devices-rows');
+      if (!tbody) return;
+      const q = (document.getElementById('ad-search')?.value || '').trim().toLowerCase();
+      const st = document.getElementById('ad-filter-status')?.value || 'all';
+      const osf = document.getElementById('ad-filter-os')?.value || 'all';
+      const filtered = globalDevicesCache.filter(d => {
+        if (st === 'online' && !d.online) return false;
+        if (st === 'offline' && d.online) return false;
+        const osName = d.telemetry?.os_name || '';
+        if (osf !== 'all' && osName !== osf) return false;
+        if (q) {
+          const hay = `${d.name} ${d.device_id} ${d.folder_name} ${d.company_name} ${d.owner_username} ${d.notes || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      tbody.replaceChildren();
+      if (!filtered.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 6;
+        td.className = 'empty';
+        td.textContent = 'No se encontraron equipos con estos filtros.';
+        tr.append(td);
+        tbody.append(tr);
+        return;
+      }
+      for (const d of filtered) {
+        const tr = document.createElement('tr');
+        const tdName = document.createElement('td');
+        const nm = document.createElement('strong');
+        nm.textContent = `${d.is_favorite ? '★ ' : ''}${d.name || d.device_id}`;
+        const sub = document.createElement('div');
+        sub.style.cssText = 'font-size:11.5px;color:var(--muted);';
+        const idStr = String(d.device_id || '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
+        sub.textContent = `ID: ${idStr}${d.notes ? ' · ' + d.notes : ''}`;
+        tdName.append(nm, sub);
+
+        const tdComp = document.createElement('td');
+        const badge = document.createElement('span');
+        badge.className = 'badge-soft-blue';
+        badge.textContent = d.folder_name || d.company_name || '—';
+        const owner = document.createElement('div');
+        owner.style.cssText = 'font-size:11px;color:var(--muted);margin-top:2px;';
+        owner.textContent = `@${d.owner_username || ''}`;
+        tdComp.append(badge, owner);
+
+        const tdSt = document.createElement('td');
+        const pill = document.createElement('span');
+        pill.className = d.online ? 'status-pill-green' : 'status-pill-gray';
+        pill.textContent = d.online ? '● En línea' : '○ Desconectado';
+        tdSt.append(pill);
+
+        const tdPlat = document.createElement('td');
+        const tel = d.telemetry || {};
+        const cleanV = tel.app_version ? 'v' + String(tel.app_version).replace(/^v+/i, '') : '—';
+        tdPlat.textContent = tel.os_name ? `${tel.os_name} · ${cleanV}` : cleanV;
+
+        const tdRes = document.createElement('td');
+        if (tel.updated_at) {
+          tdRes.append(
+            makeMiniBar('CPU', tel.cpu_percent),
+            makeMiniBar('RAM', tel.ram_percent),
+            makeMiniBar('Disco', tel.disk_percent)
+          );
+        } else {
+          tdRes.textContent = '—';
+        }
+
+        const tdAct = document.createElement('td');
+        tdAct.style.fontSize = '12px';
+        tdAct.textContent = tel.updated_at ? new Date(tel.updated_at * 1000).toLocaleString('es-CL') : (d.updated_at ? new Date(d.updated_at * 1000).toLocaleString('es-CL') : '—');
+
+        tr.append(tdName, tdComp, tdSt, tdPlat, tdRes, tdAct);
+        tbody.append(tr);
+      }
+    }
+
+    async function loadGlobalDevices() {
+      try {
+        const data = await accountRequest('/api/admin/devices');
+        globalDevicesCache = data.devices || [];
+        const total = data.total || 0;
+        const online = data.online || 0;
+        const pct = total > 0 ? Math.round((online / total) * 100) : 0;
+        const comps = new Set(globalDevicesCache.map(d => d.folder_name || d.company_name).filter(Boolean));
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+        setTxt('ad-kpi-online', online);
+        setTxt('ad-kpi-pct', `${pct}% conectados`);
+        setTxt('ad-kpi-total', total);
+        setTxt('ad-kpi-fav', data.favorites || 0);
+        setTxt('ad-kpi-companies', comps.size);
+        renderGlobalDevices();
+      } catch (err) {
+        setMessage('dashboard-error', err.message || 'No se pudieron cargar los equipos.');
+      }
+    }
+
+    function renderGlobalRequests() {
+      const tbody = document.getElementById('admin-requests-rows');
+      if (!tbody) return;
+      const q = (document.getElementById('ar-search')?.value || '').trim().toLowerCase();
+      const st = document.getElementById('ar-filter-status')?.value || 'all';
+      const filtered = globalRequestsCache.filter(r => {
+        if (st !== 'all' && r.status !== st) return false;
+        if (q) {
+          const hay = `${r.client_name} ${r.issue_text} ${r.device_id} ${r.technician_name} ${r.company_name} ${r.slug}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      tbody.replaceChildren();
+      if (!filtered.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 8;
+        td.className = 'empty';
+        td.textContent = 'No hay solicitudes de Soporte Rápido en esta vista.';
+        tr.append(td);
+        tbody.append(tr);
+        return;
+      }
+      const stLabels = { waiting: '⏳ Pendiente', attending: '▶ En proceso', done: '✓ Resuelta', cancelled: '✕ Cancelada' };
+      const stClasses = { waiting: 'status-pill-amber', attending: 'status-pill-blue', done: 'status-pill-green', cancelled: 'status-pill-gray' };
+      for (const r of filtered) {
+        const tr = document.createElement('tr');
+        const tdId = document.createElement('td');
+        tdId.textContent = `#${r.id}`;
+        tdId.style.fontWeight = '700';
+
+        const tdIssue = document.createElement('td');
+        const subj = document.createElement('strong');
+        subj.textContent = r.client_name || 'Cliente';
+        const desc = document.createElement('div');
+        desc.style.cssText = 'font-size:12px;color:var(--muted);';
+        desc.textContent = r.issue_text || 'Solicitud de soporte rápido';
+        tdIssue.append(subj, desc);
+
+        const tdComp = document.createElement('td');
+        tdComp.textContent = r.company_name || `/sr/${r.slug}`;
+
+        const tdDev = document.createElement('td');
+        tdDev.textContent = r.device_id ? String(r.device_id).replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3') : '—';
+
+        const tdTech = document.createElement('td');
+        tdTech.textContent = r.technician_name || r.slug || '—';
+
+        const tdDate = document.createElement('td');
+        tdDate.style.fontSize = '12px';
+        tdDate.textContent = r.created_at ? new Date(r.created_at * 1000).toLocaleString('es-CL') : '—';
+
+        const tdSt = document.createElement('td');
+        const pill = document.createElement('span');
+        pill.className = stClasses[r.status] || 'status-pill-gray';
+        pill.textContent = stLabels[r.status] || r.status;
+        tdSt.append(pill);
+
+        const tdAct = document.createElement('td');
+        tdAct.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
+        const mkBtn = (label, nextSt) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = label;
+          b.style.cssText = 'padding:4px 8px;font-size:11.5px;';
+          b.addEventListener('click', async () => {
+            try {
+              const sess = await accountRequest('/api/admin/data-session');
+              await accountRequest('/api/admin/support-queue', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': sess.csrf_token},
+                body: JSON.stringify({ id: r.id, status: nextSt })
+              });
+              loadGlobalRequests();
+            } catch (e) {
+              alert(e.message || 'Error al actualizar estado.');
+            }
+          });
+          return b;
+        };
+        if (r.status === 'waiting') tdAct.append(mkBtn('▶ Atender', 'attending'));
+        if (r.status !== 'done') tdAct.append(mkBtn('✓ Resolver', 'done'));
+        if (r.status !== 'cancelled' && r.status !== 'done') tdAct.append(mkBtn('✕', 'cancelled'));
+
+        tr.append(tdId, tdIssue, tdComp, tdDev, tdTech, tdDate, tdSt, tdAct);
+        tbody.append(tr);
+      }
+    }
+
+    async function loadGlobalRequests() {
+      try {
+        const data = await accountRequest('/api/admin/support-queue');
+        globalRequestsCache = data.items || [];
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+        setTxt('ar-kpi-total', data.total || 0);
+        setTxt('ar-kpi-waiting', data.waiting || 0);
+        setTxt('ar-kpi-active', data.active || 0);
+        setTxt('ar-kpi-done', data.done || 0);
+        const navBadge = document.getElementById('nav-req-badge');
+        if (navBadge) {
+          navBadge.textContent = String(data.waiting || 0);
+          navBadge.classList.toggle('hidden', !(data.waiting > 0));
+        }
+        renderGlobalRequests();
+      } catch (err) {
+        setMessage('dashboard-error', err.message || 'No se pudieron cargar las solicitudes.');
+      }
+    }
+
+    document.getElementById('admin-devices-refresh')?.addEventListener('click', loadGlobalDevices);
+    document.getElementById('ad-search')?.addEventListener('input', renderGlobalDevices);
+    document.getElementById('ad-filter-status')?.addEventListener('change', renderGlobalDevices);
+    document.getElementById('ad-filter-os')?.addEventListener('change', renderGlobalDevices);
+    document.getElementById('ad-filter-clear')?.addEventListener('click', () => {
+      if (document.getElementById('ad-search')) document.getElementById('ad-search').value = '';
+      if (document.getElementById('ad-filter-status')) document.getElementById('ad-filter-status').value = 'all';
+      if (document.getElementById('ad-filter-os')) document.getElementById('ad-filter-os').value = 'all';
+      renderGlobalDevices();
+    });
+    document.getElementById('admin-requests-refresh')?.addEventListener('click', loadGlobalRequests);
+    document.getElementById('ar-search')?.addEventListener('input', renderGlobalRequests);
+    document.getElementById('ar-filter-status')?.addEventListener('change', renderGlobalRequests);
 
     translatePage();
     updateRefreshTime();

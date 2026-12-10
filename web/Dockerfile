@@ -10,6 +10,7 @@ COPY web/assets /usr/share/nginx/html/assets
 COPY web/site /usr/share/nginx/html/site
 COPY web/portal /usr/share/nginx/html/portal
 COPY web/sr /usr/share/nginx/html/sr
+COPY web/call /usr/share/nginx/html/call
 COPY web/client /usr/share/nginx/html/client
 
 EXPOSE 80 443

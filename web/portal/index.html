@@ -5,18 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Portal Técnico — Torobyte Remoto</title>
   <link rel="icon" type="image/png" href="/assets/torobyte-icon.png">
-  <link rel="stylesheet" href="/portal/portal.css?v=5">
+  <link rel="stylesheet" href="/portal/portal.css?v=7">
 </head>
 <body>
   <!-- Login View -->
   <div id="login-view" class="login-wrap">
     <form id="login-form" class="login-card">
-      <img src="/assets/torobyte-logo.png" alt="Torobyte Remote">
-      <h1>Portal de Técnicos</h1>
-      <p class="subtitle">Inicia sesión para ver tus empresas, equipos sincronizados y conectarte desde el navegador.</p>
+      <div class="login-brand-row">
+        <img src="/assets/torobyte-logo.png" alt="Torobyte Remoto">
+        <span class="login-brand-sep">|</span>
+        <span class="login-brand-sub">Remoto</span>
+      </div>
+      <p class="login-tagline">Soporte, control remoto y gestión de equipos</p>
+      <h1>Iniciar sesión</h1>
+      <p class="subtitle">Accede a tu portal técnico sincronizado</p>
       <div class="field">
-        <label for="login-username">Usuario</label>
-        <input id="login-username" autocomplete="username" placeholder="ej: juan.perez" required>
+        <label for="login-username">Usuario o correo</label>
+        <input id="login-username" autocomplete="username" placeholder="ej: brian@torobyte.com o torobyte" required>
       </div>
       <div class="field">
         <label for="login-password">Contraseña</label>
@@ -27,107 +32,126 @@
         <input id="login-totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Ej: 482910">
       </div>
       <div id="login-error" class="alert error hidden" role="alert"></div>
-      <button id="login-submit" type="submit" class="btn primary lg">Iniciar sesión</button>
-      <a href="/" class="btn" style="justify-content:center;">← Volver a descargas</a>
+      <button id="login-submit" type="submit" class="btn primary lg">→ Iniciar sesión</button>
+      <div class="login-tls-foot">🛡 Conexión segura (TLS) · <a href="/" style="color:var(--primary);text-decoration:none;font-weight:600;">Descargas</a></div>
     </form>
   </div>
 
   <!-- Authenticated Portal View -->
   <div id="portal-view" class="app-shell hidden">
-    <header class="topbar">
-      <div class="topbar-left">
-        <button id="portal-sidebar-toggle" type="button" class="lte-icon-btn" title="Mostrar / ocultar menú" aria-label="Mostrar u ocultar menú">☰</button>
-        <a href="/"><img id="portal-brand-logo" src="/assets/torobyte-logo.png" alt="Torobyte Remoto"></a>
-        <span class="topbar-title" id="portal-brand-title">Equipos y favoritos</span>
-      </div>
-      <div class="topbar-right">
-        <span id="plan-pill" class="plan-pill hidden">Plan Pro</span>
-        <span id="role-pill" class="plan-pill hidden" style="background:#eef2ff;color:#3730a3;border-color:#c7d2fe;">Técnico</span>
-        <span class="user-pill"><span class="dot"></span><span id="user-label">—</span></span>
-        <button id="portal-theme-toggle" type="button" class="lte-icon-btn" title="Modo claro / oscuro" aria-label="Cambiar tema">🌙</button>
-        <button id="btn-sr-queue" type="button" class="btn sm">🛎 Cola <span id="sr-queue-badge" style="margin-left:4px;padding:1px 6px;border-radius:999px;background:#ef4444;color:#fff;font-size:10.5px;display:none;">0</span></button>
-        <button id="btn-upgrade-plan" type="button" class="btn sm">💳 Plan</button>
-        <button id="btn-reports" type="button" class="btn sm">📊 Reportes</button>
-        <button id="btn-2fa" type="button" class="btn sm">🔒 2FA</button>
-        <button id="btn-soporte-rapido" type="button" class="btn sr-btn sm">⚡ Soporte Rápido</button>
-        <button id="btn-refresh" type="button" class="btn sm">Actualizar</button>
-        <button id="btn-change-pw" type="button" class="btn sm">Contraseña</button>
-        <button id="btn-logout" type="button" class="btn sm">Salir</button>
-      </div>
-    </header>
-
     <div class="workspace">
       <aside class="sidebar">
-        <button id="folder-all" type="button" class="folder-item active">
-          <div><span class="fname">Todos los equipos</span></div>
-          <span id="all-count" class="fcount">0/0</span>
-        </button>
-        <button id="folder-favorites" type="button" class="folder-item" style="margin-top:4px;">
-          <div><span class="fname" style="color:#d97706;">★ Favoritos</span></div>
-          <span id="fav-count" class="fcount" style="color:#d97706;">0</span>
-        </button>
+        <a href="/" class="sidebar-brand">
+          <img id="portal-brand-logo" src="/assets/torobyte-logo.png" alt="Torobyte Remoto">
+          <div>
+            <strong>Torobyte</strong>
+            <span>REMOTO</span>
+          </div>
+        </a>
+        <div class="sidebar-nav-main">
+          <button id="folder-all" type="button" class="folder-item active">
+            <div class="fmain"><span class="fic">🖥</span><span class="fname">Todos los equipos</span></div>
+            <span id="all-count" class="fcount">0/0</span>
+          </button>
+          <button id="folder-favorites" type="button" class="folder-item">
+            <div class="fmain"><span class="fic" style="color:#f59e0b;">★</span><span class="fname">Favoritos</span></div>
+            <span id="fav-count" class="fcount">0</span>
+          </button>
+        </div>
 
         <div class="sidebar-section">
-          <span class="sidebar-label">Mis empresas</span>
-          <button id="btn-new-folder" type="button" class="btn primary sm">+ Nueva</button>
+          <span class="sidebar-label">MIS EMPRESAS</span>
+          <button id="btn-new-folder" type="button" class="btn-sidebar-new">+ Nueva</button>
         </div>
-        <div id="owned-folders"></div>
+        <div id="owned-folders" class="folder-tree"></div>
 
         <div id="shared-section" class="hidden">
           <div class="sidebar-section">
-            <span class="sidebar-label">Compartidas conmigo</span>
+            <span class="sidebar-label">COMPARTIDAS CONMIGO</span>
           </div>
-          <div id="shared-folders"></div>
+          <div id="shared-folders" class="folder-tree"></div>
         </div>
       </aside>
 
-      <main class="main-pane">
-        <div class="portal-kpis">
-          <div class="pkpi pkpi-online"><span class="pkpi-lbl">En línea</span><strong id="kpi-p-online">0</strong><span class="pkpi-ic" aria-hidden="true">●</span></div>
-          <div class="pkpi pkpi-total"><span class="pkpi-lbl">Equipos</span><strong id="kpi-p-total">0</strong><span class="pkpi-ic" aria-hidden="true">🖥</span></div>
-          <div class="pkpi pkpi-fav"><span class="pkpi-lbl">Favoritos</span><strong id="kpi-p-fav">0</strong><span class="pkpi-ic" aria-hidden="true">★</span></div>
-          <div class="pkpi pkpi-sr" id="kpi-sr-card" title="Configurar enlace de Soporte Rápido">
-            <span class="pkpi-lbl">⚡ Soporte Rápido</span>
-            <strong id="kpi-p-sr" style="font-size:13px;">Configurar enlace →</strong>
-            <span class="pkpi-ic" aria-hidden="true">⚡</span>
+      <div class="portal-right-col">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button id="portal-sidebar-toggle" type="button" class="lte-icon-btn" title="Mostrar / ocultar menú" aria-label="Mostrar u ocultar menú">☰</button>
+            <span class="topbar-title" id="portal-brand-title">Equipos y favoritos</span>
           </div>
-        </div>
+          <div class="topbar-right">
+            <span id="plan-pill" class="plan-pill hidden">★ Plan De por vida</span>
+            <span id="role-pill" class="role-badge hidden">Técnico</span>
+            <span class="user-pill"><span class="dot"></span><span id="user-label">—</span></span>
+            <button id="btn-sr-queue" type="button" class="top-chip" title="Cola de Soporte Rápido">🔔<span id="sr-queue-badge" class="top-badge" style="display:none;">0</span></button>
+            <button id="btn-reports" type="button" class="top-chip" title="Reportes de sesiones">📊</button>
+            <button id="btn-upgrade-plan" type="button" class="top-chip" title="Planes y facturación">💳</button>
+            <button id="btn-2fa" type="button" class="top-chip text-chip" title="Autenticación en dos pasos">🛡 2FA</button>
+            <button id="btn-soporte-rapido" type="button" class="top-chip text-chip sr-chip" title="Configurar enlace de Soporte Rápido">⚡ Soporte Rápido</button>
+            <button id="btn-refresh" type="button" class="top-chip" title="Actualizar lista">↻</button>
+            <button id="btn-change-pw" type="button" class="top-chip" title="Cambiar contraseña">🔑</button>
+            <button id="portal-theme-toggle" type="button" class="top-chip" title="Modo claro / oscuro" aria-label="Cambiar tema">🌙</button>
+            <button id="btn-logout" type="button" class="top-chip" title="Cerrar sesión">↪</button>
+          </div>
+        </header>
 
-        <form id="quick-connect-form" class="quick-connect">
-          <strong>Conexión rápida Web:</strong>
-          <input id="qc-id" placeholder="ID de 9 dígitos (ej: 125 481 436)" autocomplete="off" required>
-          <input id="qc-pw" type="password" placeholder="Contraseña (6–32 caracteres)" minlength="6" maxlength="32" required>
-          <button type="submit" class="btn primary sm">Conectar por Web</button>
-        </form>
+        <main class="main-pane">
+          <div class="portal-kpis">
+            <div class="pkpi pkpi-online">
+              <div><span class="pkpi-lbl">EN LÍNEA</span><strong id="kpi-p-online">0</strong></div>
+              <span class="pkpi-ic-box green">🖥</span>
+            </div>
+            <div class="pkpi pkpi-total">
+              <div><span class="pkpi-lbl">EQUIPOS</span><strong id="kpi-p-total">0</strong></div>
+              <span class="pkpi-ic-box slate">▤</span>
+            </div>
+            <div class="pkpi pkpi-fav">
+              <div><span class="pkpi-lbl">FAVORITOS</span><strong id="kpi-p-fav">0</strong></div>
+              <span class="pkpi-ic-box amber">☆</span>
+            </div>
+            <div class="pkpi pkpi-sr" id="kpi-sr-card" title="Configurar enlace de Soporte Rápido">
+              <div style="min-width:0;"><span class="pkpi-lbl">⚡ SOPORTE RÁPIDO</span><strong id="kpi-p-sr" style="font-size:15px;">Configurar enlace</strong></div>
+              <span class="pkpi-ic-box blue">↗</span>
+            </div>
+          </div>
 
-        <div class="pane-header">
-          <div>
-            <h2 id="selected-title">Todas las empresas</h2>
-            <p id="selected-subtitle" class="sub"></p>
-          </div>
-          <div class="pane-actions">
-            <button id="btn-batch-script" type="button" class="btn sm hidden">⚡ Script en lote</button>
-            <button id="btn-share-folder" type="button" class="btn sm hidden">Compartir</button>
-            <button id="btn-rename-folder" type="button" class="btn sm hidden">Renombrar</button>
-            <button id="btn-delete-folder" type="button" class="btn danger sm hidden">Eliminar</button>
-            <button id="btn-add-device" type="button" class="btn primary sm hidden">+ Agregar equipo</button>
-          </div>
-        </div>
+          <form id="quick-connect-form" class="quick-connect">
+            <strong>🔗 Conexión rápida Web:</strong>
+            <input id="qc-id" placeholder="ID de 9 dígitos (ej: 125 481 436)" autocomplete="off" required>
+            <input id="qc-pw" type="password" placeholder="Contraseña (6–32 caracteres)" minlength="6" maxlength="32" required>
+            <button type="submit" class="btn primary sm">Conectar por Web</button>
+          </form>
 
-        <div class="toolbar-row">
-          <input id="search-input" class="search-box" placeholder="Buscar equipo por nombre, ID de 9 dígitos, empresa o nota...">
-          <div class="filter-pills">
-            <button id="pill-all" type="button" class="pill active">Todos</button>
-            <button id="pill-online" type="button" class="pill">● En línea</button>
+          <div class="pane-header">
+            <div>
+              <h2 id="selected-title">Todos los equipos</h2>
+              <p id="selected-subtitle" class="sub"></p>
+            </div>
+            <div class="pane-actions">
+              <button id="btn-new-subfolder" type="button" class="btn sm hidden">+ Subcarpeta</button>
+              <button id="btn-batch-script" type="button" class="btn sm hidden">⚡ Script en lote</button>
+              <button id="btn-share-folder" type="button" class="btn sm hidden">Compartir</button>
+              <button id="btn-rename-folder" type="button" class="btn sm hidden">Renombrar</button>
+              <button id="btn-delete-folder" type="button" class="btn danger-outline sm hidden">Eliminar</button>
+              <button id="btn-add-device" type="button" class="btn primary sm hidden">+ Agregar equipo</button>
+            </div>
           </div>
-          <div class="view-toggle">
-            <button id="view-list" type="button" class="vbtn active" title="Vista lista">☰</button>
-            <button id="view-grid" type="button" class="vbtn" title="Vista cuadrícula">⊞</button>
+
+          <div class="toolbar-row">
+            <input id="search-input" class="search-box" placeholder="Buscar equipo por nombre, ID de 9 dígitos, empresa o nota...">
+            <div class="filter-pills">
+              <button id="pill-all" type="button" class="pill active">Todos</button>
+              <button id="pill-online" type="button" class="pill">● En línea</button>
+            </div>
+            <div class="view-toggle">
+              <button id="view-list" type="button" class="vbtn active" title="Vista lista">☰</button>
+              <button id="view-grid" type="button" class="vbtn" title="Vista cuadrícula">⊞</button>
+            </div>
           </div>
-        </div>
-        <div id="portal-alert" class="alert error hidden" role="alert"></div>
-        <div id="device-list" class="device-list"></div>
-      </main>
+          <div id="portal-alert" class="alert error hidden" role="alert"></div>
+          <div id="device-list" class="device-list"></div>
+        </main>
+      </div>
     </div>
   </div>
 
@@ -137,8 +161,14 @@
       <h3 id="modal-folder-title">Nueva empresa / carpeta</h3>
       <input id="folder-id" type="hidden">
       <div class="field">
+        <label for="folder-parent">Carpeta padre (opcional, para crear subcarpetas)</label>
+        <select id="folder-parent">
+          <option value="0">— Nivel principal (Empresa) —</option>
+        </select>
+      </div>
+      <div class="field">
         <label for="folder-name">Nombre</label>
-        <input id="folder-name" maxlength="80" placeholder="ej: SERVIDORES, TOROBYTE, SLIMMING" required>
+        <input id="folder-name" maxlength="80" placeholder="ej: SERVIDORES, Sucursal Norte, Contabilidad" required>
       </div>
       <div class="modal-actions">
         <button type="button" class="btn" data-close="modal-folder">Cancelar</button>
@@ -457,28 +487,38 @@
     </form>
   </div>
 
-  <!-- Modal: Background File Explorer (Headless, no video session) -->
+  <!-- Modal: Background File Explorer (Improved: breadcrumbs, shortcuts, search, rename, drag & drop, up to 12 MB) -->
   <div id="modal-files" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:820px;width:95vw;max-height:88vh;overflow:auto;">
+    <div id="files-dropzone" class="modal" style="max-width:920px;width:96vw;max-height:90vh;overflow:auto;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
         <div>
           <h3 id="files-title">📁 Explorador de Archivos en Segundo Plano</h3>
-          <small id="files-subtitle" style="color:var(--muted);">Sube instaladores o extrae respaldos sin abrir escritorio remoto</small>
+          <small id="files-subtitle" style="color:var(--muted);">Sube instaladores, renombra o extrae respaldos sin abrir escritorio remoto (hasta 12 MB por archivo · arrastra y suelta aquí)</small>
         </div>
         <button type="button" class="btn sm" data-close="modal-files">✕</button>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+      <div class="files-shortcuts" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <button id="files-btn-home" type="button" class="btn sm">🏠 Inicio</button>
-        <button id="files-btn-up" type="button" class="btn sm">⬆ Subir</button>
-        <input id="files-path-input" placeholder="Ruta remota..." style="flex:1;min-width:180px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-family:monospace;font-size:12.5px;">
+        <button id="files-btn-desktop" type="button" class="btn sm">🖥 Escritorio</button>
+        <button id="files-btn-docs" type="button" class="btn sm">📄 Documentos</button>
+        <button id="files-btn-downloads" type="button" class="btn sm">⬇ Descargas</button>
+        <button id="files-btn-drives" type="button" class="btn sm">💾 Discos</button>
+        <button id="files-btn-up" type="button" class="btn sm">⬆ Subir nivel</button>
+        <button id="files-btn-refresh" type="button" class="btn sm">↻</button>
+        <div style="flex:1;"></div>
+        <button id="files-btn-mkdir" type="button" class="btn sm">+ Nueva carpeta</button>
+        <label class="btn primary sm" style="cursor:pointer;">📤 Subir archivo(s)<input id="files-upload-input" type="file" multiple style="display:none;"></label>
+      </div>
+      <div id="files-breadcrumbs" class="files-breadcrumbs"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <input id="files-path-input" placeholder="Ruta remota..." style="flex:2;min-width:200px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-family:monospace;font-size:12.5px;">
         <button id="files-btn-go" type="button" class="btn sm">Ir</button>
-        <button id="files-btn-mkdir" type="button" class="btn sm">+ Carpeta</button>
-        <label class="btn primary sm" style="cursor:pointer;">📤 Subir archivo<input id="files-upload-input" type="file" style="display:none;"></label>
+        <input id="files-filter-input" placeholder="🔍 Filtrar en esta carpeta..." style="flex:1;min-width:160px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;">
       </div>
       <div id="files-alert" class="alert hidden"></div>
-      <div style="overflow:auto;max-height:420px;border:1px solid var(--border);border-radius:8px;">
+      <div style="overflow:auto;max-height:430px;border:1px solid var(--border);border-radius:10px;">
         <table class="rep-table">
-          <thead><tr><th>Nombre</th><th>Tipo</th><th>Tamaño</th><th>Acciones</th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Tipo</th><th>Tamaño</th><th>Modificado</th><th>Acciones</th></tr></thead>
           <tbody id="files-rows"></tbody>
         </table>
       </div>
@@ -521,6 +561,6 @@
     </div>
   </div>
 
-  <script src="/portal/portal.js?v=6"></script>
+  <script src="/portal/portal.js?v=7"></script>
 </body>
 </html>

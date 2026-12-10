@@ -118,6 +118,8 @@ class AdminController {
   AdminHttpResponse HandleSessionReports(const AdminHttpRequest& request);
   AdminHttpResponse HandleAlerts(const AdminHttpRequest& request);
   AdminHttpResponse HandlePayments(const AdminHttpRequest& request);
+  AdminHttpResponse HandleGlobalDevices(const AdminHttpRequest& request);
+  AdminHttpResponse HandleGlobalSupportQueue(const AdminHttpRequest& request);
 
   bool IsAuthorized(const AdminHttpRequest& request);
   bool ValidateMigrationToken(const std::string& candidate, bool consume);

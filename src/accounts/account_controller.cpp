@@ -1,10 +1,13 @@
 #include "account_controller.h"
 
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <nlohmann/json.hpp>
+#include <random>
+#include <sstream>
 #include <vector>
 
 namespace {
@@ -253,6 +256,17 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
   // Expect /api/account/...
   if (parts.size() < 3 || parts[0] != "api" || parts[1] != "account") {
     return ErrorResponse(404, "not_found");
+  }
+
+  // GET /api/account/version.json (public live version manifest from GitHub Releases)
+  if (parts.size() == 3 && parts[2] == "version.json") {
+    if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
+    return HandleVersionJson();
+  }
+
+  // /api/account/call/... (WebRTC HD Audio/Video Call Room Signaling + Coturn ICE)
+  if (parts.size() >= 4 && parts[2] == "call") {
+    return HandleCallRoute(request, parts);
   }
 
   // POST /api/account/login (unauthenticated)
@@ -859,6 +873,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       }
       folders_json.push_back(
           {{"id", folder.id},
+           {"parent_id", folder.parent_id},
            {"name", folder.name},
            {"owned", folder.owned},
            {"permission", folder.permission},
@@ -880,10 +895,14 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       if (!ParseJsonBody(request.body, &body)) {
         return ErrorResponse(400, "invalid_json");
       }
+      int64_t parent_id = 0;
+      if (body.contains("parent_id") && body["parent_id"].is_number_integer()) {
+        parent_id = body["parent_id"].get<int64_t>();
+      }
       std::string err;
-      auto id = store_->CreateFolder(user->id, GetStr(body, "name"), &err);
+      auto id = store_->CreateFolder(user->id, GetStr(body, "name"), &err, parent_id);
       if (!id) return ErrorResponse(ErrorStatus(err), err);
-      return JsonResponse(201, {{"id", *id}, {"ok", true}});
+      return JsonResponse(201, {{"id", *id}, {"parent_id", parent_id}, {"ok", true}});
     }
 
     int64_t folder_id = 0;
@@ -896,8 +915,13 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
         if (!ParseJsonBody(request.body, &body)) {
           return ErrorResponse(400, "invalid_json");
         }
+        int64_t parent_id = -1;
+        if (body.contains("parent_id") && body["parent_id"].is_number_integer()) {
+          parent_id = body["parent_id"].get<int64_t>();
+        }
         std::string err;
-        if (!store_->RenameFolder(user->id, folder_id, GetStr(body, "name"), &err)) {
+        if (!store_->RenameFolder(user->id, folder_id, GetStr(body, "name"), &err,
+                                  parent_id)) {
           return ErrorResponse(ErrorStatus(err), err);
         }
         return JsonResponse(200, {{"ok", true}});
@@ -919,8 +943,13 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       if (!ParseJsonBody(request.body, &body)) {
         return ErrorResponse(400, "invalid_json");
       }
+      int64_t parent_id = -1;
+      if (body.contains("parent_id") && body["parent_id"].is_number_integer()) {
+        parent_id = body["parent_id"].get<int64_t>();
+      }
       std::string err;
-      if (!store_->RenameFolder(user->id, folder_id, GetStr(body, "name"), &err)) {
+      if (!store_->RenameFolder(user->id, folder_id, GetStr(body, "name"), &err,
+                                parent_id)) {
         return ErrorResponse(ErrorStatus(err), err);
       }
       return JsonResponse(200, {{"ok", true}});
@@ -1354,6 +1383,324 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
 
 
     return ErrorResponse(404, "not_found");
+  }
+
+  return ErrorResponse(404, "not_found");
+}
+
+namespace {
+
+std::string RunCurlText(const std::string& cmd) {
+  std::string out;
+  FILE* fp = popen(cmd.c_str(), "r");
+  if (!fp) return out;
+  char buf[2048];
+  while (std::fgets(buf, sizeof(buf), fp)) {
+    out.append(buf);
+    if (out.size() > 2 * 1024 * 1024) break;
+  }
+  pclose(fp);
+  return out;
+}
+
+std::string StripLeadingV(std::string s) {
+  while (!s.empty() && (s.front() == 'v' || s.front() == 'V')) s.erase(0, 1);
+  // Strip optional prefix like "android-" or "desktop-"
+  auto dash = s.find("-v");
+  if (dash != std::string::npos) s = s.substr(dash + 2);
+  // Keep semver prefix before build date if present only if needed — keep clean X.Y.Z
+  std::string clean;
+  for (char c : s) {
+    if ((c >= '0' && c <= '9') || c == '.') {
+      clean.push_back(c);
+    } else {
+      break;
+    }
+  }
+  while (!clean.empty() && clean.back() == '.') clean.pop_back();
+  return clean;
+}
+
+std::string RandomRoomPeerId() {
+  static constexpr char kHex[] = "0123456789abcdef";
+  std::random_device rd;
+  std::mt19937_64 gen(rd());
+  std::uniform_int_distribution<int> dist(0, 15);
+  std::string out = "p_";
+  for (int i = 0; i < 12; ++i) out.push_back(kHex[dist(gen)]);
+  return out;
+}
+
+std::string SanitizeRoomId(const std::string& raw) {
+  std::string out;
+  for (unsigned char c : raw) {
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') || c == '-' || c == '_') {
+      out.push_back(static_cast<char>(c));
+    }
+    if (out.size() >= 64) break;
+  }
+  return out;
+}
+
+}  // namespace
+
+AdminHttpResponse AccountController::HandleVersionJson() {
+  const auto now = std::chrono::steady_clock::now();
+  {
+    std::lock_guard<std::mutex> lock(version_mutex_);
+    if (!cached_version_json_.is_null() &&
+        now - version_cached_at_ < std::chrono::minutes(5)) {
+      return JsonResponse(200, cached_version_json_);
+    }
+  }
+
+  std::string desktop_ver = "2.3.4";
+  std::string android_ver = "2.3.4";
+  std::string ios_ver = "2.3.4";
+  std::string android_url = "https://remoto.torobyte.com";
+  std::string win_url = "https://remoto.torobyte.com";
+  std::string mac_url = "https://remoto.torobyte.com";
+  std::string release_date;
+  std::string release_notes;
+
+  const std::string raw = RunCurlText(
+      "curl -fsSL --max-time 6 "
+      "-H 'Accept: application/vnd.github+json' "
+      "-H 'User-Agent: TorobyteRemoteServer' "
+      "'https://api.github.com/repos/torobyte/torobyte-remote/releases?per_page=15' 2>/dev/null");
+  auto parsed = nlohmann::json::parse(raw, nullptr, false);
+  if (parsed.is_array()) {
+    bool found_desktop = false;
+    bool found_android = false;
+    bool found_ios = false;
+    for (const auto& rel : parsed) {
+      if (!rel.is_object() || rel.value("draft", false)) continue;
+      const std::string tag = rel.value("tag_name", std::string{});
+      const std::string ver = StripLeadingV(tag);
+      if (ver.empty()) continue;
+      const std::string pub = rel.value("published_at", std::string{});
+      const std::string body = rel.value("body", std::string{});
+      const auto assets = rel.contains("assets") && rel["assets"].is_array()
+                              ? rel["assets"]
+                              : nlohmann::json::array();
+      for (const auto& a : assets) {
+        if (!a.is_object()) continue;
+        const std::string name = a.value("name", std::string{});
+        const std::string dl = a.value("browser_download_url", std::string{});
+        if (dl.empty()) continue;
+        if (!found_android && name.size() > 4 &&
+            name.substr(name.size() - 4) == ".apk") {
+          android_ver = ver;
+          android_url = dl;
+          found_android = true;
+        }
+        if (!found_desktop && name.size() > 4 &&
+            name.substr(name.size() - 4) == ".exe" &&
+            name.find("host") == std::string::npos &&
+            name.find("Host") == std::string::npos &&
+            name.find("Soporte") == std::string::npos) {
+          desktop_ver = ver;
+          win_url = dl;
+          release_date = pub;
+          release_notes = body.substr(0, 1200);
+          found_desktop = true;
+        }
+        if (mac_url == "https://remoto.torobyte.com" && name.size() > 4 &&
+            name.substr(name.size() - 4) == ".pkg" &&
+            name.find("host") == std::string::npos &&
+            name.find("Host") == std::string::npos) {
+          mac_url = dl;
+          if (!found_desktop) {
+            desktop_ver = ver;
+            release_date = pub;
+            found_desktop = true;
+          }
+        }
+        if (!found_ios && name.size() > 4 &&
+            name.substr(name.size() - 4) == ".ipa") {
+          ios_ver = ver;
+          found_ios = true;
+        }
+      }
+    }
+    if (!found_desktop && !parsed.empty() && parsed[0].is_object()) {
+      const std::string v0 = StripLeadingV(parsed[0].value("tag_name", std::string{}));
+      if (!v0.empty()) desktop_ver = v0;
+    }
+  }
+
+  nlohmann::json manifest = {
+      {"version", desktop_ver},
+      {"latest_version", desktop_ver},
+      {"releaseDate", release_date},
+      {"releaseNotes", release_notes},
+      {"downloads",
+       {{"android", {{"version", android_ver}, {"url", android_url}}},
+        {"ios", {{"version", ios_ver}, {"url", "https://remoto.torobyte.com"}}},
+        {"windows", {{"version", desktop_ver}, {"url", win_url}}},
+        {"macos", {{"version", desktop_ver}, {"url", mac_url}}}}}};
+
+  {
+    std::lock_guard<std::mutex> lock(version_mutex_);
+    cached_version_json_ = manifest;
+    version_cached_at_ = now;
+  }
+  return JsonResponse(200, manifest);
+}
+
+AdminHttpResponse AccountController::HandleCallRoute(
+    const AdminHttpRequest& request, const std::vector<std::string>& parts) {
+  // GET /api/account/call/ice
+  if (parts.size() == 4 && parts[3] == "ice") {
+    if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
+    nlohmann::json servers = nlohmann::json::array();
+    if (ice_issuer_) {
+      auto issued = ice_issuer_->Issue("torobyte_call");
+      if (issued.is_array()) {
+        for (const auto& s : issued) servers.push_back(s);
+      }
+    }
+    servers.push_back({{"urls", nlohmann::json::array({"stun:stun.l.google.com:19302",
+                                                       "stun:stun1.l.google.com:19302"})}});
+    return JsonResponse(200, {{"ok", true}, {"iceServers", servers}});
+  }
+
+  // /api/account/call/room/<room_id>/(join|signal|poll)
+  if (parts.size() != 6 || parts[3] != "room") {
+    return ErrorResponse(404, "not_found");
+  }
+  const std::string room_id = SanitizeRoomId(parts[4]);
+  if (room_id.size() < 4) return ErrorResponse(400, "invalid_room");
+  const std::string action = parts[5];
+
+  if (action == "join") {
+    if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+    nlohmann::json body;
+    ParseJsonBody(request.body, &body);
+    const std::string display_name =
+        body.is_object() ? GetStr(body, "name").substr(0, 64) : "";
+    const std::string peer_id = RandomRoomPeerId();
+    const auto now = std::chrono::steady_clock::now();
+
+    std::string role = "caller";
+    int64_t current_seq = 0;
+    std::vector<std::string> existing_peers;
+    nlohmann::json peer_names_json = nlohmann::json::object();
+    {
+      std::lock_guard<std::mutex> lock(call_mutex_);
+      // Prune stale rooms > 2h old
+      for (auto it = call_rooms_.begin(); it != call_rooms_.end();) {
+        if (now - it->second.last_activity > std::chrono::hours(2)) {
+          it = call_rooms_.erase(it);
+        } else {
+          ++it;
+        }
+      }
+      auto& room = call_rooms_[room_id];
+      room.last_activity = now;
+      if (room.peers.size() >= 6) {
+        // Keep the latest peers so reconnecting never locks a room
+        room.peers.erase(room.peers.begin());
+      }
+      existing_peers = room.peers;
+      role = existing_peers.empty() ? "caller" : "callee";
+      room.peers.push_back(peer_id);
+      room.peer_names[peer_id] = display_name.empty() ? "Participante" : display_name;
+      current_seq = room.next_seq;
+      CallSignalEvent ev;
+      ev.seq = room.next_seq++;
+      ev.from_peer = peer_id;
+      ev.kind = "peer_joined";
+      ev.payload = {{"peer_id", peer_id}, {"name", room.peer_names[peer_id]}};
+      room.events.push_back(std::move(ev));
+      while (room.events.size() > 200) room.events.pop_front();
+      for (const auto& kv : room.peer_names) peer_names_json[kv.first] = kv.second;
+    }
+    call_cv_.notify_all();
+    return JsonResponse(200, {{"ok", true},
+                              {"room_id", room_id},
+                              {"peer_id", peer_id},
+                              {"role", role},
+                              {"peers_count", existing_peers.size() + 1},
+                              {"existing_peers", existing_peers},
+                              {"peer_names", peer_names_json},
+                              {"seq", current_seq}});
+  }
+
+  if (action == "signal") {
+    if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+    nlohmann::json body;
+    if (!ParseJsonBody(request.body, &body)) {
+      return ErrorResponse(400, "invalid_json");
+    }
+    const std::string peer_id = GetStr(body, "peer_id");
+    const std::string kind = GetStr(body, "kind");
+    if (peer_id.empty() || kind.empty()) {
+      return ErrorResponse(400, "missing_fields");
+    }
+    int64_t seq_assigned = 0;
+    {
+      std::lock_guard<std::mutex> lock(call_mutex_);
+      auto& room = call_rooms_[room_id];
+      room.last_activity = std::chrono::steady_clock::now();
+      CallSignalEvent ev;
+      ev.seq = room.next_seq++;
+      ev.from_peer = peer_id;
+      ev.kind = kind;
+      ev.payload = body.contains("payload") ? body["payload"] : nlohmann::json::object();
+      seq_assigned = ev.seq;
+      room.events.push_back(std::move(ev));
+      while (room.events.size() > 240) room.events.pop_front();
+      if (kind == "hangup") {
+        auto& ps = room.peers;
+        ps.erase(std::remove(ps.begin(), ps.end(), peer_id), ps.end());
+      }
+    }
+    call_cv_.notify_all();
+    return JsonResponse(200, {{"ok", true}, {"seq", seq_assigned}});
+  }
+
+  if (action == "poll") {
+    if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
+    const auto q = ParseQuery(request.resource);
+    const std::string peer_id = q.count("peer") ? q.at("peer") : "";
+    int64_t since = 0;
+    if (q.count("since")) ParseInt64(q.at("since"), &since);
+
+    nlohmann::json events_arr = nlohmann::json::array();
+    int64_t latest_seq = since;
+    auto collect_locked = [&]() -> bool {
+      auto it = call_rooms_.find(room_id);
+      if (it == call_rooms_.end()) return false;
+      bool found = false;
+      for (const auto& ev : it->second.events) {
+        if (ev.seq > since) {
+          latest_seq = std::max(latest_seq, ev.seq);
+          if (ev.from_peer != peer_id) {
+            events_arr.push_back({{"seq", ev.seq},
+                                  {"from_peer", ev.from_peer},
+                                  {"kind", ev.kind},
+                                  {"payload", ev.payload}});
+            found = true;
+          }
+        }
+      }
+      return found;
+    };
+
+    std::unique_lock<std::mutex> lock(call_mutex_);
+    if (!collect_locked()) {
+      call_cv_.wait_for(lock, std::chrono::seconds(8), [&]() {
+        return collect_locked();
+      });
+    }
+    if (auto it = call_rooms_.find(room_id); it != call_rooms_.end()) {
+      it->second.last_activity = std::chrono::steady_clock::now();
+    }
+    return JsonResponse(200, {{"ok", true},
+                              {"seq", latest_seq},
+                              {"events", events_arr}});
   }
 
   return ErrorResponse(404, "not_found");

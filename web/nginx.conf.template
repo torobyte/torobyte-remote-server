@@ -29,9 +29,20 @@ server {
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
+    # Live version manifest for Desktop, Android & iOS auto-updaters
+    location = /version.json {
+        proxy_pass https://127.0.0.1:9099/api/account/version.json;
+        proxy_ssl_verify off;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 15s;
+        add_header Cache-Control "no-cache";
+    }
+
     # Technician account & address book API (admin routes stay strictly on port 9099)
     location /api/account/ {
-        client_max_body_size 16m;
+        client_max_body_size 24m;
         proxy_pass https://127.0.0.1:9099/api/account/;
         proxy_ssl_verify off;
         proxy_http_version 1.1;
@@ -58,6 +69,18 @@ server {
         alias /usr/share/nginx/html/portal/;
         index index.html;
         add_header Cache-Control "no-cache";
+    }
+
+    # HD WebRTC Audio/Video Call Room
+    location = /call {
+        return 301 /call/;
+    }
+
+    location /call/ {
+        alias /usr/share/nginx/html/call/;
+        index index.html;
+        add_header Cache-Control "no-cache";
+        add_header Permissions-Policy "camera=(self), microphone=(self), display-capture=(self)";
     }
 
     # Public per-technician Soporte Rápido portable landing (/sr/<slug> or /soporte/<slug>)
