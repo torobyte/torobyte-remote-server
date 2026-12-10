@@ -181,8 +181,23 @@ else
 fi
 
 # ------------------------------------------------------------------------------
-# 7. Configurar Nginx como proxy inverso HTTPS (443 -> 9099)
+# 7. Descargar interfaz web (/, /portal, /call, /sr, /web) y configurar Nginx
 # ------------------------------------------------------------------------------
+info "Descargando interfaz web desde ghcr.io/torobyte/torobyte-remote-web:latest..."
+WEB_ROOT="/var/www/torobyte-web"
+WEB_IMAGE="ghcr.io/torobyte/torobyte-remote-web:latest"
+docker pull "${WEB_IMAGE}"
+TMP_WEB_DIR="$(mktemp -d)"
+WEB_CID="$(docker create "${WEB_IMAGE}")"
+docker cp "${WEB_CID}:/usr/share/nginx/html/." "${TMP_WEB_DIR}/"
+docker rm -f "${WEB_CID}" >/dev/null
+mkdir -p "${WEB_ROOT}"
+rm -rf "${WEB_ROOT:?}"/*
+cp -a "${TMP_WEB_DIR}/." "${WEB_ROOT}/"
+rm -rf "${TMP_WEB_DIR}"
+chown -R www-data:www-data "${WEB_ROOT}" 2>/dev/null || chmod -R a+rX "${WEB_ROOT}"
+ok "Interfaz web instalada en ${WEB_ROOT}"
+
 info "Configurando Nginx para ${DOMAIN}..."
 rm -f /etc/nginx/sites-enabled/default
 
@@ -191,7 +206,14 @@ server {
     listen 80;
     listen [::]:80;
     server_name ${DOMAIN};
-    return 301 https://\$host\$request_uri;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://\$host\$request_uri;
+    }
 }
 
 server {
@@ -203,10 +225,41 @@ server {
     ssl_certificate_key ${CERT_DIR}/api.crossdesk.cn.key;
     ssl_protocols       TLSv1.2 TLSv1.3;
     ssl_ciphers         HIGH:!aNULL:!MD5;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
 
     client_max_body_size 100m;
 
-    location / {
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    location = /version.json {
+        proxy_pass https://127.0.0.1:9099/api/account/version.json;
+        proxy_ssl_verify off;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 15s;
+        add_header Cache-Control "no-cache";
+    }
+
+    location /api/ {
+        client_max_body_size 100m;
+        proxy_pass https://127.0.0.1:9099/api/;
+        proxy_ssl_verify off;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    location /admin {
         proxy_pass https://127.0.0.1:9099;
         proxy_ssl_verify off;
         proxy_http_version 1.1;
@@ -218,6 +271,76 @@ server {
         proxy_set_header Connection "upgrade";
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
+    }
+
+    location /assets/ {
+        alias ${WEB_ROOT}/assets/;
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800";
+    }
+
+    location = /portal {
+        return 301 /portal/;
+    }
+
+    location /portal/ {
+        alias ${WEB_ROOT}/portal/;
+        index index.html;
+        add_header Cache-Control "no-cache";
+    }
+
+    location = /call {
+        return 301 /call/;
+    }
+
+    location /call/ {
+        alias ${WEB_ROOT}/call/;
+        index index.html;
+        add_header Cache-Control "no-cache";
+        add_header Permissions-Policy "camera=(self), microphone=(self), display-capture=(self)";
+    }
+
+    location ~ ^/(sr|soporte)/ {
+        root ${WEB_ROOT};
+        try_files /sr/index.html =404;
+        add_header Cache-Control "no-cache";
+    }
+
+    location = /web {
+        return 302 /portal/;
+    }
+
+    location = /web/ {
+        if (\$cookie_torobyte_web_launch != "1") {
+            return 302 /portal/;
+        }
+        alias ${WEB_ROOT}/client/;
+        index index.html;
+        add_header Cache-Control "no-store, no-cache, must-revalidate";
+    }
+
+    location = /web/index.html {
+        if (\$cookie_torobyte_web_launch != "1") {
+            return 302 /portal/;
+        }
+        alias ${WEB_ROOT}/client/index.html;
+        add_header Cache-Control "no-store, no-cache, must-revalidate";
+    }
+
+    location /web/ {
+        if (\$cookie_torobyte_tech_auth != "1") {
+            return 302 /portal/;
+        }
+        alias ${WEB_ROOT}/client/;
+        index index.html;
+        add_header Cache-Control "no-cache";
+    }
+
+    location / {
+        root ${WEB_ROOT}/site;
+        index index.html;
+        try_files \$uri \$uri/ =404;
+        add_header Cache-Control "no-cache";
     }
 }
 NGINX_EOF
@@ -295,11 +418,43 @@ Archivo .env:        ${INSTALL_DIR}/.env
 CRED_EOF
 chmod 600 "${CRED_FILE}"
 
+# Crear script de actualización 1-clic (backend + interfaz web)
+cat > "${INSTALL_DIR}/actualizar.sh" <<'UPD_EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+INSTALL_DIR="/opt/torobyte-server"
+WEB_ROOT="/var/www/torobyte-web"
+WEB_IMAGE="ghcr.io/torobyte/torobyte-remote-web:latest"
+
+echo "[1/3] Actualizando servidor backend (crossdesk-server)..."
+cd "${INSTALL_DIR}"
+docker compose pull crossdesk-server
+docker compose up -d crossdesk-server
+
+echo "[2/3] Actualizando interfaz web (/, /portal, /call, /sr, /web)..."
+docker pull "${WEB_IMAGE}"
+TMP_DIR="$(mktemp -d)"
+CID="$(docker create "${WEB_IMAGE}")"
+docker cp "${CID}:/usr/share/nginx/html/." "${TMP_DIR}/"
+docker rm -f "${CID}" >/dev/null
+mkdir -p "${WEB_ROOT}"
+rm -rf "${WEB_ROOT:?}"/*
+cp -a "${TMP_DIR}/." "${WEB_ROOT}/"
+rm -rf "${TMP_DIR}"
+chown -R www-data:www-data "${WEB_ROOT}" 2>/dev/null || chmod -R a+rX "${WEB_ROOT}"
+
+echo "[3/3] Verificando estado..."
+nginx -t && systemctl reload nginx
+docker compose ps
+echo "✅ Torobyte Remote Server y Portal Web actualizados correctamente."
+UPD_EOF
+chmod +x "${INSTALL_DIR}/actualizar.sh"
+
 echo ""
 echo -e "${GREEN}${BOLD}"
 cat "${CRED_FILE}"
 echo -e "${NC}"
 echo -e "También se guardó una copia protegida (solo root) en: ${BOLD}${CRED_FILE}${NC}"
-echo -e "Para actualizar el servidor en el futuro ejecuta:"
-echo -e "  ${CYAN}cd ${INSTALL_DIR} && sudo docker compose pull crossdesk-server && sudo docker compose up -d crossdesk-server && sudo docker compose ps${NC}"
+echo -e "Para actualizar TODO (servidor + portal web) en el futuro ejecuta:"
+echo -e "  ${CYAN}sudo ${INSTALL_DIR}/actualizar.sh${NC}"
 echo ""
