@@ -2152,6 +2152,13 @@ AdminHttpResponse AdminController::HandleHostOps(
   if (const char* h = std::getenv("COTURN_PUBLIC_HOST"); h && *h) {
     default_domain = h;
   }
+  int default_port = 9099;
+  if (const char* p = std::getenv("CROSSDESK_SERVER_PORT"); p && *p) {
+    try {
+      int parsed = std::stoi(p);
+      if (parsed >= 1 && parsed <= 65535) default_port = parsed;
+    } catch (...) {}
+  }
 
   if (request.method == "GET") {
     return JsonResponse(200, {
@@ -2159,6 +2166,7 @@ AdminHttpResponse AdminController::HandleHostOps(
         {"agent_online", agent_online},
         {"pending", pending},
         {"default_domain", default_domain},
+        {"default_port", default_port},
         {"server_version", CROSSDESK_SERVER_VERSION},
         {"status", status_json}
     });
@@ -2213,6 +2221,39 @@ AdminHttpResponse AdminController::HandleHostOps(
       }
     }
     job = {{"action", "renew_ssl"}, {"domain", domain}, {"email", email}};
+  } else if (action == "update_network") {
+    std::string domain = body.value("domain", default_domain);
+    while (!domain.empty() && std::isspace(static_cast<unsigned char>(domain.front()))) domain.erase(domain.begin());
+    while (!domain.empty() && std::isspace(static_cast<unsigned char>(domain.back()))) domain.pop_back();
+    for (char& c : domain) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    bool valid_domain = domain.size() >= 4 && domain.size() <= 253 &&
+                        domain.find('.') != std::string::npos &&
+                        domain.front() != '.' && domain.back() != '.' &&
+                        domain.find("..") == std::string::npos;
+    for (char c : domain) {
+      if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-')) {
+        valid_domain = false;
+        break;
+      }
+    }
+    if (!valid_domain) return ErrorResponse(400, "invalid_domain");
+    int port = body.value("port", default_port);
+    if (port < 1024 || port > 65535 || port == 3478) {
+      return ErrorResponse(400, "invalid_port");
+    }
+    const bool renew_ssl = body.value("renew_ssl", false);
+    std::string email = body.value("email", std::string{});
+    if (email.empty()) email = "admin@" + domain;
+    for (char c : email) {
+      if (static_cast<unsigned char>(c) <= 0x20 || c == '"' || c == '\'' || c == ';' || c == '&' || c == '|' || c == '$' || c == '`') {
+        return ErrorResponse(400, "invalid_email");
+      }
+    }
+    job = {{"action", "update_network"},
+           {"domain", domain},
+           {"port", port},
+           {"renew_ssl", renew_ssl},
+           {"email", email}};
   } else {
     return ErrorResponse(400, "invalid_action");
   }
@@ -2235,10 +2276,13 @@ AdminHttpResponse AdminController::HandleHostOps(
   }
   if (accounts_) {
     accounts_->RecordAuditLog("admin", "host_ops_" + action,
-                              action == "renew_ssl" ? job.value("domain", "") : "server",
+                              job.value("domain", std::string{"server"}),
                               action == "renew_ssl"
                                   ? ("Solicitó emisión/renovación Let's Encrypt para " + job.value("domain", ""))
-                                  : "Solicitó actualización en línea del servidor y portal web");
+                                  : (action == "update_network"
+                                         ? ("Cambió dominio/puerto a " + job.value("domain", "") + ":" +
+                                            std::to_string(job.value("port", 9099)) + " y actualizó firewall UFW")
+                                         : "Solicitó actualización en línea del servidor y portal web"));
   }
   return JsonResponse(202, {{"ok", true}, {"queued", true}, {"action", action}});
 }

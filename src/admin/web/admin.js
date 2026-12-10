@@ -4822,8 +4822,11 @@
         const hint = document.getElementById('host-ops-offline-hint');
         const updBtn = document.getElementById('host-ops-update-btn');
         const sslBtn = document.getElementById('host-ops-ssl-btn');
+        const netBtn = document.getElementById('host-ops-net-btn');
         const domInput = document.getElementById('host-ops-ssl-domain');
         const emailInput = document.getElementById('host-ops-ssl-email');
+        const netDomInput = document.getElementById('host-ops-net-domain');
+        const netPortInput = document.getElementById('host-ops-net-port');
         const logEl = document.getElementById('host-ops-log');
         const online = !!res.agent_online;
         const st = res.status || {};
@@ -4836,8 +4839,15 @@
         if (hint) hint.classList.toggle('hidden', online);
         if (updBtn) updBtn.disabled = !online || busy;
         if (sslBtn) sslBtn.disabled = !online || busy;
+        if (netBtn) netBtn.disabled = !online || busy;
         if (domInput && !domInput.value) {
           domInput.value = res.default_domain || window.location.hostname || '';
+        }
+        if (netDomInput && !netDomInput.value) {
+          netDomInput.value = res.default_domain || window.location.hostname || '';
+        }
+        if (netPortInput && !netPortInput.value) {
+          netPortInput.value = String(res.default_port || 9099);
         }
         if (emailInput && !emailInput.value && domInput?.value) {
           emailInput.placeholder = `admin@${domInput.value}`;
@@ -4910,6 +4920,31 @@
       } catch (err) {
         setMessage('host-ops-status-msg', '');
         setMessage('host-ops-error-msg', 'Error al solicitar certificado SSL: ' + (err.message || 'error'));
+      }
+    });
+
+    document.getElementById('host-ops-net-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const domain = document.getElementById('host-ops-net-domain')?.value.trim() || '';
+      const port = parseInt(document.getElementById('host-ops-net-port')?.value || '9099', 10);
+      const renewSsl = !!document.getElementById('host-ops-net-ssl')?.checked;
+      const email = document.getElementById('host-ops-ssl-email')?.value.trim() || '';
+      if (!domain || !Number.isFinite(port) || port < 1024 || port > 65535) return;
+      if (!confirm(`¿Cambiar configuración de red a «${domain}:${port}»?\n\nSe abrirá el puerto ${port}/tcp en el firewall UFW, se actualizarán .env y Nginx, y se reiniciarán los contenedores.`)) return;
+      setMessage('host-ops-error-msg', '');
+      setMessage('host-ops-status-msg', `Aplicando dominio ${domain}, puerto ${port} y reglas de firewall UFW...`);
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        await accountRequest('/api/admin/ops', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({action: 'update_network', domain, port, renew_ssl: renewSsl, email})
+        });
+        setMessage('host-ops-status-msg', `⟳ Aplicando ${domain}:${port} + UFW + reiniciando servidor...`);
+        if (!hostOpsPollTimer) hostOpsPollTimer = setInterval(loadHostOpsStatus, 3000);
+      } catch (err) {
+        setMessage('host-ops-status-msg', '');
+        setMessage('host-ops-error-msg', 'Error al aplicar dominio/puerto: ' + (err.message || 'error'));
       }
     });
 

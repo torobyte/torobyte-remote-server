@@ -350,6 +350,71 @@ HOOK
           write_status "failed" "renew_ssl" "No se pudo emitir el certificado Let's Encrypt para ${DOMAIN}. Revisa el registro." "${LOG_TMP}"
         fi
       fi
+    elif [[ "${ACTION}" == "update_network" ]]; then
+      DOMAIN="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("domain",""))' "${RAW_JSON}" 2>/dev/null || true)"
+      PORT="$(python3 -c 'import json,sys; print(int(json.loads(sys.argv[1]).get("port",9099)))' "${RAW_JSON}" 2>/dev/null || echo 9099)"
+      RENEW_SSL="$(python3 -c 'import json,sys; print("1" if json.loads(sys.argv[1]).get("renew_ssl") else "0")' "${RAW_JSON}" 2>/dev/null || echo 0)"
+      EMAIL="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("email",""))' "${RAW_JSON}" 2>/dev/null || true)"
+      if [[ ! "${DOMAIN}" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || (( PORT < 1024 || PORT > 65535 )); then
+        write_status "failed" "update_network" "Dominio o puerto inválido." ""
+      else
+        write_status "running" "update_network" "Configurando ${DOMAIN}:${PORT} y abriendo puerto en firewall UFW..." "${LOG_TMP}"
+        {
+          echo "=== Configurando dominio=${DOMAIN} puerto=${PORT} ==="
+          ENV_FILE="${INSTALL_DIR}/.env"
+          if [[ -f "${ENV_FILE}" ]]; then
+            if grep -q '^COTURN_PUBLIC_HOST=' "${ENV_FILE}"; then
+              sed -i "s|^COTURN_PUBLIC_HOST=.*|COTURN_PUBLIC_HOST=${DOMAIN}|" "${ENV_FILE}"
+            else
+              echo "COTURN_PUBLIC_HOST=${DOMAIN}" >> "${ENV_FILE}"
+            fi
+            if grep -q '^CROSSDESK_SERVER_PORT=' "${ENV_FILE}"; then
+              sed -i "s|^CROSSDESK_SERVER_PORT=.*|CROSSDESK_SERVER_PORT=${PORT}|" "${ENV_FILE}"
+            else
+              echo "CROSSDESK_SERVER_PORT=${PORT}" >> "${ENV_FILE}"
+            fi
+          fi
+          echo "Abriendo puertos en UFW (${PORT}/tcp, 80, 443, 3478, 50000-60000/udp)..."
+          if command -v ufw >/dev/null 2>&1; then
+            ufw allow 80/tcp || true
+            ufw allow 443/tcp || true
+            ufw allow "${PORT}/tcp" || true
+            ufw allow 3478/tcp || true
+            ufw allow 3478/udp || true
+            ufw allow 50000:60000/udp || true
+          fi
+          NGINX_CONF="/etc/nginx/sites-available/torobyte-remote.conf"
+          if [[ -f "${NGINX_CONF}" ]]; then
+            sed -i -E "s|server_name [^;]+;|server_name ${DOMAIN};|g" "${NGINX_CONF}"
+            sed -i -E "s|https://127\.0\.0\.1:[0-9]+|https://127.0.0.1:${PORT}|g" "${NGINX_CONF}"
+            nginx -t && systemctl reload nginx
+          fi
+          if [[ "${RENEW_SSL}" == "1" ]]; then
+            EMAIL="${EMAIL:-admin@${DOMAIN}}"
+            echo "Emitiendo certificado Let's Encrypt para ${DOMAIN}..."
+            mkdir -p /var/www/certbot
+            if ! certbot certonly --webroot -w /var/www/certbot --non-interactive --agree-tos --email "${EMAIL}" -d "${DOMAIN}"; then
+              systemctl stop nginx || true
+              certbot certonly --standalone --non-interactive --agree-tos --email "${EMAIL}" -d "${DOMAIN}" || true
+              systemctl start nginx || true
+            fi
+            if [[ -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ]]; then
+              cp "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" "${CERT_DIR}/api.crossdesk.cn_bundle.crt"
+              cp "/etc/letsencrypt/live/${DOMAIN}/privkey.pem" "${CERT_DIR}/api.crossdesk.cn.key"
+              chmod 644 "${CERT_DIR}/api.crossdesk.cn_bundle.crt"
+              chmod 600 "${CERT_DIR}/api.crossdesk.cn.key"
+              nginx -t && systemctl reload nginx
+            fi
+          fi
+          cd "${INSTALL_DIR}" && docker compose up -d --force-recreate crossdesk-server coturn
+          echo "✓ Dominio ${DOMAIN}, puerto ${PORT}/tcp (UFW abierto) y contenedores actualizados."
+        } >"${LOG_TMP}" 2>&1
+        if [[ $? -eq 0 ]]; then
+          write_status "success" "update_network" "✓ Dominio ${DOMAIN} y puerto ${PORT}/tcp activos y abiertos en UFW." "${LOG_TMP}"
+        else
+          write_status "failed" "update_network" "Error al aplicar dominio/puerto. Revisa el registro." "${LOG_TMP}"
+        fi
+      fi
     fi
     rm -f "${LOG_TMP}"
   fi
