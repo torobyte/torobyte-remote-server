@@ -220,7 +220,7 @@ systemctl reload nginx
 ok "Nginx recargado correctamente."
 
 # 3. Crear comando de actualización 1-clic en /opt/torobyte-server/actualizar.sh
-mkdir -p "${INSTALL_DIR}"
+mkdir -p "${INSTALL_DIR}" /var/www/certbot /var/lib/crossdesk-updater/control/requests
 cat > "${INSTALL_DIR}/actualizar.sh" <<'UPD_EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -251,6 +251,131 @@ docker compose ps
 echo "✅ Torobyte Remote Server y Portal Web actualizados correctamente."
 UPD_EOF
 chmod +x "${INSTALL_DIR}/actualizar.sh"
+
+# 4. Instalar agente systemd seguro para actualización en línea y Let's Encrypt desde /admin
+cat > /usr/local/bin/torobyte-host-ops.sh <<'OPS_EOF'
+#!/usr/bin/env bash
+set -uo pipefail
+CTRL_DIR="/var/lib/crossdesk-updater/control"
+REQ_FILE="${CTRL_DIR}/requests/ops-request.json"
+STATUS_FILE="${CTRL_DIR}/ops-status.json"
+HB_FILE="${CTRL_DIR}/ops-heartbeat"
+CERT_DIR="/var/lib/crossdesk/certs"
+INSTALL_DIR="/opt/torobyte-server"
+
+mkdir -p "${CTRL_DIR}/requests" /var/www/certbot "${CERT_DIR}"
+
+write_status() {
+  local phase="$1" action="$2" msg="$3" log_file="${4:-}"
+  python3 - "$STATUS_FILE" "$phase" "$action" "$msg" "$log_file" <<'PY'
+import json, sys, time
+out, phase, action, msg, log_path = sys.argv[1:6]
+log_txt = ""
+if log_path:
+    try:
+        with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+            log_txt = f.read()[-12000:]
+    except Exception:
+        pass
+data = {"phase": phase, "action": action, "message": msg, "updated_at": int(time.time()), "log": log_txt}
+tmp = out + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False)
+import os
+os.replace(tmp, out)
+PY
+}
+
+write_status "idle" "" "Agente listo para actualizar servidor o renovar SSL." ""
+
+while true; do
+  touch "${HB_FILE}"
+  if [[ -f "${REQ_FILE}" ]]; then
+    RAW_JSON="$(cat "${REQ_FILE}" 2>/dev/null || true)"
+    rm -f "${REQ_FILE}"
+    ACTION="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("action",""))' "${RAW_JSON}" 2>/dev/null || true)"
+    LOG_TMP="$(mktemp)"
+
+    if [[ "${ACTION}" == "update_server" ]]; then
+      write_status "running" "update_server" "Actualizando servidor backend y portal web..." "${LOG_TMP}"
+      if "${INSTALL_DIR}/actualizar.sh" >"${LOG_TMP}" 2>&1; then
+        write_status "success" "update_server" "✓ Servidor y portal web actualizados correctamente." "${LOG_TMP}"
+      else
+        write_status "failed" "update_server" "Error al actualizar el servidor. Revisa el registro." "${LOG_TMP}"
+      fi
+    elif [[ "${ACTION}" == "renew_ssl" ]]; then
+      DOMAIN="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("domain",""))' "${RAW_JSON}" 2>/dev/null || true)"
+      EMAIL="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("email",""))' "${RAW_JSON}" 2>/dev/null || true)"
+      if [[ ! "${DOMAIN}" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]]; then
+        write_status "failed" "renew_ssl" "Dominio inválido para Let's Encrypt." ""
+      else
+        EMAIL="${EMAIL:-admin@${DOMAIN}}"
+        write_status "running" "renew_ssl" "Emitiendo / renovando certificado Let's Encrypt para ${DOMAIN}..." "${LOG_TMP}"
+        {
+          echo "=== Emisión Let's Encrypt para ${DOMAIN} (${EMAIL}) ==="
+          mkdir -p /var/www/certbot
+          if certbot certonly --webroot -w /var/www/certbot --non-interactive --agree-tos --force-renewal --email "${EMAIL}" -d "${DOMAIN}"; then
+            echo "Certificado emitido con webroot."
+          else
+            echo "Webroot falló, intentando modo standalone temporal..."
+            systemctl stop nginx || true
+            certbot certonly --standalone --non-interactive --agree-tos --force-renewal --email "${EMAIL}" -d "${DOMAIN}"
+            RC=$?
+            systemctl start nginx || true
+            exit $RC
+          fi
+          cp "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" "${CERT_DIR}/api.crossdesk.cn_bundle.crt"
+          cp "/etc/letsencrypt/live/${DOMAIN}/privkey.pem" "${CERT_DIR}/api.crossdesk.cn.key"
+          chmod 644 "${CERT_DIR}/api.crossdesk.cn_bundle.crt"
+          chmod 600 "${CERT_DIR}/api.crossdesk.cn.key"
+          mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+          cat > /etc/letsencrypt/renewal-hooks/deploy/torobyte-remote.sh <<HOOK
+#!/usr/bin/env bash
+set -euo pipefail
+cp "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" "${CERT_DIR}/api.crossdesk.cn_bundle.crt"
+cp "/etc/letsencrypt/live/${DOMAIN}/privkey.pem" "${CERT_DIR}/api.crossdesk.cn.key"
+chmod 644 "${CERT_DIR}/api.crossdesk.cn_bundle.crt"
+chmod 600 "${CERT_DIR}/api.crossdesk.cn.key"
+cd "${INSTALL_DIR}" && docker compose restart crossdesk-server coturn || true
+systemctl reload nginx || true
+HOOK
+          chmod +x /etc/letsencrypt/renewal-hooks/deploy/torobyte-remote.sh
+          nginx -t && systemctl reload nginx
+          cd "${INSTALL_DIR}" && docker compose restart crossdesk-server coturn
+          echo "✓ Certificado SSL instalado y servicios recargados."
+        } >"${LOG_TMP}" 2>&1
+        if [[ $? -eq 0 ]]; then
+          write_status "success" "renew_ssl" "✓ Certificado Let's Encrypt instalado y activo para ${DOMAIN}." "${LOG_TMP}"
+        else
+          write_status "failed" "renew_ssl" "No se pudo emitir el certificado Let's Encrypt para ${DOMAIN}. Revisa el registro." "${LOG_TMP}"
+        fi
+      fi
+    fi
+    rm -f "${LOG_TMP}"
+  fi
+  sleep 2
+done
+OPS_EOF
+chmod +x /usr/local/bin/torobyte-host-ops.sh
+
+cat > /etc/systemd/system/torobyte-host-ops.service <<'SVC_EOF'
+[Unit]
+Description=Torobyte Remote Host Operations Agent (Online Updates & Let's Encrypt SSL)
+After=network.target docker.service nginx.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/torobyte-host-ops.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+SVC_EOF
+
+systemctl daemon-reload
+systemctl enable --now torobyte-host-ops.service
+ok "Agente de actualización en línea y Let's Encrypt (torobyte-host-ops) activo."
 
 echo ""
 ok "¡Todo listo! Ya están activos:"

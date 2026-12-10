@@ -408,6 +408,7 @@ AdminHttpResponse AdminController::Handle(const AdminHttpRequest& request) {
   }
 
   if (path == "/api/admin/update") return HandleUpdate(request, CROSSDESK_SERVER_VERSION);
+  if (path == "/api/admin/ops") return HandleHostOps(request);
   if (path == "/api/admin/settings" || path == "/api/admin/settings/retention-preview")
     return HandleRuntimeSettings(request, path == "/api/admin/settings/retention-preview");
   if (path == "/api/admin/capacity") return HandleCapacity(request);
@@ -2117,6 +2118,129 @@ AdminHttpResponse AdminController::HtmlResponse(
 AdminHttpResponse AdminController::ErrorResponse(
     int status, const std::string& error) const {
   return JsonResponse(status, {{"ok", false}, {"error", error}});
+}
+
+AdminHttpResponse AdminController::HandleHostOps(
+    const AdminHttpRequest& request) {
+  namespace fs = std::filesystem;
+  const char* dir = std::getenv("CROSSDESK_UPDATE_DIR");
+  const fs::path root((dir && *dir) ? dir : "/run/crossdesk-update");
+  const fs::path hb_path = root / "ops-heartbeat";
+  const fs::path status_path = root / "ops-status.json";
+  const fs::path req_path = root / "requests" / "ops-request.json";
+
+  std::error_code ec;
+  bool agent_online = false;
+  const auto beat = fs::last_write_time(hb_path, ec);
+  if (!ec && (fs::file_time_type::clock::now() - beat) <= std::chrono::seconds(25)) {
+    agent_online = true;
+  }
+
+  nlohmann::json status_json = nlohmann::json::object();
+  if (fs::is_regular_file(status_path, ec)) {
+    std::ifstream in(status_path, std::ios::binary);
+    if (in) {
+      std::string raw((std::istreambuf_iterator<char>(in)),
+                      std::istreambuf_iterator<char>());
+      auto parsed = nlohmann::json::parse(raw, nullptr, false);
+      if (parsed.is_object()) status_json = std::move(parsed);
+    }
+  }
+
+  const bool pending = fs::is_regular_file(req_path, ec);
+  std::string default_domain;
+  if (const char* h = std::getenv("COTURN_PUBLIC_HOST"); h && *h) {
+    default_domain = h;
+  }
+
+  if (request.method == "GET") {
+    return JsonResponse(200, {
+        {"ok", true},
+        {"agent_online", agent_online},
+        {"pending", pending},
+        {"default_domain", default_domain},
+        {"server_version", CROSSDESK_SERVER_VERSION},
+        {"status", status_json}
+    });
+  }
+
+  if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+  const auto token = AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+  if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+    return ErrorResponse(403, "invalid_csrf");
+  }
+  if (request.content_type != "application/json" &&
+      request.content_type != "application/json; charset=utf-8") {
+    return ErrorResponse(415, "json_required");
+  }
+  auto body = nlohmann::json::parse(request.body, nullptr, false);
+  if (body.is_discarded() || !body.is_object()) {
+    return ErrorResponse(400, "invalid_json");
+  }
+  if (!agent_online) {
+    return ErrorResponse(503, "host_ops_agent_offline");
+  }
+  if (pending || status_json.value("phase", "") == "running") {
+    return ErrorResponse(409, "host_ops_busy");
+  }
+
+  const std::string action = body.value("action", std::string{});
+  nlohmann::json job;
+  if (action == "update_server") {
+    job = {{"action", "update_server"}};
+  } else if (action == "renew_ssl") {
+    std::string domain = body.value("domain", default_domain);
+    std::string email = body.value("email", std::string{});
+    // Strict domain allowlist: lowercase letters, digits, dots, hyphens
+    while (!domain.empty() && std::isspace(static_cast<unsigned char>(domain.front()))) domain.erase(domain.begin());
+    while (!domain.empty() && std::isspace(static_cast<unsigned char>(domain.back()))) domain.pop_back();
+    for (char& c : domain) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    bool valid_domain = domain.size() >= 4 && domain.size() <= 253 &&
+                        domain.find('.') != std::string::npos &&
+                        domain.front() != '.' && domain.back() != '.' &&
+                        domain.find("..") == std::string::npos;
+    for (char c : domain) {
+      if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-')) {
+        valid_domain = false;
+        break;
+      }
+    }
+    if (!valid_domain) return ErrorResponse(400, "invalid_domain");
+    if (email.empty()) email = "admin@" + domain;
+    for (char c : email) {
+      if (static_cast<unsigned char>(c) <= 0x20 || c == '"' || c == '\'' || c == ';' || c == '&' || c == '|' || c == '$' || c == '`') {
+        return ErrorResponse(400, "invalid_email");
+      }
+    }
+    job = {{"action", "renew_ssl"}, {"domain", domain}, {"email", email}};
+  } else {
+    return ErrorResponse(400, "invalid_action");
+  }
+
+  job["requested_at"] = std::chrono::duration_cast<std::chrono::seconds>(
+                            std::chrono::system_clock::now().time_since_epoch())
+                            .count();
+  const fs::path tmp_path = root / "requests" / "ops-request.tmp";
+  {
+    std::ofstream out(tmp_path, std::ios::binary | std::ios::trunc);
+    if (!out) return ErrorResponse(500, "cannot_write_ops_request");
+    out << job.dump();
+    out.flush();
+    if (!out.good()) return ErrorResponse(500, "cannot_write_ops_request");
+  }
+  fs::rename(tmp_path, req_path, ec);
+  if (ec) {
+    fs::remove(tmp_path, ec);
+    return ErrorResponse(500, "cannot_queue_ops_request");
+  }
+  if (accounts_) {
+    accounts_->RecordAuditLog("admin", "host_ops_" + action,
+                              action == "renew_ssl" ? job.value("domain", "") : "server",
+                              action == "renew_ssl"
+                                  ? ("Solicitó emisión/renovación Let's Encrypt para " + job.value("domain", ""))
+                                  : "Solicitó actualización en línea del servidor y portal web");
+  }
+  return JsonResponse(202, {{"ok", true}, {"queued", true}, {"action", action}});
 }
 
 AdminHttpResponse AdminController::HandleGlobalDevices(

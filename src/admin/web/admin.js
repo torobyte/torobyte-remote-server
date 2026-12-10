@@ -4809,12 +4809,122 @@
     document.getElementById('ar-search')?.addEventListener('input', renderGlobalRequests);
     document.getElementById('ar-filter-status')?.addEventListener('change', renderGlobalRequests);
 
+    // =========================================================================
+    // Host Ops: Online 1-Click Server Updater & Let's Encrypt SSL Manager
+    // =========================================================================
+    let hostOpsPollTimer = null;
+
+    async function loadHostOpsStatus() {
+      if (currentPage !== 'resources') return;
+      try {
+        const res = await accountRequest('/api/admin/ops');
+        const badge = document.getElementById('host-ops-agent-badge');
+        const hint = document.getElementById('host-ops-offline-hint');
+        const updBtn = document.getElementById('host-ops-update-btn');
+        const sslBtn = document.getElementById('host-ops-ssl-btn');
+        const domInput = document.getElementById('host-ops-ssl-domain');
+        const emailInput = document.getElementById('host-ops-ssl-email');
+        const logEl = document.getElementById('host-ops-log');
+        const online = !!res.agent_online;
+        const st = res.status || {};
+        const busy = !!res.pending || st.phase === 'running';
+
+        if (badge) {
+          badge.textContent = online ? (busy ? 'Ejecutando tarea...' : 'Agente en línea') : 'Agente desconectado';
+          badge.className = 'badge ' + (online ? (busy ? 'badge-info' : 'badge-success') : 'badge-danger');
+        }
+        if (hint) hint.classList.toggle('hidden', online);
+        if (updBtn) updBtn.disabled = !online || busy;
+        if (sslBtn) sslBtn.disabled = !online || busy;
+        if (domInput && !domInput.value) {
+          domInput.value = res.default_domain || window.location.hostname || '';
+        }
+        if (emailInput && !emailInput.value && domInput?.value) {
+          emailInput.placeholder = `admin@${domInput.value}`;
+        }
+        if (st.message) {
+          if (st.phase === 'failed') {
+            setMessage('host-ops-status-msg', '');
+            setMessage('host-ops-error-msg', st.message);
+          } else {
+            setMessage('host-ops-error-msg', '');
+            setMessage('host-ops-status-msg', st.message);
+          }
+        }
+        if (logEl) {
+          if (st.log && String(st.log).trim()) {
+            logEl.textContent = st.log;
+            logEl.classList.remove('hidden');
+            logEl.scrollTop = logEl.scrollHeight;
+          } else {
+            logEl.classList.add('hidden');
+          }
+        }
+        if (busy) {
+          if (!hostOpsPollTimer) hostOpsPollTimer = setInterval(loadHostOpsStatus, 3000);
+        } else if (hostOpsPollTimer) {
+          clearInterval(hostOpsPollTimer);
+          hostOpsPollTimer = null;
+        }
+      } catch (_) {}
+    }
+
+    document.getElementById('host-ops-refresh-btn')?.addEventListener('click', loadHostOpsStatus);
+
+    document.getElementById('host-ops-update-btn')?.addEventListener('click', async () => {
+      if (!confirm('¿Actualizar ahora el servidor backend y el portal web a la última versión publicada?\n\nEl panel se reconectará automáticamente en unos segundos.')) return;
+      setMessage('host-ops-error-msg', '');
+      setMessage('host-ops-status-msg', 'Enviando orden de actualización en línea...');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        await accountRequest('/api/admin/ops', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({action: 'update_server'})
+        });
+        setMessage('host-ops-status-msg', '⟳ Actualización en curso... Descargando imágenes y reiniciando servicios.');
+        if (!hostOpsPollTimer) hostOpsPollTimer = setInterval(loadHostOpsStatus, 3000);
+      } catch (err) {
+        setMessage('host-ops-status-msg', '');
+        setMessage('host-ops-error-msg', 'No se pudo iniciar la actualización: ' + (err.message || 'error'));
+      }
+    });
+
+    document.getElementById('host-ops-ssl-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const domain = document.getElementById('host-ops-ssl-domain')?.value.trim() || '';
+      const email = document.getElementById('host-ops-ssl-email')?.value.trim() || '';
+      if (!domain) return;
+      if (!confirm(`¿Emitir / renovar certificado SSL Let's Encrypt para «${domain}»?\n\nAsegúrate de que el registro DNS A de ${domain} ya apunte a la IP de este servidor.`)) return;
+      setMessage('host-ops-error-msg', '');
+      setMessage('host-ops-status-msg', `Solicitando certificado Let's Encrypt para ${domain}...`);
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        await accountRequest('/api/admin/ops', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({action: 'renew_ssl', domain, email})
+        });
+        setMessage('host-ops-status-msg', `⟳ Emitiendo certificado SSL para ${domain} y recargando Nginx / Torobyte Server...`);
+        if (!hostOpsPollTimer) hostOpsPollTimer = setInterval(loadHostOpsStatus, 3000);
+      } catch (err) {
+        setMessage('host-ops-status-msg', '');
+        setMessage('host-ops-error-msg', 'Error al solicitar certificado SSL: ' + (err.message || 'error'));
+      }
+    });
+
+    document.querySelector('a[data-page-link="resources"]')?.addEventListener('click', () => {
+      setTimeout(loadHostOpsStatus, 250);
+    });
+
     translatePage();
     updateRefreshTime();
     applyDeviceCounts();
     applyDeviceKindCounts();
     const checkSession = currentPage === 'resources' || currentPage === 'settings' ? refreshResources : refreshStats;
     checkSession().then((ok) => {
-      if (ok) showDashboard();
-      else showLogin('');
+      if (ok) {
+        showDashboard();
+        if (currentPage === 'resources') loadHostOpsStatus();
+      } else showLogin('');
     }).catch(() => showLogin(''));

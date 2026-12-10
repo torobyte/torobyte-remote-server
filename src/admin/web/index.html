@@ -555,6 +555,62 @@
               </dl>
             </section>
           </div>
+
+          <!-- Online Server Updater & Let's Encrypt SSL Manager -->
+          <section class="panel lte-card-primary" id="host-ops-panel" style="margin-top:18px;" aria-labelledby="host-ops-title">
+            <div class="section-heading" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <div>
+                <h2 id="host-ops-title" style="margin:0;">Actualización en Línea y Certificado SSL (Let's Encrypt)</h2>
+                <p style="margin:3px 0 0;font-size:12.5px;color:var(--muted);">Actualiza el servidor + portal web o emite/renueva tu certificado Let's Encrypt directamente desde aquí (o desde terminal cuando prefieras).</p>
+              </div>
+              <span id="host-ops-agent-badge" class="badge">Verificando agente...</span>
+            </div>
+
+            <div id="host-ops-offline-hint" class="lte-callout lte-callout-info hidden" style="margin-bottom:14px;">
+              <strong>Agente de mantenimiento en línea no instalado todavía en este VPS.</strong>
+              <div style="margin-top:4px;font-size:12.5px;">Ejecuta este comando una sola vez en tu VPS para activar la actualización en línea y Let's Encrypt desde el panel:</div>
+              <pre style="margin:8px 0 0;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.06);overflow-x:auto;font-size:12px;">curl -fsSL https://raw.githubusercontent.com/torobyte/torobyte-remote-server/main/deploy/sync-web.sh | sudo bash</pre>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;">
+              <!-- Card 1: Online Server + Web Update -->
+              <div style="padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;">
+                <strong style="font-size:14.5px;">Actualizar Servidor y Portal Web en línea</strong>
+                <p style="margin:0;font-size:12.5px;color:var(--muted);line-height:1.5;">
+                  Descarga automáticamente las últimas imágenes de <code>torobyte-remote-server</code> y <code>torobyte-remote-web</code>, sincroniza el portal y reinicia el servicio sin perder tus datos. También puedes usar <code>sudo /opt/torobyte-server/actualizar.sh</code> por terminal.
+                </p>
+                <div style="margin-top:auto;padding-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
+                  <button id="host-ops-update-btn" type="button" class="primary">Actualizar servidor y portal ahora</button>
+                  <button id="host-ops-refresh-btn" type="button">Actualizar estado</button>
+                </div>
+              </div>
+
+              <!-- Card 2: Let's Encrypt SSL Certificate -->
+              <form id="host-ops-ssl-form" style="padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;">
+                <strong style="font-size:14.5px;">Certificado SSL Let's Encrypt</strong>
+                <p style="margin:0;font-size:12.5px;color:var(--muted);line-height:1.5;">
+                  Emite o renueva un certificado HTTPS válido para tu dominio (asegúrate de que el DNS A apunte a este VPS) y lo instala automáticamente en Nginx, Torobyte Server y Coturn.
+                </p>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <label style="display:flex;flex-direction:column;gap:4px;">
+                    <span style="font-size:11.5px;font-weight:600;color:var(--muted);">Dominio</span>
+                    <input id="host-ops-ssl-domain" type="text" required placeholder="remoto.torobyte.com" autocomplete="off">
+                  </label>
+                  <label style="display:flex;flex-direction:column;gap:4px;">
+                    <span style="font-size:11.5px;font-weight:600;color:var(--muted);">Correo SSL</span>
+                    <input id="host-ops-ssl-email" type="email" placeholder="admin@remoto.torobyte.com" autocomplete="off">
+                  </label>
+                </div>
+                <div>
+                  <button id="host-ops-ssl-btn" type="submit" class="primary">Emitir / Renovar certificado Let's Encrypt</button>
+                </div>
+              </form>
+            </div>
+
+            <div id="host-ops-status-msg" role="status" style="margin-top:12px;font-size:13px;font-weight:600;"></div>
+            <div id="host-ops-error-msg" class="error" role="alert" style="margin-top:6px;font-size:13px;"></div>
+            <pre id="host-ops-log" class="hidden" style="margin-top:10px;padding:12px;border-radius:10px;background:#0b1322;color:#e2e8f0;font-size:12px;max-height:240px;overflow:auto;white-space:pre-wrap;"></pre>
+          </section>
         </section>
         <section id="risk-page" class="hidden" data-page="risk" aria-labelledby="risk-title">
           <div class="page-heading heading-with-action">

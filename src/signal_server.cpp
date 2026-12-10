@@ -1154,6 +1154,7 @@ bool SignalServer::SubmitHttp(AdminHttpRequest request, HttpRoute route,
                       path == "/api/admin/change-password" ||
                       path.rfind("/api/admin/backups", 0) == 0 ||
                       path.rfind("/api/admin/migrate/", 0) == 0 ||
+                      path == "/api/admin/ops" ||
                       (dedicated && (path == "/api/admin/login" ||
                                      path == "/api/admin/logout"));
   const bool public_worker = !admin && public_stats_worker_;
