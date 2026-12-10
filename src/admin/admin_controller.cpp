@@ -1853,6 +1853,10 @@ AdminHttpResponse AdminController::HandlePayments(
   return ErrorResponse(404, "not_found");
 }
 
+std::mutex AdminController::migration_mutex_;
+std::string AdminController::migration_token_;
+std::chrono::steady_clock::time_point AdminController::migration_token_expires_at_{};
+
 bool AdminController::ValidateMigrationToken(const std::string& candidate,
                                              bool consume) {
   if (candidate.empty()) return false;
@@ -1952,12 +1956,19 @@ AdminHttpResponse AdminController::HandleMigration(
     }
     nlohmann::json res = sample_resources_ ? BuildResources(request.capacity)
                                            : nlohmann::json::object();
+    std::string public_addr;
+    if (const char* ext_ip = std::getenv("EXTERNAL_IP"); ext_ip && *ext_ip) {
+      public_addr = std::string(ext_ip);
+    } else if (const char* host = std::getenv("COTURN_PUBLIC_HOST"); host && *host) {
+      public_addr = std::string(host);
+    }
     return JsonResponse(200, {{"ok", true},
                               {"token_active", active},
                               {"expires_in_seconds", expires_in},
                               {"token_preview", preview},
                               {"server_version", CROSSDESK_SERVER_VERSION},
                               {"hostname", res.value("hostname", std::string{})},
+                              {"public_address", public_addr},
                               {"db_main_bytes", res.value("db_main_bytes", uint64_t(0))},
                               {"db_accounts_bytes", res.value("db_accounts_bytes", uint64_t(0))}});
   }

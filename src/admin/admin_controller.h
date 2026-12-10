@@ -153,9 +153,9 @@ class AdminController {
   AlertMonitor* alerts_ = nullptr;
 
   std::chrono::steady_clock::time_point started_at_ = std::chrono::steady_clock::now();
-  mutable std::mutex migration_mutex_;
-  std::string migration_token_;
-  std::chrono::steady_clock::time_point migration_token_expires_at_{};
+  static std::mutex migration_mutex_;
+  static std::string migration_token_;
+  static std::chrono::steady_clock::time_point migration_token_expires_at_;
 };
 
 #endif  // _ADMIN_CONTROLLER_H_

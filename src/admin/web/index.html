@@ -1390,12 +1390,19 @@
               <div><dt>BD Señalización</dt><dd id="mig-local-db-main">—</dd></div>
               <div><dt>BD Técnicos</dt><dd id="mig-local-db-acc">—</dd></div>
             </dl>
-            <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <label style="display:flex;flex-direction:column;gap:5px;">
+                <span style="font-size:12px;font-weight:600;color:var(--muted);">Dirección de este servidor NUEVO (cópiala y pégala en el servidor antiguo)</span>
+                <div style="display:flex;gap:8px;">
+                  <input id="mig-local-address" type="text" readonly placeholder="Detectando IP o dominio..." style="flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;font-weight:600;">
+                  <button id="mig-copy-addr-btn" type="button">Copiar dirección</button>
+                </div>
+              </label>
               <label style="display:flex;flex-direction:column;gap:5px;">
                 <span style="font-size:12px;font-weight:600;color:var(--muted);">Clave API temporal de migración (un solo uso · válida 30 min)</span>
                 <div style="display:flex;gap:8px;">
                   <input id="mig-generated-token" type="text" readonly placeholder="Presiona «Generar clave» en este servidor nuevo" style="flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;">
-                  <button id="mig-copy-token-btn" type="button" disabled>Copiar</button>
+                  <button id="mig-copy-token-btn" type="button" disabled>Copiar clave</button>
                 </div>
               </label>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">

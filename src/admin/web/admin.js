@@ -4123,6 +4123,11 @@
       try {
         const data = await accountRequest('/api/admin/migrate/status');
         const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        const addrInput = document.getElementById('mig-local-address');
+        if (addrInput) {
+          const detected = (data.public_address || '').trim();
+          addrInput.value = detected || window.location.host || '';
+        }
         set('mig-local-host', data.hostname || '—');
         set('mig-local-ver', data.server_version || '—');
         set('mig-local-db-main', formatBytesHuman(data.db_main_bytes));
@@ -4164,6 +4169,19 @@
         setMessage('mig-dest-status', 'Clave API generada. Cópiala ahora y pégala en el servidor origen.');
       } catch (err) {
         setMessage('mig-dest-error', err.message || 'No se pudo generar la clave API.');
+      }
+    });
+
+    document.getElementById('mig-copy-addr-btn')?.addEventListener('click', async () => {
+      const inp = document.getElementById('mig-local-address');
+      if (!inp || !inp.value) return;
+      try {
+        await navigator.clipboard.writeText(inp.value);
+        setMessage('mig-dest-status', 'Dirección del servidor copiada al portapapeles.');
+      } catch {
+        inp.select();
+        document.execCommand('copy');
+        setMessage('mig-dest-status', 'Dirección copiada.');
       }
     });
 
