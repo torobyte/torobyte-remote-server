@@ -4205,17 +4205,76 @@
       const role = document.querySelector('input[name="mig-server-role"]:checked')?.value || 'source';
       const srcPanel = document.getElementById('mig-src-panel');
       const destPanel = document.getElementById('mig-dest-panel');
+      const manualPanel = document.getElementById('mig-manual-panel');
       const srcCard = document.getElementById('mig-role-source-card');
       const destCard = document.getElementById('mig-role-dest-card');
+      const manualCard = document.getElementById('mig-role-manual-card');
       if (srcPanel) srcPanel.classList.toggle('hidden', role !== 'source');
       if (destPanel) destPanel.classList.toggle('hidden', role !== 'dest');
+      if (manualPanel) manualPanel.classList.toggle('hidden', role !== 'manual');
       if (srcCard) srcCard.classList.toggle('active', role === 'source');
       if (destCard) destCard.classList.toggle('active', role === 'dest');
+      if (manualCard) manualCard.classList.toggle('active', role === 'manual');
     }
     document.querySelectorAll('input[name="mig-server-role"]').forEach((r) => {
       r.addEventListener('change', syncMigrationRoleUI);
     });
     syncMigrationRoleUI();
+
+    document.getElementById('mig-manual-export-btn')?.addEventListener('click', () => {
+      setMessage('mig-manual-export-status', 'Generando y descargando respaldo completo (.tar.gz)...');
+      window.location.href = '/api/admin/backups/download';
+      setTimeout(() => {
+        setMessage('mig-manual-export-status', '✓ Descarga iniciada. Guarda el archivo .tar.gz y súbelo en el servidor nuevo.');
+      }, 1500);
+    });
+
+    document.getElementById('mig-manual-import-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const fileInput = document.getElementById('mig-manual-file');
+      const file = fileInput?.files?.[0];
+      const includeAdminPw = !!document.getElementById('mig-manual-include-admin-pw')?.checked;
+      const btn = document.getElementById('mig-manual-import-btn');
+      setMessage('mig-manual-import-error', '');
+      setMessage('mig-manual-import-status', '');
+      if (!file) {
+        setMessage('mig-manual-import-error', 'Selecciona primero un archivo de respaldo .tar.gz.');
+        return;
+      }
+      if (!confirm(`¿Importar el respaldo «${file.name}» (${formatBytesHuman(file.size)}) en este servidor?\n\nSe reemplazará la base de datos actual (se guardará un respaldo automático previo) y el servidor se reiniciará en 2 segundos.`)) {
+        return;
+      }
+      if (btn) btn.disabled = true;
+      setMessage('mig-manual-import-status', 'Subiendo y restaurando respaldo en caliente...');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const buf = await file.arrayBuffer();
+        const res = await fetch('/api/admin/migrate/import', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(300000),
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-CrossDesk-CSRF': session.csrf_token,
+            'X-Torobyte-Include-Admin-Password': includeAdminPw ? '1' : '0'
+          },
+          body: buf
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `http_${res.status}`);
+        }
+        const files = (data.restored_files || []).join(', ');
+        setMessage('mig-manual-import-status', `✓ Respaldo importado correctamente (${files}). El servidor se está reiniciando para aplicar los datos; recarga esta página en 5 segundos.`);
+        if (fileInput) fileInput.value = '';
+      } catch (err) {
+        setMessage('mig-manual-import-status', '');
+        setMessage('mig-manual-import-error', 'Error al importar respaldo: ' + (err.message || 'error de red'));
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
 
     document.getElementById('mig-test-btn')?.addEventListener('click', async () => {
       const targetUrl = document.getElementById('mig-target-url')?.value.trim() || '';

@@ -1967,6 +1967,35 @@ AdminHttpResponse AdminController::HandleMigration(
   if (!auth_->ValidateCsrf(token, request.csrf_token)) {
     return ErrorResponse(403, "invalid_csrf");
   }
+
+  // Manual backup archive upload & restore (binary .tar.gz, authenticated by admin session + CSRF)
+  if (path == "/api/admin/migrate/import") {
+    if (request.body.empty()) return ErrorResponse(400, "empty_archive");
+    const bool include_admin_pw = request.include_admin_password != "0";
+    MigrationApplyResult apply_res;
+    if (!backups_->ApplyMigrationArchiveBytes(
+            request.body, "", include_admin_pw, &apply_res)) {
+      return ErrorResponse(400, apply_res.error.empty() ? "apply_failed" : apply_res.error);
+    }
+    if (accounts_) {
+      accounts_->RecordAuditLog("admin", "server_backup_imported", "server",
+                                "Respaldo manual importado y restaurado (" +
+                                    std::to_string(apply_res.restored_files.size()) +
+                                    " archivos)");
+    }
+    LOG_INFO("Manual backup archive imported ({} files). Scheduling clean reload in 2s...",
+             apply_res.restored_files.size());
+    std::thread([] {
+      std::this_thread::sleep_for(std::chrono::seconds(2));
+      std::fflush(nullptr);
+      std::_Exit(0);
+    }).detach();
+    return JsonResponse(200, {{"ok", true},
+                              {"restored_files", apply_res.restored_files},
+                              {"backup_dir", apply_res.backup_dir},
+                              {"restarting", true}});
+  }
+
   if (request.content_type != "application/json" &&
       request.content_type != "application/json; charset=utf-8") {
     return ErrorResponse(415, "json_required");

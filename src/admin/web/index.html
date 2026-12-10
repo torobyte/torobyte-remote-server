@@ -1369,6 +1369,13 @@
                 <span class="mig-role-desc">Generar la clave API temporal de un solo uso para recibir los datos desde el servidor actual.</span>
               </div>
             </label>
+            <label class="mig-role-card" id="mig-role-manual-card">
+              <input type="radio" name="mig-server-role" id="mig-role-manual" value="manual">
+              <div>
+                <span class="mig-role-title">Respaldo / Importación Manual (.tar.gz)</span>
+                <span class="mig-role-desc">Descarga un respaldo completo en el servidor actual y súbelo directamente en el servidor nuevo (sin conexión entre servidores).</span>
+              </div>
+            </label>
           </div>
 
           <!-- Destination card: Generate API token -->
@@ -1427,6 +1434,42 @@
             <div id="mig-test-result" class="lte-callout lte-callout-success hidden" style="margin-top:12px;"></div>
             <div id="mig-src-status" role="status" style="margin-top:8px;"></div>
             <div id="mig-src-error" class="error" role="alert" style="margin-top:8px;"></div>
+          </section>
+
+          <!-- Manual Export & Import Backup Archive (.tar.gz) -->
+          <section id="mig-manual-panel" class="panel lte-card-info hidden" aria-labelledby="mig-manual-title">
+            <div class="section-heading">
+              <h2 id="mig-manual-title">Respaldo e Importación Manual (.tar.gz)</h2>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px;">
+              <div style="padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;">
+                <strong style="font-size:14.5px;">1. Exportar respaldo completo (Servidor ACTUAL)</strong>
+                <p style="margin:0;font-size:12.5px;color:var(--muted);line-height:1.5;">
+                  Genera y descarga un archivo <code>.tar.gz</code> consistente en caliente con todos los IDs de 9 dígitos, contraseñas personales, técnicos, carpetas, equipos, favoritos y llave de bóveda.
+                </p>
+                <div style="margin-top:auto;padding-top:6px;">
+                  <button id="mig-manual-export-btn" type="button" class="primary">Descargar respaldo completo (.tar.gz)</button>
+                </div>
+                <div id="mig-manual-export-status" role="status" style="font-size:12.5px;"></div>
+              </div>
+
+              <form id="mig-manual-import-form" style="padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;">
+                <strong style="font-size:14.5px;">2. Importar respaldo y restaurar (Servidor NUEVO)</strong>
+                <p style="margin:0;font-size:12.5px;color:var(--muted);line-height:1.5;">
+                  Sube el archivo <code>.tar.gz</code> descargado del servidor anterior. Se creará una copia de seguridad automática antes de restaurar y el servidor se reiniciará en 2 segundos.
+                </p>
+                <input id="mig-manual-file" type="file" accept=".tar.gz,.tgz,application/gzip,application/x-gzip" required style="padding:8px;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input id="mig-manual-include-admin-pw" type="checkbox" checked>
+                  <span style="font-size:12.5px;">Restaurar también la contraseña del panel de administración</span>
+                </label>
+                <div>
+                  <button id="mig-manual-import-btn" type="submit" class="primary">Importar respaldo y restaurar servidor</button>
+                </div>
+                <div id="mig-manual-import-status" role="status" style="font-size:12.5px;"></div>
+                <div id="mig-manual-import-error" class="error" role="alert" style="font-size:12.5px;"></div>
+              </form>
+            </div>
           </section>
 
           <!-- Live migration execution log & steps -->
