@@ -48,7 +48,7 @@ jobs:
             artifact_name: crossdesk_server-linux-arm64
 
     container:
-      image: ubuntu:22.04
+      image: public.ecr.aws/ubuntu/ubuntu:22.04
       options: --user root
 
     steps:
