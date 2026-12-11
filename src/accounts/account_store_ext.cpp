@@ -868,9 +868,9 @@ std::optional<RemoteCommandRecord> AccountStore::CreateRemoteCommand(
     return std::nullopt;
   }
   const std::string cmd_type = Trim(raw_cmd_type);
-  static const std::array<const char*, 16> kAllowed = {
+  static const std::array<const char*, 18> kAllowed = {
       "remote_update", "diag_ping", "diag_net", "diag_sysinfo",
-      "diag_processes", "shell", "powershell", "bash", "script",
+      "diag_processes", "shell", "cmd", "terminal", "powershell", "bash", "script",
       "wake_on_lan", "fs_list", "fs_download", "fs_upload",
       "fs_mkdir", "fs_delete", "fs_rename"};
   if (std::find(kAllowed.begin(), kAllowed.end(), cmd_type) == kAllowed.end()) {

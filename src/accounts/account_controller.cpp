@@ -1259,8 +1259,9 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       return JsonResponse(200, {{"ok", true}});
     }
 
-    // GET /api/account/devices/<device_id>/diagnostics (9-digit device_id telemetry + command history)
-    if (parts.size() == 5 && parts[4] == "diagnostics" && request.method == "GET") {
+    // GET /api/account/devices/<device_id>/diagnostics (or /commands) — telemetry + command history
+    if (parts.size() == 5 && (parts[4] == "diagnostics" || parts[4] == "commands") &&
+        request.method == "GET") {
       const std::string dev9 = AccountStore::NormalizeDeviceId(parts[3]);
       if (dev9.size() != 9) return ErrorResponse(400, "invalid_device_id");
       if (user->role != "super_admin" && !store_->UserHasAccessToDevice(user->id, dev9, false)) {
@@ -1287,8 +1288,9 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                            {"commands", cmd_arr}});
     }
 
-    // POST /api/account/devices/<device_id>/command (headless remote action: update / diagnostics / shell)
-    if (parts.size() == 5 && parts[4] == "command" && request.method == "POST") {
+    // POST /api/account/devices/<device_id>/command (or /commands) — headless remote action
+    if (parts.size() == 5 && (parts[4] == "command" || parts[4] == "commands") &&
+        request.method == "POST") {
       if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
       const std::string dev9 = AccountStore::NormalizeDeviceId(parts[3]);
       if (dev9.size() != 9) return ErrorResponse(400, "invalid_device_id");
