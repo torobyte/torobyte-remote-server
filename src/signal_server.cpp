@@ -1103,7 +1103,11 @@ void SignalServer::OnHttp(websocketpp::connection_hdl hdl) {
   con->defer_http_response();
   state->pending_http = con;
   state->pending_http_timeout_ms =
-      (resource.rfind("/api/admin/migrate/", 0) == 0) ? 300000L : http_timeout_ms_;
+      (resource.rfind("/api/admin/migrate/", 0) == 0) ? 300000L
+      : (resource.rfind("/api/account/telemetry/wait", 0) == 0 ||
+         resource.rfind("/api/account/call/room/", 0) == 0)
+            ? 35000L
+            : http_timeout_ms_;
   state->accepted = Clock::now();
   const HttpRoute route = account ? HttpRoute::Account
                         : admin   ? HttpRoute::SharedAdmin

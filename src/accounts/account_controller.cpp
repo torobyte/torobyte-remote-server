@@ -532,6 +532,42 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     return ErrorResponse(404, "not_found");
   }
 
+  // GET /api/account/telemetry/wait?device_id=<9digits>&timeout=20 (instant long-poll for real-time File Explorer & Shell)
+  if (parts.size() == 4 && parts[2] == "telemetry" && parts[3] == "wait" &&
+      request.method == "GET") {
+    const std::string dev9 = AccountStore::NormalizeDeviceId(QueryParam(request.resource, "device_id"));
+    if (dev9.size() != 9) return ErrorResponse(400, "invalid_device_id");
+    int timeout_sec = 20;
+    try {
+      const std::string ts = QueryParam(request.resource, "timeout");
+      if (!ts.empty()) timeout_sec = std::clamp(std::stoi(ts), 1, 25);
+    } catch (...) {}
+
+    auto claim_json = [&]() -> nlohmann::json {
+      const auto cmds = store_->ClaimPendingCommandsForDevice(dev9);
+      nlohmann::json arr = nlohmann::json::array();
+      for (const auto& c : cmds) {
+        arr.push_back({{"id", c.id},
+                       {"command_type", c.command_type},
+                       {"command_arg", c.command_arg},
+                       {"requested_by", c.requested_by}});
+      }
+      return arr;
+    };
+
+    nlohmann::json arr = claim_json();
+    if (arr.empty()) {
+      std::unique_lock<std::mutex> lock(cmd_wait_mutex_);
+      const uint64_t start_seq = cmd_wait_seq_[dev9];
+      cmd_wait_cv_.wait_for(lock, std::chrono::seconds(timeout_sec), [&] {
+        return cmd_wait_seq_[dev9] != start_seq;
+      });
+      lock.unlock();
+      arr = claim_json();
+    }
+    return JsonResponse(200, {{"ok", true}, {"commands", arr}});
+  }
+
   // POST /api/account/telemetry & POST /api/account/telemetry/result (agent heartbeat + headless command execution)
   if (parts.size() >= 3 && parts[2] == "telemetry") {
     if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
@@ -1026,6 +1062,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
         std::string cerr;
         auto rec = store_->CreateRemoteCommand(d.device_id, user->username, cmd_type, cmd_arg, &cerr);
         if (rec) {
+          NotifyDeviceCommand(d.device_id);
           queued.push_back({{"device_id", d.device_id}, {"device_name", d.name}, {"command_id", rec->id}});
         }
       }
@@ -1306,6 +1343,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
           dev9, user->username, GetStr(body, "command_type"),
           GetStr(body, "command_arg"), &err);
       if (!rec) return ErrorResponse(400, err.empty() ? "command_failed" : err);
+      NotifyDeviceCommand(dev9);
       store_->RecordAuditLog(user->username, "remote_command", dev9,
                              rec->command_type + (rec->command_arg.empty() ? "" : (": " + rec->command_arg)));
       return JsonResponse(200, {{"ok", true},
@@ -1362,6 +1400,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
           chosen->device_id, user->username, "wake_on_lan",
           target_tel->mac_address + "|" + bcast, &err);
       if (!cmd) return ErrorResponse(500, err.empty() ? "wol_queue_failed" : err);
+      NotifyDeviceCommand(bridge_id);
       store_->RecordAuditLog(user->username, "wake_on_lan", dev9,
                              "Paquete mágico enviado a " + target_tel->mac_address +
                                  " vía puente " + chosen->name + " (" + chosen->device_id + ")");
@@ -1446,6 +1485,16 @@ std::string SanitizeRoomId(const std::string& raw) {
 }
 
 }  // namespace
+
+void AccountController::NotifyDeviceCommand(const std::string& dev9) {
+  const std::string clean = AccountStore::NormalizeDeviceId(dev9);
+  if (clean.size() != 9) return;
+  {
+    std::lock_guard<std::mutex> lock(cmd_wait_mutex_);
+    ++cmd_wait_seq_[clean];
+  }
+  cmd_wait_cv_.notify_all();
+}
 
 AdminHttpResponse AccountController::HandleVersionJson() {
   const auto now = std::chrono::steady_clock::now();

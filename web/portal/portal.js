@@ -147,7 +147,10 @@
     shield: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
     shieldCheck: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>`,
     starFill: `<svg class="ico-svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
-    star: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
+    star: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+    cpu: `<svg class="ico-svg" style="width:13px;height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>`,
+    ram: `<svg class="ico-svg" style="width:13px;height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="2"/><line x1="6" y1="17" x2="6" y2="20"/><line x1="10" y1="17" x2="10" y2="20"/><line x1="14" y1="17" x2="14" y2="20"/><line x1="18" y1="17" x2="18" y2="20"/><line x1="7" y1="11" x2="7" y2="13"/><line x1="12" y1="11" x2="12" y2="13"/><line x1="17" y1="11" x2="17" y2="13"/></svg>`,
+    disk: `<svg class="ico-svg" style="width:13px;height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>`
   };
 
   function showPortal() {
@@ -473,9 +476,9 @@
         telHtml = `<div class="dev-telemetry">
           ${tel.os_name ? `<span class="tel-pill">${tel.os_name}</span>` : ""}
           ${cleanVer ? `<span class="tel-pill">v${cleanVer}</span>` : ""}
-          <span class="tel-pill">CPU ${Math.round(tel.cpu_percent || 0)}%</span>
-          ${tel.ram_total_mb > 0 ? `<span class="tel-pill">RAM ${ramPct}%</span>` : ""}
-          ${tel.disk_total_gb > 0 ? `<span class="tel-pill">Disco ${diskPct}%</span>` : ""}
+          <span class="tel-pill" title="Procesador (CPU)" style="display:inline-flex;align-items:center;gap:4px;">${SVG.cpu}${Math.round(tel.cpu_percent || 0)}%</span>
+          ${tel.ram_total_mb > 0 ? `<span class="tel-pill" title="Memoria RAM" style="display:inline-flex;align-items:center;gap:4px;">${SVG.ram}${ramPct}%</span>` : ""}
+          ${tel.disk_total_gb > 0 ? `<span class="tel-pill" title="Disco duro" style="display:inline-flex;align-items:center;gap:4px;">${SVG.disk}${diskPct}%</span>` : ""}
         </div>`;
       }
       left.innerHTML = `
@@ -1618,7 +1621,7 @@
     const cmdId = created.command?.id;
     const deadline = Date.now() + 28000;
     while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 1200));
+      await new Promise((r) => setTimeout(r, 350));
       const diag = await api(`/api/account/devices/${devId}/diagnostics`);
       const item = (diag.commands || []).find((c) => c.id === cmdId);
       if (item && (item.status === "completed" || item.status === "failed")) {

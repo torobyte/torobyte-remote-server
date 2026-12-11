@@ -66,9 +66,14 @@ class AccountController {
   std::mutex call_mutex_;
   std::condition_variable call_cv_;
   std::map<std::string, CallRoom> call_rooms_;
+  void NotifyDeviceCommand(const std::string& dev9);
+
   std::mutex version_mutex_;
   nlohmann::json cached_version_json_;
   std::chrono::steady_clock::time_point version_cached_at_{};
+  std::mutex cmd_wait_mutex_;
+  std::condition_variable cmd_wait_cv_;
+  std::map<std::string, uint64_t> cmd_wait_seq_;
 };
 
 #endif  // _TOROBYTE_ACCOUNT_CONTROLLER_H_
