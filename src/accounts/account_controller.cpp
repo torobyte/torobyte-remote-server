@@ -535,12 +535,15 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
   // GET /api/account/telemetry/wait?device_id=<9digits>&timeout=20 (instant long-poll for real-time File Explorer & Shell)
   if (parts.size() == 4 && parts[2] == "telemetry" && parts[3] == "wait" &&
       request.method == "GET") {
-    const std::string dev9 = AccountStore::NormalizeDeviceId(QueryParam(request.resource, "device_id"));
+    const auto q = ParseQuery(request.resource);
+    const std::string dev9 = AccountStore::NormalizeDeviceId(
+        q.count("device_id") ? q.at("device_id") : std::string{});
     if (dev9.size() != 9) return ErrorResponse(400, "invalid_device_id");
     int timeout_sec = 20;
     try {
-      const std::string ts = QueryParam(request.resource, "timeout");
-      if (!ts.empty()) timeout_sec = std::clamp(std::stoi(ts), 1, 25);
+      if (q.count("timeout") && !q.at("timeout").empty()) {
+        timeout_sec = std::clamp(std::stoi(q.at("timeout")), 1, 25);
+      }
     } catch (...) {}
 
     auto claim_json = [&]() -> nlohmann::json {
@@ -1400,7 +1403,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
           chosen->device_id, user->username, "wake_on_lan",
           target_tel->mac_address + "|" + bcast, &err);
       if (!cmd) return ErrorResponse(500, err.empty() ? "wol_queue_failed" : err);
-      NotifyDeviceCommand(bridge_id);
+      NotifyDeviceCommand(chosen->device_id);
       store_->RecordAuditLog(user->username, "wake_on_lan", dev9,
                              "Paquete mágico enviado a " + target_tel->mac_address +
                                  " vía puente " + chosen->name + " (" + chosen->device_id + ")");
