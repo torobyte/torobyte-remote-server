@@ -150,8 +150,17 @@
     star: `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
     cpu: `<svg class="ico-svg" style="width:13px;height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>`,
     ram: `<svg class="ico-svg" style="width:13px;height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="2"/><line x1="6" y1="17" x2="6" y2="20"/><line x1="10" y1="17" x2="10" y2="20"/><line x1="14" y1="17" x2="14" y2="20"/><line x1="18" y1="17" x2="18" y2="20"/><line x1="7" y1="11" x2="7" y2="13"/><line x1="12" y1="11" x2="12" y2="13"/><line x1="17" y1="11" x2="17" y2="13"/></svg>`,
-    disk: `<svg class="ico-svg" style="width:13px;height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>`
+    disk: `<svg class="ico-svg" style="width:13px;height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>`,
+    osWin: `<svg class="ico-svg" style="width:13px;height:13px;color:#0284c7;" viewBox="0 0 24 24" fill="currentColor"><path d="M2 3.5h9.2v8.2H2V3.5zm10.8 0H22v8.2h-9.2V3.5zM2 13.3h9.2v8.2H2v-8.2zm10.8 0H22v8.2h-9.2v-8.2z"/></svg>`,
+    osMac: `<svg class="ico-svg" style="width:13px;height:13px;" viewBox="0 0 384 512" fill="currentColor"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>`,
+    osLinux: `<svg class="ico-svg" style="width:13px;height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`
   };
+  function osIconFor(osName) {
+    const s = String(osName || "").toLowerCase();
+    if (s.includes("win")) return SVG.osWin;
+    if (s.includes("mac") || s.includes("darwin") || s.includes("osx")) return SVG.osMac;
+    return SVG.osLinux;
+  }
 
   function showPortal() {
     setTechAuthCookie(true);
@@ -474,7 +483,7 @@
         const diskPct = tel.disk_total_gb > 0 ? Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100) : 0;
         const cleanVer = tel.app_version ? String(tel.app_version).replace(/^v+/i, "") : "";
         telHtml = `<div class="dev-telemetry">
-          ${tel.os_name ? `<span class="tel-pill">${tel.os_name}</span>` : ""}
+          ${tel.os_name ? `<span class="tel-pill" title="Sistema operativo" style="display:inline-flex;align-items:center;gap:4px;">${osIconFor(tel.os_name)}${tel.os_name}</span>` : ""}
           ${cleanVer ? `<span class="tel-pill">v${cleanVer}</span>` : ""}
           <span class="tel-pill" title="Procesador (CPU)" style="display:inline-flex;align-items:center;gap:4px;">${SVG.cpu}${Math.round(tel.cpu_percent || 0)}%</span>
           ${tel.ram_total_mb > 0 ? `<span class="tel-pill" title="Memoria RAM" style="display:inline-flex;align-items:center;gap:4px;">${SVG.ram}${ramPct}%</span>` : ""}
@@ -608,11 +617,21 @@
           const callUrl = `${location.origin}/call/?room=${encodeURIComponent(room)}&mode=video&name=${encodeURIComponent(techName)}`;
           const inviteUrl = `${location.origin}/call/?room=${encodeURIComponent(room)}&mode=video&name=${encodeURIComponent(d.name || "Cliente")}`;
           window.open(callUrl, `torobyte_call_${room}`, "width=1020,height=700,resizable=yes");
+          // 1. Trigger real-time call launch on the remote desktop agent (< 5ms via long-poll)
+          try {
+            await api(`/api/account/devices/${d.device_id}/command`, {
+              method: "POST",
+              body: JSON.stringify({ command_type: "open_call", command_arg: inviteUrl })
+            });
+          } catch (_) {}
+          // 2. Also send clickable invitation into the 15-day chat history with valid sender_id/recipient_id
           try {
             await api("/api/account/chat/send", {
               method: "POST",
               body: JSON.stringify({
-                peer_id: d.device_id,
+                sender_id: "000000000",
+                recipient_id: String(d.device_id).replace(/\D/g, ""),
+                sender_name: techName,
                 text: `📞 Invitación a videollamada HD de soporte: ${inviteUrl}`
               })
             });
@@ -1408,21 +1427,53 @@
         const upH = Math.floor((tel.uptime_seconds || 0) / 3600);
         const upM = Math.floor(((tel.uptime_seconds || 0) % 3600) / 60);
         metricsEl.innerHTML = `
-          <div class="dmet"><small>CPU</small><strong>${cpuPct}%</strong><div class="dbar"><span style="width:${cpuPct}%"></span></div></div>
-          <div class="dmet"><small>RAM</small><strong>${(tel.ram_used_mb / 1024).toFixed(1)} / ${(tel.ram_total_mb / 1024).toFixed(1)} GB (${ramPct}%)</strong><div class="dbar"><span style="width:${ramPct}%"></span></div></div>
-          <div class="dmet"><small>Disco</small><strong>${Number(tel.disk_used_gb || 0).toFixed(0)} / ${Number(tel.disk_total_gb || 0).toFixed(0)} GB (${diskPct}%)</strong><div class="dbar"><span style="width:${diskPct}%"></span></div></div>
-          <div class="dmet"><small>Sistema / Agente</small><strong>${tel.os_name || "—"} ${tel.os_version || ""}</strong><div style="font-size:11px;color:#64748b;">App v${tel.app_version || "—"} · Uptime ${upH}h ${upM}m</div></div>
-          <div class="dmet"><small>Usuario / Host</small><strong>${tel.hostname || "—"}</strong><div style="font-size:11px;color:#64748b;">${tel.logged_user || "—"} · IP ${tel.ip_local || "—"}</div></div>
+          <div class="dmet"><div class="dmet-head">${SVG.cpu}<small>CPU</small></div><strong>${cpuPct}%</strong><div class="dbar"><span style="width:${cpuPct}%"></span></div></div>
+          <div class="dmet"><div class="dmet-head">${SVG.ram}<small>RAM</small></div><strong>${(tel.ram_used_mb / 1024).toFixed(1)} / ${(tel.ram_total_mb / 1024).toFixed(1)} GB (${ramPct}%)</strong><div class="dbar"><span style="width:${ramPct}%"></span></div></div>
+          <div class="dmet"><div class="dmet-head">${SVG.disk}<small>Disco</small></div><strong>${Number(tel.disk_used_gb || 0).toFixed(0)} / ${Number(tel.disk_total_gb || 0).toFixed(0)} GB (${diskPct}%)</strong><div class="dbar"><span style="width:${diskPct}%"></span></div></div>
+          <div class="dmet"><div class="dmet-head">${osIconFor(tel.os_name)}<small>Sistema / Agente</small></div><strong>${tel.os_name || "—"} ${tel.os_version || ""}</strong><div class="dmet-sub">App v${String(tel.app_version || "—").replace(/^v+/i, "")} · Uptime ${upH}h ${upM}m</div></div>
+          <div class="dmet"><div class="dmet-head"><small>Usuario / Host</small></div><strong>${tel.hostname || "—"}</strong><div class="dmet-sub">${tel.logged_user || "—"} · IP ${tel.ip_local || "—"}</div></div>
         `;
+        const vStor = $("diag-v-storage");
+        if (vStor) {
+          vStor.innerHTML = `
+            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>Uso del disco</span><strong>${Number(tel.disk_used_gb || 0).toFixed(0)} / ${Number(tel.disk_total_gb || 0).toFixed(0)} GB (${diskPct}%)</strong></div>
+            <div class="dbar" style="margin-bottom:10px;"><span style="width:${diskPct}%"></span></div>
+            <div style="font-size:12px;color:var(--muted);">Usa <strong>Mantención completa (1 clic)</strong> para limpiar temporales, cachés y DNS.</div>
+          `;
+        }
+        const vNet = $("diag-v-network");
+        if (vNet) {
+          vNet.innerHTML = `
+            <div class="diag-net-grid">
+              <div><small>IP local</small><strong>${tel.ip_local || "—"}</strong></div>
+              <div><small>MAC / WoL</small><strong>${tel.mac_address || "—"}</strong></div>
+            </div>
+          `;
+        }
       }
       const listEl = $("diag-cmd-list");
       listEl.replaceChildren();
+      const histEl = $("diag-history-cards");
+      if (histEl) histEl.replaceChildren();
       const cmds = data.commands || [];
+      // Populate visual process / ping cards from latest completed command outputs
+      const lastProc = cmds.find((c) => c.command_type === "diag_processes" && c.status === "completed" && c.output);
+      if (lastProc && $("diag-v-processes")) {
+        const lines = String(lastProc.output).split(/\r?\n/).filter((l) => l.trim()).slice(0, 8);
+        $("diag-v-processes").innerHTML = `<pre style="margin:0;font-size:11px;white-space:pre-wrap;color:var(--text);">${lines.join("\n").replace(/</g, "&lt;")}</pre>`;
+      }
+      const lastPing = cmds.find((c) => c.command_type === "diag_ping" && c.status === "completed" && c.output);
+      if (lastPing && $("diag-v-network")) {
+        const okPing = /TTL=|ttl=|bytes from|Respuesta desde/i.test(lastPing.output);
+        $("diag-v-network").insertAdjacentHTML("beforeend",
+          `<div class="diag-ping-pill ${okPing ? "ok" : "warn"}"><span>Ping 8.8.8.8</span><strong>${okPing ? "✓ Éxito" : "Revisar"}</strong></div>`);
+      }
       if (!cmds.length) {
         const p = document.createElement("p");
         p.style.cssText = "font-size:12px;color:#94a3b8;text-align:center;";
         p.textContent = "Usa los botones superiores para actualizar el agente o ejecutar diagnósticos sin abrir el escritorio.";
         listEl.append(p);
+        if (histEl) histEl.append(p.cloneNode(true));
       } else {
         for (const c of cmds) {
           const item = document.createElement("div");
@@ -1432,9 +1483,17 @@
           head.textContent = `#${c.id} · ${c.command_type}${c.command_arg ? " " + c.command_arg : ""} · [${c.status}] · por ${c.requested_by}`;
           const pre = document.createElement("pre");
           pre.className = "diag-cmd-out";
-          pre.textContent = c.output || (c.status === "pending" ? "Esperando que el equipo recoja la orden (≤15s)..." : c.status === "running" ? "Ejecutando en el equipo remoto..." : "(sin salida)");
+          pre.textContent = c.output || (c.status === "pending" ? "Esperando respuesta en tiempo real..." : c.status === "running" ? "Ejecutando en el equipo remoto..." : "(sin salida)");
           item.append(head, pre);
           listEl.append(item);
+          if (histEl) {
+            const hrow = document.createElement("div");
+            hrow.className = "diag-hist-row";
+            const badgeCls = c.status === "completed" ? "ok" : (c.status === "failed" ? "err" : "run");
+            const badgeTxt = c.status === "completed" ? "✓ Éxito" : (c.status === "failed" ? "✕ Error" : "⟳ En curso");
+            hrow.innerHTML = `<div><strong>${c.command_type}</strong><div style="font-size:11.5px;color:var(--muted);">por ${c.requested_by}${c.command_arg ? " · " + String(c.command_arg).slice(0, 60) : ""}</div></div><span class="diag-status-badge ${badgeCls}">${badgeTxt}</span>`;
+            histEl.append(hrow);
+          }
         }
       }
     } catch (err) {
@@ -1459,6 +1518,23 @@
       if (!$("modal-diag").classList.contains("hidden")) refreshDiagnostics();
     }, 3500);
   }
+  document.querySelectorAll(".diag-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-diag-tab");
+      document.querySelectorAll(".diag-tab").forEach((b) => b.classList.toggle("active", b === btn));
+      ["visual", "scripts", "history"].forEach((k) => {
+        const pane = $("diag-tab-" + k);
+        if (pane) pane.classList.toggle("hidden", k !== target);
+      });
+    });
+  });
+  $("btn-toggle-diag-tech")?.addEventListener("click", () => {
+    const dr = $("diag-tech-drawer");
+    if (!dr) return;
+    const isHidden = dr.classList.toggle("hidden");
+    $("btn-toggle-diag-tech").textContent = isHidden ? ">_ Ver detalle técnico" : ">_ Ocultar detalle técnico";
+  });
+
   $("diag-refresh")?.addEventListener("click", refreshDiagnostics);
   async function queueDiagCommand(cmdType, cmdArg = "") {
     if (!diagDeviceId) return;
@@ -1825,36 +1901,78 @@
     }
   }
 
+  let filesUploadCancelled = false;
+  $("files-prog-cancel")?.addEventListener("click", () => { filesUploadCancelled = true; });
+
   async function uploadMultipleFiles(fileList) {
     const arr = Array.from(fileList || []);
     if (!arr.length || !filesDeviceId) return;
+    const MAX_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
+    const CHUNK_BYTES = 2 * 1024 * 1024;      // 2 MB raw -> ~2.7 MB base64 per chunk
+    const progBox = $("files-progress-box");
+    const progName = $("files-prog-name");
+    const progMeta = $("files-prog-meta");
+    const progFill = $("files-prog-fill");
+    filesUploadCancelled = false;
     let okCount = 0;
+
     for (let i = 0; i < arr.length; i++) {
+      if (filesUploadCancelled) break;
       const file = arr[i];
-      if (file.size > 12 * 1024 * 1024) {
-        $("files-alert").textContent = `«${file.name}» supera el límite de 12 MB.`;
+      if (file.size > MAX_BYTES) {
+        $("files-alert").textContent = `«${file.name}» supera el límite de 2 GB.`;
         $("files-alert").className = "alert error";
         continue;
       }
-      $("files-alert").textContent = `Subiendo (${i + 1}/${arr.length}) ${file.name} (${fmtBytesShort(file.size)})...`;
-      $("files-alert").className = "alert ok";
+      const sep = filesCurrentPath.includes("\\") ? "\\" : "/";
+      const dest = filesCurrentPath ? (filesCurrentPath.replace(/[\\/]+$/, "") + sep + file.name) : file.name;
+      if (progBox) progBox.classList.remove("hidden");
+      if (progName) progName.textContent = `Subiendo (${i + 1}/${arr.length}): ${file.name}`;
+      if (progFill) progFill.style.width = "0%";
+      if (progMeta) progMeta.textContent = `0% · 0 / ${fmtBytesShort(file.size)}`;
+      $("files-alert").className = "alert hidden";
+
+      const startedAt = Date.now();
       try {
-        const b64 = await new Promise((resolve, reject) => {
-          const rd = new FileReader();
-          rd.onload = () => resolve(String(rd.result || "").split(",")[1] || "");
-          rd.onerror = () => reject(new Error("No se pudo leer archivo local"));
-          rd.readAsDataURL(file);
-        });
-        const sep = filesCurrentPath.includes("\\") ? "\\" : "/";
-        const dest = filesCurrentPath ? (filesCurrentPath.replace(/[\\/]+$/, "") + sep + file.name) : file.name;
-        const r = await runFileCommandAndWait(filesDeviceId, "fs_upload", dest + "\n" + b64);
-        if (r.status !== "completed") throw new Error(r.output || "Error al subir archivo");
+        const total = file.size;
+        let offset = 0;
+        let partIdx = 0;
+        do {
+          if (filesUploadCancelled) throw new Error("Subida cancelada por el usuario.");
+          const slice = file.slice(offset, Math.min(total, offset + CHUNK_BYTES));
+          const b64 = await new Promise((resolve, reject) => {
+            const rd = new FileReader();
+            rd.onload = () => resolve(String(rd.result || "").split(",")[1] || "");
+            rd.onerror = () => reject(new Error("No se pudo leer archivo local"));
+            rd.readAsDataURL(slice);
+          });
+          const nextOffset = offset + slice.size;
+          const isFinal = nextOffset >= total;
+          const payload = JSON.stringify({
+            path: dest,
+            offset,
+            total,
+            final: isFinal,
+            data_b64: b64
+          });
+          const r = await runFileCommandAndWait(filesDeviceId, "fs_upload_chunk", payload);
+          if (r.status !== "completed") throw new Error(r.output || "Error al subir bloque " + partIdx);
+          offset = nextOffset;
+          partIdx++;
+          const pct = total > 0 ? Math.min(100, Math.round((offset / total) * 100)) : 100;
+          const elapsedSec = Math.max(0.2, (Date.now() - startedAt) / 1000);
+          const speedMBs = (offset / (1024 * 1024)) / elapsedSec;
+          const remSec = speedMBs > 0.01 ? Math.ceil(((total - offset) / (1024 * 1024)) / speedMBs) : 0;
+          if (progFill) progFill.style.width = pct + "%";
+          if (progMeta) progMeta.textContent = `${pct}% · ${fmtBytesShort(offset)} / ${fmtBytesShort(total)} · ${speedMBs.toFixed(1)} MB/s${remSec > 0 ? " · ~" + remSec + "s" : ""}`;
+        } while (offset < total);
         okCount++;
       } catch (err) {
         $("files-alert").textContent = `Error con ${file.name}: ${err.message}`;
         $("files-alert").className = "alert error";
       }
     }
+    if (progBox) progBox.classList.add("hidden");
     if (okCount > 0) {
       $("files-alert").textContent = `✓ ${okCount} ${okCount === 1 ? "archivo subido" : "archivos subidos"} correctamente.`;
       $("files-alert").className = "alert ok";

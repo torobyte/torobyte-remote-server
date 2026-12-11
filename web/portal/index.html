@@ -398,61 +398,113 @@
     </div>
   </div>
 
-  <!-- Modal: Device Diagnostics & Headless Actions -->
+  <!-- Modal: Executive Diagnostics Center (Mockup Redesign) -->
   <div id="modal-diag" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:740px;width:94vw;max-height:88vh;overflow:auto;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <div>
-          <h3 id="diag-title">🩺 Diagnóstico rápido</h3>
-          <small id="diag-subtitle" style="color:#64748b;">Telemetría y acciones sin abrir escritorio completo</small>
+    <div class="modal diag-modal-exec">
+      <div class="diag-exec-header">
+        <div class="diag-exec-brand">
+          <img src="/assets/torobyte-logo.png" alt="Torobyte" class="diag-brand-logo">
+          <span>Torobyte Remoto</span>
         </div>
-        <div style="display:flex;gap:6px;">
-          <button id="diag-refresh" type="button" class="btn sm">Actualizar</button>
+        <div class="diag-exec-title-wrap">
+          <h3 id="diag-title">Diagnóstico</h3>
+          <small id="diag-subtitle">Telemetría en vivo y acciones remotas</small>
+        </div>
+        <div class="diag-exec-hbtns">
+          <button id="diag-refresh" type="button" class="btn primary sm">↻ Actualizar</button>
           <button type="button" class="btn sm" data-close="modal-diag">✕</button>
         </div>
       </div>
-      <div id="diag-metrics" class="diag-metrics"></div>
-      <div id="diag-actions-bar" class="diag-actions">
-        <button type="button" class="btn primary sm" data-diag-cmd="remote_update">⬆ Actualizar agente</button>
-        <button type="button" class="btn sm" data-diag-cmd="diag_sysinfo">Info sistema</button>
-        <button type="button" class="btn sm" data-diag-cmd="diag_net">Red / IPs</button>
-        <button type="button" class="btn primary sm" data-diag-cmd="maint_full" title="Limpieza de temporales, DNS, cachés y chequeo de disco (Windows y macOS)">Mantención completa (1 clic)</button>
-        <button type="button" class="btn sm" data-diag-cmd="diag_processes">⚙ Top procesos</button>
-        <button type="button" class="btn sm" data-diag-cmd="diag_ping" data-diag-arg="8.8.8.8">📡 Ping 8.8.8.8</button>
+
+      <div id="diag-metrics" class="diag-kpi-row"></div>
+
+      <div id="diag-actions-bar" class="diag-action-strip">
+        <button type="button" class="btn diag-btn-navy sm" data-diag-cmd="remote_update">⬆ Actualizar agente</button>
+        <button type="button" class="btn sm" data-diag-cmd="diag_sysinfo">ⓘ Info sistema</button>
+        <button type="button" class="btn sm" data-diag-cmd="diag_net">🌐 Red / IPs</button>
+        <button type="button" class="btn primary sm" data-diag-cmd="maint_full" title="Limpieza de temporales, DNS, cachés y chequeo de disco (Windows y macOS)">🔧 Mantención completa (1 clic)</button>
+        <button type="button" class="btn sm" data-diag-cmd="diag_processes">📊 Top procesos</button>
+        <button type="button" class="btn sm" data-diag-cmd="diag_ping" data-diag-arg="8.8.8.8">📶 Ping 8.8.8.8</button>
       </div>
-      <!-- Biblioteca de Scripts en 1 Clic -->
-      <div style="border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--surface-soft);">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-          <strong style="font-size:12.5px;">📚 Biblioteca de Scripts en 1 Clic</strong>
-          <button id="btn-toggle-new-script" type="button" class="btn sm">+ Nuevo script</button>
+
+      <div class="diag-tabs-bar">
+        <strong class="diag-center-label">Centro de diagnóstico</strong>
+        <div class="diag-tab-pills">
+          <button type="button" class="diag-tab active" data-diag-tab="visual">Resultados visuales</button>
+          <button type="button" class="diag-tab" data-diag-tab="scripts">Scripts</button>
+          <button type="button" class="diag-tab" data-diag-tab="history">Historial de acciones</button>
         </div>
-        <div id="diag-scripts-grid" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-        <form id="form-new-script" class="hidden" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--border);padding-top:8px;">
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <input id="ns-name" required maxlength="100" placeholder="Nombre (ej: Reiniciar SQL Server)" style="flex:2;min-width:160px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
-            <select id="ns-type" style="flex:1;min-width:110px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+      </div>
+
+      <div id="diag-alert" class="alert hidden"></div>
+
+      <!-- Tab 1: Visual Executive Summary -->
+      <div id="diag-tab-visual" class="diag-tab-pane">
+        <div class="diag-visual-grid">
+          <div class="diag-vcard">
+            <h4>Almacenamiento y limpieza</h4>
+            <div id="diag-v-storage" class="diag-v-body">Ejecuta «Mantención completa» o actualiza para ver métricas de disco.</div>
+          </div>
+          <div class="diag-vcard">
+            <h4>Red y conectividad</h4>
+            <div id="diag-v-network" class="diag-v-body">Ejecuta «Red / IPs» o «Ping 8.8.8.8» para ver detalles de conectividad.</div>
+          </div>
+          <div class="diag-vcard">
+            <h4>Top procesos</h4>
+            <div id="diag-v-processes" class="diag-v-body">Ejecuta «Top procesos» para inspeccionar el consumo por aplicación.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: 1-Click Script Library -->
+      <div id="diag-tab-scripts" class="diag-tab-pane hidden">
+        <div class="diag-vcard">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+            <strong style="font-size:13px;">Biblioteca de scripts en 1 clic</strong>
+            <button id="btn-toggle-new-script" type="button" class="btn sm">+ Nuevo script</button>
+          </div>
+          <div id="diag-scripts-grid" class="diag-scripts-cards"></div>
+          <form id="form-new-script" class="hidden" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--border);padding-top:10px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <input id="ns-name" required maxlength="100" placeholder="Nombre (ej: Reiniciar SQL Server)" style="flex:2;min-width:160px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+              <select id="ns-type" style="flex:1;min-width:110px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+                <option value="powershell">PowerShell</option>
+                <option value="shell">CMD / Shell</option>
+                <option value="bash">Bash (macOS/Linux)</option>
+              </select>
+            </div>
+            <input id="ns-cmd" required maxlength="3000" placeholder="Comando a ejecutar..." style="padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px;font-family:monospace;font-size:12px;">
+            <div style="display:flex;justify-content:flex-end;gap:6px;">
+              <button type="submit" class="btn primary sm">Guardar script</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Tab 3: Action History -->
+      <div id="diag-tab-history" class="diag-tab-pane hidden">
+        <div id="diag-history-cards" class="diag-history-list"></div>
+      </div>
+
+      <!-- Collapsible Technical Console Footer (Mockup bottom bar) -->
+      <div class="diag-tech-footer">
+        <div class="diag-tech-bar">
+          <span style="font-size:12px;color:var(--muted);">La salida detallada de consola y comandos avanzados se muestra bajo demanda.</span>
+          <button id="btn-toggle-diag-tech" type="button" class="btn sm">&gt;_ Ver detalle técnico</button>
+        </div>
+        <div id="diag-tech-drawer" class="hidden" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+          <form id="form-diag-shell" style="display:flex;gap:6px;flex-wrap:wrap;">
+            <select id="diag-shell-mode" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;">
               <option value="powershell">PowerShell</option>
               <option value="shell">CMD / Shell</option>
-              <option value="bash">Bash (macOS/Linux)</option>
+              <option value="bash">Bash</option>
             </select>
-          </div>
-          <input id="ns-cmd" required maxlength="3000" placeholder="Comando a ejecutar..." style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-family:monospace;font-size:12px;">
-          <div style="display:flex;justify-content:flex-end;gap:6px;">
-            <button type="submit" class="btn primary sm">Guardar script</button>
-          </div>
-        </form>
+            <input id="diag-shell-input" placeholder="Consola remota sin tomar pantalla (ej: Get-Service Spooler, df -h)..." maxlength="2000" style="flex:1;min-width:200px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:12.5px;">
+            <button type="submit" class="btn primary sm">Ejecutar</button>
+          </form>
+          <div id="diag-cmd-list" class="diag-cmd-list"></div>
+        </div>
       </div>
-      <form id="form-diag-shell" style="display:flex;gap:6px;flex-wrap:wrap;">
-        <select id="diag-shell-mode" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;">
-          <option value="powershell">PowerShell</option>
-          <option value="shell">CMD / Shell</option>
-          <option value="bash">Bash</option>
-        </select>
-        <input id="diag-shell-input" placeholder="Consola remota sin tomar pantalla (ej: Get-Service Spooler, df -h)..." maxlength="2000" style="flex:1;min-width:200px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:12.5px;">
-        <button type="submit" class="btn primary sm">Ejecutar</button>
-      </form>
-      <div id="diag-alert" class="alert hidden"></div>
-      <div id="diag-cmd-list" class="diag-cmd-list"></div>
     </div>
   </div>
 
@@ -517,6 +569,16 @@
         <input id="files-filter-input" placeholder="🔍 Filtrar en esta carpeta..." style="flex:1;min-width:160px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;">
       </div>
       <div id="files-alert" class="alert hidden"></div>
+      <div id="files-progress-box" class="files-progress-box hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <strong id="files-prog-name" style="font-size:13px;">Enviando archivo...</strong>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="files-prog-meta" style="font-size:12px;color:var(--muted);">0%</span>
+            <button id="files-prog-cancel" type="button" class="btn danger-outline sm">Cancelar</button>
+          </div>
+        </div>
+        <div class="files-prog-track"><div id="files-prog-fill" class="files-prog-fill" style="width:0%;"></div></div>
+      </div>
       <div style="overflow:auto;max-height:430px;border:1px solid var(--border);border-radius:10px;">
         <table class="rep-table">
           <thead><tr><th>Nombre</th><th>Tipo</th><th>Tamaño</th><th>Modificado</th><th>Acciones</th></tr></thead>
