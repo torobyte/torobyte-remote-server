@@ -278,6 +278,7 @@ class SignalServer {
   bool backpressure_posted_ = false;
   std::unique_ptr<BoundedExecutor> application_worker_, admin_worker_,
       maintenance_worker_, fd_sampler_;
+  std::atomic<int> active_long_polls_{0};
   std::vector<std::unique_ptr<BoundedExecutor>> credential_workers_;
   std::unique_ptr<CredentialQueue> credential_queue_;  // Application worker only.
   size_t credential_worker_count_ = 2;

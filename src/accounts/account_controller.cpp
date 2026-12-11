@@ -559,14 +559,14 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     };
 
     nlohmann::json arr = claim_json();
-    if (arr.empty()) {
+    if (arr.empty() && !shutting_down_.load()) {
       std::unique_lock<std::mutex> lock(cmd_wait_mutex_);
       const uint64_t start_seq = cmd_wait_seq_[dev9];
       cmd_wait_cv_.wait_for(lock, std::chrono::seconds(timeout_sec), [&] {
-        return cmd_wait_seq_[dev9] != start_seq;
+        return shutting_down_.load() || cmd_wait_seq_[dev9] != start_seq;
       });
       lock.unlock();
-      arr = claim_json();
+      if (!shutting_down_.load()) arr = claim_json();
     }
     return JsonResponse(200, {{"ok", true}, {"commands", arr}});
   }
@@ -1489,6 +1489,18 @@ std::string SanitizeRoomId(const std::string& raw) {
 
 }  // namespace
 
+void AccountController::NotifyShutdown() {
+  shutting_down_.store(true);
+  {
+    std::lock_guard<std::mutex> lk(cmd_wait_mutex_);
+  }
+  cmd_wait_cv_.notify_all();
+  {
+    std::lock_guard<std::mutex> lk(call_mutex_);
+  }
+  call_cv_.notify_all();
+}
+
 void AccountController::NotifyDeviceCommand(const std::string& dev9) {
   const std::string clean = AccountStore::NormalizeDeviceId(dev9);
   if (clean.size() != 9) return;
@@ -1781,9 +1793,9 @@ AdminHttpResponse AccountController::HandleCallRoute(
     };
 
     std::unique_lock<std::mutex> lock(call_mutex_);
-    if (!collect_locked()) {
+    if (!collect_locked() && !shutting_down_.load()) {
       call_cv_.wait_for(lock, std::chrono::seconds(8), [&]() {
-        return collect_locked();
+        return shutting_down_.load() || collect_locked();
       });
     }
     if (auto it = call_rooms_.find(room_id); it != call_rooms_.end()) {

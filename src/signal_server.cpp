@@ -287,7 +287,7 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
           std::max<size_t>(1024, credential_capacity),
           max_connections_ + credential_worker_count_ + 4, on_error,
           admin_listener_ ? kAdminConnections : 0);
-  admin_worker_ = std::make_unique<BoundedExecutor>(32, 0, on_error);
+  admin_worker_ = std::make_unique<BoundedExecutor>(256, 0, on_error);
   if (admin_listener_) {
     public_stats_db_ = std::make_unique<DeviceDBManager>(
         db_path, DeviceDBManager::OpenMode::ReadOnly, routes);
@@ -311,7 +311,11 @@ SignalServer::SignalServer(uint16_t port, std::string certs_dir,
 
 SignalServer::~SignalServer() {
   stopping_ = true;
+  if (account_controller_) account_controller_->NotifyShutdown();
   StopAdminListener();
+  for (int i = 0; i < 40 && active_long_polls_.load() > 0; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
   // Join before any manager or endpoint is destroyed. Worker completions only
   // post back to the still-owned io_service; no worker accesses a connection.
   if (public_stats_worker_) public_stats_worker_->Stop();
@@ -1132,6 +1136,11 @@ bool SignalServer::SubmitHttp(AdminHttpRequest request, HttpRoute route,
                               std::function<bool()> alive,
                               std::function<void(AdminHttpResponse)> complete) {
   if (route == HttpRoute::Account) {
+    const auto req_path = request.resource.substr(0, request.resource.find('?'));
+    const bool is_long_poll =
+        (req_path == "/api/account/telemetry/wait") ||
+        (request.method == "GET" &&
+         req_path.rfind("/api/account/call/room/", 0) == 0);
     auto job = [this, request = std::move(request), alive = std::move(alive),
                 complete = std::move(complete)] {
       if (!alive()) return;
@@ -1146,6 +1155,18 @@ bool SignalServer::SubmitHttp(AdminHttpRequest request, HttpRoute route,
       }
       complete(std::move(response));
     };
+    if (is_long_poll) {
+      if (stopping_.load() || active_long_polls_.load() >= 512) return false;
+      active_long_polls_.fetch_add(1);
+      std::thread([this, job = std::move(job)]() mutable {
+        struct Guard {
+          std::atomic<int>& counter;
+          ~Guard() { counter.fetch_sub(1); }
+        } guard{active_long_polls_};
+        job();
+      }).detach();
+      return true;
+    }
     return admin_worker_->Submit(std::move(job));
   }
   const bool admin = route != HttpRoute::PublicStats;

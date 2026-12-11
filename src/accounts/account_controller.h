@@ -1,6 +1,7 @@
 #ifndef _TOROBYTE_ACCOUNT_CONTROLLER_H_
 #define _TOROBYTE_ACCOUNT_CONTROLLER_H_
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -24,6 +25,7 @@ class AccountController {
 
   static bool IsAccountRoute(const std::string& resource);
   AdminHttpResponse Handle(const AdminHttpRequest& request);
+  void NotifyShutdown();
 
  private:
   struct FailureWindow {
@@ -74,6 +76,7 @@ class AccountController {
   std::mutex cmd_wait_mutex_;
   std::condition_variable cmd_wait_cv_;
   std::map<std::string, uint64_t> cmd_wait_seq_;
+  std::atomic<bool> shutting_down_{false};
 };
 
 #endif  // _TOROBYTE_ACCOUNT_CONTROLLER_H_
