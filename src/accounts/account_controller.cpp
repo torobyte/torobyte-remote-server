@@ -879,6 +879,9 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
     const auto folders = store_->GetAddressBook(user->id);
     const auto tel_map = store_->GetAllTelemetryMap();
+    const int64_t now_ts = std::chrono::duration_cast<std::chrono::seconds>(
+                               std::chrono::system_clock::now().time_since_epoch())
+                               .count();
     nlohmann::json folders_json = nlohmann::json::array();
     for (const auto& folder : folders) {
       nlohmann::json shares_json = nlohmann::json::array();
@@ -890,7 +893,12 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       }
       nlohmann::json devices_json = nlohmann::json::array();
       for (const auto& dev : folder.devices) {
-        const bool online = presence_ ? presence_->IsOnline(dev.device_id) : false;
+        bool online = presence_ ? presence_->IsOnline(dev.device_id) : false;
+        auto it_tel = tel_map.find(dev.device_id);
+        if (!online && it_tel != tel_map.end() &&
+            now_ts - it_tel->second.updated_at <= 90) {
+          online = true;
+        }
         nlohmann::json dj = {{"id", dev.id},
                              {"folder_id", dev.folder_id},
                              {"name", dev.name},
@@ -904,7 +912,6 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                              {"last_alert_state", dev.last_alert_state},
                              {"last_alert_at", dev.last_alert_at},
                              {"online", online}};
-        auto it_tel = tel_map.find(dev.device_id);
         if (it_tel != tel_map.end()) {
           dj["telemetry"] = TelemetryToJson(it_tel->second);
         }
@@ -914,6 +921,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
           {{"id", folder.id},
            {"parent_id", folder.parent_id},
            {"name", folder.name},
+           {"color", folder.color},
            {"owned", folder.owned},
            {"permission", folder.permission},
            {"owner_username", folder.owner_username},
@@ -921,8 +929,29 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
            {"shares", shares_json},
            {"devices", devices_json}});
     }
+    const auto prefs = store_->GetUserPreferences(user->id);
     return JsonResponse(200, {{"user", UserToJson(*user)},
-                              {"folders", folders_json}});
+                              {"folders", folders_json},
+                              {"show_wol", prefs.value("show_wol", true)}});
+  }
+
+  // GET / POST /api/account/preferences (per-technician cloud sync: privacy bg, call bg, show_wol)
+  if (parts.size() == 3 && parts[2] == "preferences") {
+    if (request.method == "GET") {
+      return JsonResponse(200, {{"ok", true}, {"preferences", store_->GetUserPreferences(user->id)}});
+    }
+    if (request.method == "POST" || request.method == "PUT") {
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) {
+        return ErrorResponse(400, "invalid_json");
+      }
+      std::string err;
+      if (!store_->SaveUserPreferences(user->id, body, &err)) {
+        return ErrorResponse(ErrorStatus(err), err);
+      }
+      return JsonResponse(200, {{"ok", true}, {"preferences", store_->GetUserPreferences(user->id)}});
+    }
+    return ErrorResponse(405, "method_not_allowed");
   }
 
   // /api/account/folders...
@@ -941,7 +970,12 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       std::string err;
       auto id = store_->CreateFolder(user->id, GetStr(body, "name"), &err, parent_id);
       if (!id) return ErrorResponse(ErrorStatus(err), err);
-      return JsonResponse(201, {{"id", *id}, {"parent_id", parent_id}, {"ok", true}});
+      const std::string color = GetStr(body, "color");
+      if (!color.empty()) {
+        std::string cerr;
+        store_->SetFolderColor(user->id, *id, color, &cerr);
+      }
+      return JsonResponse(201, {{"id", *id}, {"parent_id", parent_id}, {"color", color}, {"ok", true}});
     }
 
     int64_t folder_id = 0;
@@ -959,9 +993,16 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
           parent_id = body["parent_id"].get<int64_t>();
         }
         std::string err;
-        if (!store_->RenameFolder(user->id, folder_id, GetStr(body, "name"), &err,
-                                  parent_id)) {
-          return ErrorResponse(ErrorStatus(err), err);
+        const std::string new_name = GetStr(body, "name");
+        if (!new_name.empty()) {
+          if (!store_->RenameFolder(user->id, folder_id, new_name, &err, parent_id)) {
+            return ErrorResponse(ErrorStatus(err), err);
+          }
+        }
+        if (body.contains("color") && body["color"].is_string()) {
+          if (!store_->SetFolderColor(user->id, folder_id, body["color"].get<std::string>(), &err)) {
+            return ErrorResponse(ErrorStatus(err), err);
+          }
         }
         return JsonResponse(200, {{"ok", true}});
       }

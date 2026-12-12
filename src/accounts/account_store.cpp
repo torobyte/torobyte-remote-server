@@ -521,6 +521,13 @@ void AccountStore::InitSchema() {
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN expiry_notified_7d INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN expiry_notified_1d INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE folders ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE folders ADD COLUMN color TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_,
+               "CREATE TABLE IF NOT EXISTS user_preferences ("
+               "user_id INTEGER PRIMARY KEY, "
+               "prefs_json TEXT NOT NULL DEFAULT '{}', "
+               "updated_at INTEGER NOT NULL DEFAULT 0);",
+               nullptr, nullptr, nullptr);
   PurgeExpiredChatLocked();
 }
 
@@ -1297,18 +1304,18 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
   {
     StmtGuard g;
     const char* sql = R"SQL(
-      SELECT id, parent_id, owner_user_id, username, display_name, name, owned, perm
+      SELECT id, parent_id, owner_user_id, username, display_name, name, color, owned, perm
       FROM (
         SELECT f.id AS id, f.parent_id AS parent_id, f.owner_user_id AS owner_user_id,
                u.username AS username, u.display_name AS display_name,
-               f.name AS name, 1 AS owned, 'owner' AS perm
+               f.name AS name, COALESCE(f.color, '') AS color, 1 AS owned, 'owner' AS perm
         FROM folders f
         JOIN users u ON u.id = f.owner_user_id
         WHERE f.owner_user_id = ?
         UNION ALL
         SELECT f.id AS id, f.parent_id AS parent_id, f.owner_user_id AS owner_user_id,
                u.username AS username, u.display_name AS display_name,
-               f.name AS name, 0 AS owned, fs.permission AS perm
+               f.name AS name, COALESCE(f.color, '') AS color, 0 AS owned, fs.permission AS perm
         FROM folder_shares fs
         JOIN folders f ON f.id = fs.folder_id
         JOIN users u ON u.id = f.owner_user_id
@@ -1330,8 +1337,9 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
       f.owner_username = ColumnText(g.stmt, 3);
       f.owner_display_name = ColumnText(g.stmt, 4);
       f.name = ColumnText(g.stmt, 5);
-      f.owned = sqlite3_column_int(g.stmt, 6) != 0;
-      f.permission = ColumnText(g.stmt, 7);
+      f.color = ColumnText(g.stmt, 6);
+      f.owned = sqlite3_column_int(g.stmt, 7) != 0;
+      f.permission = ColumnText(g.stmt, 8);
       folders.push_back(std::move(f));
     }
   }
@@ -1499,6 +1507,108 @@ bool AccountStore::RenameFolder(int64_t user_id, int64_t folder_id,
   sqlite3_bind_text(g.stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_int64(g.stmt, 2, NowSeconds());
   sqlite3_bind_int64(g.stmt, 3, folder_id);
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  return true;
+}
+
+bool AccountStore::SetFolderColor(int64_t user_id, int64_t folder_id,
+                                  const std::string& raw_color,
+                                  std::string* error) {
+  std::string color = Trim(raw_color);
+  if (color.size() > 16) color.resize(16);
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (!IsFolderOwnerLocked(user_id, folder_id)) {
+    if (error) *error = "forbidden";
+    return false;
+  }
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_, "UPDATE folders SET color = ?, updated_at = ? WHERE id = ?;", -1,
+          &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  sqlite3_bind_text(g.stmt, 1, color.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 2, NowSeconds());
+  sqlite3_bind_int64(g.stmt, 3, folder_id);
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  return true;
+}
+
+nlohmann::json AccountStore::GetUserPreferences(int64_t user_id) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  nlohmann::json prefs = {
+      {"show_wol", true},
+      {"privacy_custom_text", "Soporte técnico en curso — Torobyte"},
+      {"privacy_custom_image_name", ""},
+      {"privacy_custom_image_b64", ""},
+      {"call_bg_mode", 0},
+      {"call_bg_image_name", ""},
+      {"call_bg_image_b64", ""},
+  };
+  StmtGuard g;
+  if (sqlite3_prepare_v2(db_, "SELECT prefs_json FROM user_preferences WHERE user_id = ?;",
+                         -1, &g.stmt, nullptr) == SQLITE_OK) {
+    sqlite3_bind_int64(g.stmt, 1, user_id);
+    if (sqlite3_step(g.stmt) == SQLITE_ROW) {
+      const std::string raw = ColumnText(g.stmt, 0);
+      auto parsed = nlohmann::json::parse(raw, nullptr, false);
+      if (parsed.is_object()) {
+        for (auto it = parsed.begin(); it != parsed.end(); ++it) {
+          prefs[it.key()] = it.value();
+        }
+      }
+    }
+  }
+  return prefs;
+}
+
+bool AccountStore::SaveUserPreferences(int64_t user_id,
+                                       const nlohmann::json& patch,
+                                       std::string* error) {
+  if (!patch.is_object()) {
+    if (error) *error = "invalid_json";
+    return false;
+  }
+  auto current = GetUserPreferences(user_id);
+  static const char* kKeys[] = {
+      "show_wol",
+      "privacy_custom_text",
+      "privacy_custom_image_name",
+      "privacy_custom_image_b64",
+      "call_bg_mode",
+      "call_bg_image_name",
+      "call_bg_image_b64",
+  };
+  for (const char* k : kKeys) {
+    if (patch.contains(k)) {
+      if (patch[k].is_string() && patch[k].get<std::string>().size() > 6 * 1024 * 1024) {
+        if (error) *error = "image_too_large";
+        return false;
+      }
+      current[k] = patch[k];
+    }
+  }
+  const std::string serialized = current.dump();
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "INSERT INTO user_preferences(user_id, prefs_json, updated_at) VALUES(?, ?, ?) "
+          "ON CONFLICT(user_id) DO UPDATE SET prefs_json=excluded.prefs_json, updated_at=excluded.updated_at;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  sqlite3_bind_int64(g.stmt, 1, user_id);
+  sqlite3_bind_text(g.stmt, 2, serialized.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 3, NowSeconds());
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return false;

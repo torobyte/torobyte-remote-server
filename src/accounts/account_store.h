@@ -122,6 +122,7 @@ struct AccountFolder {
   std::string owner_username;
   std::string owner_display_name;
   std::string name;
+  std::string color;
   bool owned = false;
   std::string permission;  // "owner", "edit", or "view"
   std::vector<AccountFolderShare> shares;
@@ -444,7 +445,14 @@ class AccountStore {
   bool RenameFolder(int64_t user_id, int64_t folder_id,
                     const std::string& name, std::string* error,
                     int64_t parent_id = -1);
+  bool SetFolderColor(int64_t user_id, int64_t folder_id,
+                      const std::string& color, std::string* error);
   bool DeleteFolder(int64_t user_id, int64_t folder_id, std::string* error);
+
+  // Per-technician cloud preferences (privacy bg, call bg, show_wol, etc.)
+  nlohmann::json GetUserPreferences(int64_t user_id) const;
+  bool SaveUserPreferences(int64_t user_id, const nlohmann::json& patch,
+                           std::string* error);
 
   // Admin global inventory & support queue
   std::vector<AdminDeviceRow> ListAllDevicesForAdmin() const;

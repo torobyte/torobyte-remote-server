@@ -9,6 +9,7 @@
   let shareFolderId = 0;
   let searchQuery = "";
   let onlineOnly = false;
+  let showWol = true;
   let gridMode = false;
   let srProfile = null;
   let chatPeerId = "";
@@ -312,7 +313,7 @@
         const shareCount = (f.shares || []).length;
         btn.innerHTML = `
           <div class="fmain" style="min-width:0;">
-            <span class="fic">${depth > 0 ? SVG.subfolder : (isSr ? SVG.zap : SVG.building)}</span>
+            <span class="fic" ${f.color ? `style="color:${f.color};"` : ""}>${depth > 0 ? SVG.subfolder : (isSr ? SVG.zap : SVG.building)}</span>
             <div style="min-width:0;">
               <span class="fname"></span>
               ${shareCount ? `<span class="fsub">Compartida (${shareCount})</span>` : ""}
@@ -570,7 +571,7 @@
         actions.append(filesBtn);
       }
 
-      if (!isViewer && !d.online && d.telemetry && d.telemetry.mac_address) {
+      if (showWol && !isViewer && !d.online && d.telemetry && d.telemetry.mac_address) {
         const wolBtn = document.createElement("button");
         wolBtn.type = "button";
         wolBtn.className = "btn sm";
@@ -783,6 +784,11 @@
         showPortal();
       }
       folders = ab.folders || [];
+      if (typeof ab.show_wol === "boolean") {
+        showWol = ab.show_wol;
+        const wolChk = $("toggle-show-wol");
+        if (wolChk) wolChk.checked = showWol;
+      }
       technicians = users.users || [];
       render();
     } catch (e) {
@@ -793,6 +799,24 @@
   }
 
   // Event bindings
+  $("toggle-show-wol")?.addEventListener("change", async (e) => {
+    showWol = Boolean(e.target.checked);
+    render();
+    try {
+      await api("/api/account/preferences", {
+        method: "POST",
+        body: JSON.stringify({ show_wol: showWol }),
+      });
+      showPortalAlert(
+        showWol
+          ? "✓ Botón Wake-on-LAN activado (visible en Web y aplicaciones de escritorio)."
+          : "✓ Botón Wake-on-LAN oculto (aplicado en Web y aplicaciones de escritorio).",
+        "ok"
+      );
+    } catch (err) {
+      showPortalAlert(translateError(err.message));
+    }
+  });
   $("login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("login-submit").disabled = true;
