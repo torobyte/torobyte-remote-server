@@ -478,22 +478,12 @@
       const left = document.createElement("div");
       left.className = "dev-left";
       const tel = d.telemetry || null;
-      let telHtml = "";
-      if (tel) {
-        const ramPct = tel.ram_total_mb > 0 ? Math.round((tel.ram_used_mb / tel.ram_total_mb) * 100) : 0;
-        const diskPct = tel.disk_total_gb > 0 ? Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100) : 0;
-        const cleanVer = tel.app_version ? String(tel.app_version).replace(/^v+/i, "") : "";
-        telHtml = `<div class="dev-telemetry">
-          ${tel.os_name ? `<span class="tel-pill" title="Sistema operativo" style="display:inline-flex;align-items:center;gap:4px;">${osIconFor(tel.os_name)}${tel.os_name}</span>` : ""}
-          ${cleanVer ? `<span class="tel-pill">v${cleanVer}</span>` : ""}
-          <span class="tel-pill" title="Procesador (CPU)" style="display:inline-flex;align-items:center;gap:4px;">${SVG.cpu}${Math.round(tel.cpu_percent || 0)}%</span>
-          ${tel.ram_total_mb > 0 ? `<span class="tel-pill" title="Memoria RAM" style="display:inline-flex;align-items:center;gap:4px;">${SVG.ram}${ramPct}%</span>` : ""}
-          ${tel.disk_total_gb > 0 ? `<span class="tel-pill" title="Disco duro" style="display:inline-flex;align-items:center;gap:4px;">${SVG.disk}${diskPct}%</span>` : ""}
-        </div>`;
-      }
+      const osRaw = String(tel?.os_name || "").toLowerCase();
+      const osCls = osRaw.includes("win") ? "win" : (osRaw.includes("mac") || osRaw.includes("darwin") ? "mac" : "lin");
+      const osAvatarSvg = osIconFor(tel?.os_name || "Windows");
       left.innerHTML = `
         <button type="button" class="fav-star-btn" title="${d.is_favorite ? "Quitar de favoritos" : "Agregar a favoritos"}" style="background:none;border:none;cursor:pointer;display:inline-flex;align-items:center;padding:2px 4px;color:${d.is_favorite ? "#f59e0b" : "#94a3b8"};">${d.is_favorite ? SVG.starFill : SVG.star}</button>
-        <span class="status-dot ${d.online ? "online" : ""}"></span>
+        <span class="dev-os-avatar ${osCls}" title="${tel?.os_name || "Equipo"}">${osAvatarSvg}</span>
         <div class="dev-info">
           <div class="dev-title">
             <strong class="d-name"></strong>
@@ -502,16 +492,34 @@
           </div>
           <div class="dev-meta">
             <span>ID: ${formatId(d.device_id)}</span>
-            <span class="${d.online ? "is-online" : ""}">${d.online ? "● En línea" : "○ Desconectado"}</span>
-            ${d.has_password ? `<span class="has-pw">Clave guardada</span>` : ""}
+            <span class="meta-sep">·</span>
+            <span class="${d.online ? "is-online" : "is-offline"}">${d.online ? "● En línea" : "● Desconectado"}</span>
+            ${d.has_password ? `<span class="meta-sep">|</span><span class="has-pw">Clave guardada</span>` : ""}
           </div>
-          ${telHtml}
           ${d.notes ? `<div class="dev-notes"></div>` : ""}
         </div>
       `;
       left.querySelector(".d-name").textContent = d.name;
       if (selectedFolderId <= 0) left.querySelector(".d-folder").textContent = d.folder_name;
       if (d.notes) left.querySelector(".dev-notes").textContent = d.notes;
+
+      const telCol = document.createElement("div");
+      telCol.className = "dev-tel-col";
+      if (tel) {
+        const ramPct = tel.ram_total_mb > 0 ? Math.round((tel.ram_used_mb / tel.ram_total_mb) * 100) : 0;
+        const diskPct = tel.disk_total_gb > 0 ? Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100) : 0;
+        const cleanVer = tel.app_version ? String(tel.app_version).replace(/^v+/i, "") : "";
+        telCol.innerHTML = `
+          <div class="dev-tel-row">
+            ${tel.os_name ? `<span class="tel-pill os-pill ${osCls}">${osIconFor(tel.os_name)}<span>${tel.os_name}</span></span>` : ""}
+            ${cleanVer ? `<span class="tel-pill ver-pill">v${cleanVer}</span>` : ""}
+          </div>
+          <div class="dev-tel-row">
+            <span class="tel-pill" title="Procesador (CPU)">${SVG.cpu}<span>CPU <b>${Math.round(tel.cpu_percent || 0)}%</b></span></span>
+            ${tel.ram_total_mb > 0 ? `<span class="tel-pill" title="Memoria RAM">${SVG.ram}<span>RAM <b>${ramPct}%</b></span></span>` : ""}
+            ${tel.disk_total_gb > 0 ? `<span class="tel-pill" title="Disco duro">${SVG.disk}<span>Disco <b>${diskPct}%</b></span></span>` : ""}
+          </div>`;
+      }
       left.querySelector(".fav-star-btn").addEventListener("click", async () => {
         const nextFav = !d.is_favorite;
         for (const ff of folders) {
@@ -600,8 +608,8 @@
 
       const chatBtn = document.createElement("button");
       chatBtn.type = "button";
-      chatBtn.className = "btn sm";
-      chatBtn.innerHTML = `${SVG.chat}<span>Chat</span>`;
+      chatBtn.className = "btn sm icon-only";
+      chatBtn.innerHTML = SVG.chat;
       chatBtn.title = "Chat previo con historial de 15 días";
       chatBtn.addEventListener("click", () => openPreChatModal(d.device_id, d.name));
       actions.append(chatBtn);
@@ -691,7 +699,7 @@
         actions.append(editBtn, delBtn);
       }
 
-      card.append(left, actions);
+      card.append(left, telCol, actions);
       list.append(card);
     }
 

@@ -500,6 +500,145 @@
     }
     footer a { color: var(--primary); text-decoration: none; font-weight: 600; }
     footer a:hover { text-decoration: underline; }
+    /* Full Capabilities Showcase */
+    .showcase-wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 44px 24px 20px;
+    }
+    .showcase-head {
+      text-align: center;
+      max-width: 720px;
+      margin: 0 auto 30px;
+    }
+    .showcase-kicker {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #1d4ed8;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .showcase-head h2 {
+      font-size: clamp(24px, 3vw, 32px);
+      font-weight: 800;
+      color: #0b224b;
+      margin-bottom: 10px;
+      letter-spacing: -0.4px;
+    }
+    .showcase-head p {
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .cap-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    @media (max-width: 960px) {
+      .cap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .cap-grid { grid-template-columns: 1fr; }
+    }
+    .cap-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .cap-card:hover {
+      transform: translateY(-3px);
+      border-color: #93c5fd;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+    }
+    .cap-ic {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+    }
+    .cap-ic.blue { background: linear-gradient(135deg, #1d4ed8, #0ea5e9); }
+    .cap-ic.emerald { background: linear-gradient(135deg, #047857, #10b981); }
+    .cap-ic.purple { background: linear-gradient(135deg, #6d28d9, #8b5cf6); }
+    .cap-ic.amber { background: linear-gradient(135deg, #b45309, #f59e0b); }
+    .cap-ic.cyan { background: linear-gradient(135deg, #0369a1, #06b6d4); }
+    .cap-ic.navy { background: linear-gradient(135deg, #0b224b, #1d4ed8); }
+    .cap-ic svg { width: 20px; height: 20px; }
+    .cap-card h3 { font-size: 16px; font-weight: 800; color: #0f172a; }
+    .cap-card p { font-size: 13.5px; color: var(--muted); line-height: 1.55; }
+    .cap-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 6px; }
+    .cap-tags span {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      color: #334155;
+      border: 1px solid #e2e8f0;
+    }
+
+    .cta-banner {
+      max-width: 1120px;
+      margin: 26px auto 48px;
+      padding: 0 24px;
+    }
+    .cta-inner {
+      background: linear-gradient(120deg, #071636 0%, #0d2b6b 55%, #0284c7 100%);
+      border-radius: 20px;
+      padding: 32px 34px;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+      box-shadow: 0 16px 36px rgba(7, 22, 54, 0.22);
+    }
+    .cta-inner h3 { font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+    .cta-inner p { font-size: 14px; color: rgba(255, 255, 255, 0.85); max-width: 580px; }
+    .cta-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-white {
+      background: #ffffff;
+      color: #0b224b;
+      border: none;
+      padding: 11px 20px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn-white:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18); }
+    .btn-ghost-white {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      padding: 11px 20px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-ghost-white:hover { background: rgba(255, 255, 255, 0.22); }
   </style>
 </head>
 <body>
@@ -765,6 +904,83 @@
             <strong>Soporte técnico</strong>
             <span>Asistencia especializada con chat y videollamada integrados.</span>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="showcase-wrap" id="funciones">
+      <div class="showcase-head">
+        <span class="showcase-kicker">Plataforma integral de soporte TI</span>
+        <h2>Todo lo que tu equipo técnico necesita en un solo lugar</h2>
+        <p>Diseñado para empresas de soporte, administradores de servidores y técnicos independientes que requieren velocidad, seguridad y herramientas profesionales sin fricción.</p>
+      </div>
+
+      <div class="cap-grid">
+        <article class="cap-card">
+          <div class="cap-ic blue">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
+          <h3>Control Remoto Fluido + VPS y RDP</h3>
+          <p>Conexiones de baja latencia a 30–144 FPS, acceso desatendido a servidores Windows Server (incluyendo sesiones activas de Terminal Server / RDP), cambio dinámico de resolución en pantallas físicas o virtuales y reconexión automática ante cortes.</p>
+          <div class="cap-tags"><span>Windows &amp; macOS</span><span>Linux &amp; Móvil</span><span>Sesiones RDP</span><span>Acceso Web Popup</span></div>
+        </article>
+
+        <article class="cap-card">
+          <div class="cap-ic emerald">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3>Seguridad Avanzada y Pantalla de Privacidad</h3>
+          <p>Cifrado TLS y DTLS/SRTP de extremo a extremo, autenticación 2FA (TOTP), bloqueo de entrada exclusivo para el usuario local y Modo Cortina en Windows y macOS con texto e imagen corporativa sincronizados en la nube.</p>
+          <div class="cap-tags"><span>Cifrado E2E</span><span>2FA TOTP</span><span>Modo Cortina</span><span>Bloqueo local</span></div>
+        </article>
+
+        <article class="cap-card">
+          <div class="cap-ic cyan">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          </div>
+          <h3>Centro de Diagnóstico y Mantención en 1 Clic</h3>
+          <p>Monitoreo en tiempo real de CPU, RAM, Disco, red y procesos. Ejecuta comandos PowerShell, CMD o Bash y tu biblioteca de scripts (o mantención completa automática) en segundo plano sin interrumpir al usuario.</p>
+          <div class="cap-tags"><span>Telemetría en vivo</span><span>Scripts en lote</span><span>Mantención 1 clic</span><span>Sin tomar pantalla</span></div>
+        </article>
+
+        <article class="cap-card">
+          <div class="cap-ic amber">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <h3>Explorador de Archivos (2 GB) y Wake-on-LAN</h3>
+          <p>Sube o descarga archivos de hasta 2 GB por bloques con barra de progreso en tiempo real (MB/s y tiempo restante) sin abrir escritorio remoto, y enciende equipos apagados mediante Wake-on-LAN usando otro PC en línea como puente.</p>
+          <div class="cap-tags"><span>Hasta 2 GB</span><span>Segundo plano</span><span>Wake-on-LAN</span><span>Progreso en vivo</span></div>
+        </article>
+
+        <article class="cap-card">
+          <div class="cap-ic purple">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          </div>
+          <h3>Chat de 15 Días, Videollamadas HD e Impresión</h3>
+          <p>Chatea con tu cliente antes de conectarte con historial persistente de 15 días, inicia videollamadas HD con desenfoque IA o fondo personalizado sincronizado, e imprime documentos remotos directo en tu impresora local.</p>
+          <div class="cap-tags"><span>Chat 15 días</span><span>Fondos IA</span><span>Impresora Remota</span><span>Audio/Video HD</span></div>
+        </article>
+
+        <article class="cap-card">
+          <div class="cap-ic navy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <h3>Soporte Rápido Portable y Plataforma Comercial</h3>
+          <p>Genera enlaces personalizados de Soporte Rápido portable con cola de atención y encuesta de satisfacción (CSAT), organiza empresas con subcarpetas de colores y drag &amp; drop, y gestiona Marca Blanca, licencias, respaldos y migración en caliente.</p>
+          <div class="cap-tags"><span>Soporte Rápido</span><span>Encuesta CSAT</span><span>White-Label</span><span>Migración en caliente</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="cta-banner">
+      <div class="cta-inner">
+        <div>
+          <h3>¿Eres técnico o empresa de soporte TI?</h3>
+          <p>Accede a tu Portal Técnico para administrar empresas, carpetas compartidas, diagnósticos en vivo, scripts en 1 clic, reportes de sesiones y enlaces de Soporte Rápido.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn-white" href="/portal">Abrir Portal Técnico</a>
+          <a class="btn-ghost-white" href="#descargas">Descargar aplicaciones</a>
         </div>
       </div>
     </section>
