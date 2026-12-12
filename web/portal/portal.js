@@ -679,14 +679,16 @@
       if (d.canEdit && !isViewer) {
         const editBtn = document.createElement("button");
         editBtn.type = "button";
-        editBtn.className = "btn sm";
-        editBtn.innerHTML = `${SVG.edit}<span>Editar</span>`;
+        editBtn.className = "btn sm icon-only";
+        editBtn.innerHTML = SVG.edit;
+        editBtn.title = "Editar equipo";
         editBtn.addEventListener("click", () => openEditDeviceModal(d));
 
         const delBtn = document.createElement("button");
         delBtn.type = "button";
-        delBtn.className = "btn danger-outline sm";
-        delBtn.innerHTML = `${SVG.trash}<span>Eliminar</span>`;
+        delBtn.className = "btn danger-outline sm icon-only";
+        delBtn.innerHTML = SVG.trash;
+        delBtn.title = "Eliminar equipo";
         delBtn.addEventListener("click", async () => {
           if (!window.confirm(`¿Eliminar el equipo «${d.name}»?`)) return;
           try {
@@ -1444,45 +1446,50 @@
   });
 
   // ==================== DIAGNOSTICS & HEADLESS ACTIONS MODAL ====================
+  function renderDiagKpisAndVisuals(tel, online) {
+    const metricsEl = $("diag-metrics");
+    if (!metricsEl) return;
+    if (!tel) {
+      metricsEl.innerHTML = `<div style="grid-column:1/-1;color:#64748b;font-size:12.5px;padding:10px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;">Sin telemetría recibida aún. Estado de red: <strong>${online ? "En línea" : "Desconectado"}</strong>.</div>`;
+      return;
+    }
+    const ramPct = tel.ram_total_mb > 0 ? Math.min(100, Math.round((tel.ram_used_mb / tel.ram_total_mb) * 100)) : 0;
+    const diskPct = tel.disk_total_gb > 0 ? Math.min(100, Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100)) : 0;
+    const cpuPct = Math.min(100, Math.round(tel.cpu_percent || 0));
+    const upH = Math.floor((tel.uptime_seconds || 0) / 3600);
+    const upM = Math.floor(((tel.uptime_seconds || 0) % 3600) / 60);
+    metricsEl.innerHTML = `
+      <div class="dmet"><div class="dmet-head">${SVG.cpu}<small>CPU</small></div><strong>${cpuPct}%</strong><div class="dbar"><span style="width:${cpuPct}%"></span></div></div>
+      <div class="dmet"><div class="dmet-head">${SVG.ram}<small>RAM</small></div><strong>${(tel.ram_used_mb / 1024).toFixed(1)} / ${(tel.ram_total_mb / 1024).toFixed(1)} GB (${ramPct}%)</strong><div class="dbar"><span style="width:${ramPct}%"></span></div></div>
+      <div class="dmet"><div class="dmet-head">${SVG.disk}<small>Disco</small></div><strong>${Number(tel.disk_used_gb || 0).toFixed(0)} / ${Number(tel.disk_total_gb || 0).toFixed(0)} GB (${diskPct}%)</strong><div class="dbar"><span style="width:${diskPct}%"></span></div></div>
+      <div class="dmet"><div class="dmet-head">${osIconFor(tel.os_name)}<small>Sistema / Agente</small></div><strong>${tel.os_name || "—"} ${tel.os_version || ""}</strong><div class="dmet-sub">App v${String(tel.app_version || "—").replace(/^v+/i, "")} · Uptime ${upH}h ${upM}m</div></div>
+      <div class="dmet"><div class="dmet-head"><small>Usuario / Host</small></div><strong>${tel.hostname || "—"}</strong><div class="dmet-sub">${tel.logged_user || "—"} · IP ${tel.ip_local || "—"}</div></div>
+    `;
+    const vStor = $("diag-v-storage");
+    if (vStor) {
+      vStor.innerHTML = `
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>Uso del disco</span><strong>${Number(tel.disk_used_gb || 0).toFixed(0)} / ${Number(tel.disk_total_gb || 0).toFixed(0)} GB (${diskPct}%)</strong></div>
+        <div class="dbar" style="margin-bottom:10px;"><span style="width:${diskPct}%"></span></div>
+        <div style="font-size:12px;color:var(--muted);">Usa <strong>Mantención completa (1 clic)</strong> para limpiar temporales, cachés y DNS.</div>
+      `;
+    }
+    const vNet = $("diag-v-network");
+    if (vNet) {
+      vNet.innerHTML = `
+        <div class="diag-net-grid">
+          <div><small>IP local</small><strong>${tel.ip_local || "—"}</strong></div>
+          <div><small>MAC / WoL</small><strong>${tel.mac_address || "—"}</strong></div>
+        </div>
+      `;
+    }
+  }
+
   async function refreshDiagnostics() {
     if (!diagDeviceId) return;
     try {
       const data = await api(`/api/account/devices/${diagDeviceId}/diagnostics`);
       const tel = data.telemetry;
-      const metricsEl = $("diag-metrics");
-      if (!tel) {
-        metricsEl.innerHTML = `<div style="grid-column:1/-1;color:#64748b;font-size:12.5px;padding:10px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;">Sin telemetría recibida aún (requiere Torobyte Remoto v2.3.0+ en el equipo remoto). Estado de red: <strong>${data.online ? "En línea" : "Desconectado"}</strong>.</div>`;
-      } else {
-        const ramPct = tel.ram_total_mb > 0 ? Math.min(100, Math.round((tel.ram_used_mb / tel.ram_total_mb) * 100)) : 0;
-        const diskPct = tel.disk_total_gb > 0 ? Math.min(100, Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100)) : 0;
-        const cpuPct = Math.min(100, Math.round(tel.cpu_percent || 0));
-        const upH = Math.floor((tel.uptime_seconds || 0) / 3600);
-        const upM = Math.floor(((tel.uptime_seconds || 0) % 3600) / 60);
-        metricsEl.innerHTML = `
-          <div class="dmet"><div class="dmet-head">${SVG.cpu}<small>CPU</small></div><strong>${cpuPct}%</strong><div class="dbar"><span style="width:${cpuPct}%"></span></div></div>
-          <div class="dmet"><div class="dmet-head">${SVG.ram}<small>RAM</small></div><strong>${(tel.ram_used_mb / 1024).toFixed(1)} / ${(tel.ram_total_mb / 1024).toFixed(1)} GB (${ramPct}%)</strong><div class="dbar"><span style="width:${ramPct}%"></span></div></div>
-          <div class="dmet"><div class="dmet-head">${SVG.disk}<small>Disco</small></div><strong>${Number(tel.disk_used_gb || 0).toFixed(0)} / ${Number(tel.disk_total_gb || 0).toFixed(0)} GB (${diskPct}%)</strong><div class="dbar"><span style="width:${diskPct}%"></span></div></div>
-          <div class="dmet"><div class="dmet-head">${osIconFor(tel.os_name)}<small>Sistema / Agente</small></div><strong>${tel.os_name || "—"} ${tel.os_version || ""}</strong><div class="dmet-sub">App v${String(tel.app_version || "—").replace(/^v+/i, "")} · Uptime ${upH}h ${upM}m</div></div>
-          <div class="dmet"><div class="dmet-head"><small>Usuario / Host</small></div><strong>${tel.hostname || "—"}</strong><div class="dmet-sub">${tel.logged_user || "—"} · IP ${tel.ip_local || "—"}</div></div>
-        `;
-        const vStor = $("diag-v-storage");
-        if (vStor) {
-          vStor.innerHTML = `
-            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>Uso del disco</span><strong>${Number(tel.disk_used_gb || 0).toFixed(0)} / ${Number(tel.disk_total_gb || 0).toFixed(0)} GB (${diskPct}%)</strong></div>
-            <div class="dbar" style="margin-bottom:10px;"><span style="width:${diskPct}%"></span></div>
-            <div style="font-size:12px;color:var(--muted);">Usa <strong>Mantención completa (1 clic)</strong> para limpiar temporales, cachés y DNS.</div>
-          `;
-        }
-        const vNet = $("diag-v-network");
-        if (vNet) {
-          vNet.innerHTML = `
-            <div class="diag-net-grid">
-              <div><small>IP local</small><strong>${tel.ip_local || "—"}</strong></div>
-              <div><small>MAC / WoL</small><strong>${tel.mac_address || "—"}</strong></div>
-            </div>
-          `;
-        }
-      }
+      renderDiagKpisAndVisuals(tel, data.online);
       const listEl = $("diag-cmd-list");
       listEl.replaceChildren();
       const histEl = $("diag-history-cards");
@@ -1536,9 +1543,18 @@
   function openDiagnosticsModal(deviceId, name) {
     diagDeviceId = String(deviceId || "").replace(/\D/g, "");
     diagDeviceName = name || formatId(diagDeviceId);
-    $("diag-title").textContent = `🩺 Diagnóstico · ${diagDeviceName}`;
+    $("diag-title").textContent = `Diagnóstico · ${diagDeviceName}`;
     $("diag-subtitle").textContent = `ID ${formatId(diagDeviceId)} · Telemetría en vivo y acciones remotas`;
     $("diag-alert").className = "alert hidden";
+    // Immediately render cached KPI cards (0ms instant display before live fetch returns)
+    let cachedDev = null;
+    for (const f of folders) {
+      for (const dd of f.devices || []) {
+        if (String(dd.device_id || "").replace(/\D/g, "") === diagDeviceId) { cachedDev = dd; break; }
+      }
+      if (cachedDev) break;
+    }
+    if (cachedDev) renderDiagKpisAndVisuals(cachedDev.telemetry || null, Boolean(cachedDev.online));
     const isViewer = session?.user?.role === "viewer";
     $("diag-actions-bar").classList.toggle("hidden", isViewer);
     $("form-diag-shell").classList.toggle("hidden", isViewer);

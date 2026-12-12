@@ -1162,12 +1162,13 @@ body.dark-theme .tel-pill { color: #cbd5e1; }
 }
 .diag-exec-header {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 14px;
-  padding: 14px 20px;
-  background: linear-gradient(90deg, #0b224b 0%, #1565c0 48%, #f8fafc 48.2%, #f8fafc 100%);
+  padding: 0 18px 0 0;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-height: 58px;
 }
 .diag-exec-brand {
   display: flex;
@@ -1176,13 +1177,23 @@ body.dark-theme .tel-pill { color: #cbd5e1; }
   color: #ffffff;
   font-weight: 800;
   font-size: 15px;
-  min-width: 175px;
+  padding: 12px 34px 12px 18px;
+  background: linear-gradient(125deg, #071636 0%, #0d2b6b 55%, #1565c0 100%);
+  clip-path: polygon(0 0, 100% 0, 89% 100%, 0 100%);
+  flex-shrink: 0;
 }
 .diag-brand-logo { width: 26px; height: 26px; object-fit: contain; }
-.diag-exec-title-wrap { flex: 1; min-width: 220px; }
-.diag-exec-title-wrap h3 { margin: 0; font-size: 16px; color: #0f172a; }
-.diag-exec-title-wrap small { color: #64748b; font-size: 12px; }
-.diag-exec-hbtns { display: flex; gap: 6px; margin-left: auto; }
+.diag-exec-title-wrap {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 0;
+}
+.diag-exec-title-wrap h3 { margin: 0; font-size: 15.5px; font-weight: 800; color: var(--text); }
+.diag-exec-title-wrap small { color: var(--muted); font-size: 12px; }
+.diag-exec-hbtns { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .diag-kpi-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
@@ -1399,6 +1410,12 @@ body.dark-theme .tel-pill { color: #cbd5e1; }
   color: #ffffff !important;
   line-height: 1.1;
 }
+.portal-kpis .pkpi-sr strong {
+  font-size: 17px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .portal-kpis .pkpi-ic-box {
   width: 48px !important;
   height: 48px !important;
@@ -1450,6 +1467,20 @@ body.dark-theme .tel-pill { color: #cbd5e1; }
     grid-template-columns: 1fr !important;
     gap: 10px !important;
   }
+}
+/* Grid View override: keep vertical stacked cards cleanly inside each grid cell */
+.device-list.grid-view .device-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  overflow: hidden;
+}
+.device-list.grid-view .device-card .dev-actions {
+  justify-content: flex-start !important;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 .dev-os-avatar {
   width: 38px;
