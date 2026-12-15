@@ -1176,8 +1176,7 @@ AdminHttpResponse AdminController::HandleAccounts(
   if (!auth_->ValidateCsrf(token, request.csrf_token)) {
     return ErrorResponse(403, "invalid_csrf");
   }
-  if (request.content_type != "application/json" &&
-      request.content_type != "application/json; charset=utf-8") {
+  if (request.content_type.rfind("application/json", 0) != 0) {
     return ErrorResponse(415, "json_required");
   }
 
@@ -1364,8 +1363,7 @@ AdminHttpResponse AdminController::HandleBranding(
   if (!auth_->ValidateCsrf(token, request.csrf_token)) {
     return ErrorResponse(403, "invalid_csrf");
   }
-  if (request.content_type != "application/json" &&
-      request.content_type != "application/json; charset=utf-8") {
+  if (request.content_type.rfind("application/json", 0) != 0) {
     return ErrorResponse(415, "json_required");
   }
   auto body = nlohmann::json::parse(request.body, nullptr, false);
@@ -1426,8 +1424,7 @@ AdminHttpResponse AdminController::HandleAdminChangePassword(
   if (!auth_->ValidateCsrf(token, request.csrf_token)) {
     return ErrorResponse(403, "invalid_csrf");
   }
-  if (request.content_type != "application/json" &&
-      request.content_type != "application/json; charset=utf-8") {
+  if (request.content_type.rfind("application/json", 0) != 0) {
     return ErrorResponse(415, "json_required");
   }
   auto body = nlohmann::json::parse(request.body, nullptr, false);
@@ -1496,8 +1493,7 @@ AdminHttpResponse AdminController::HandleBackups(
   if (!auth_->ValidateCsrf(token, request.csrf_token)) {
     return ErrorResponse(403, "invalid_csrf");
   }
-  if (request.content_type != "application/json" &&
-      request.content_type != "application/json; charset=utf-8") {
+  if (request.content_type.rfind("application/json", 0) != 0) {
     return ErrorResponse(415, "json_required");
   }
 
@@ -1717,8 +1713,7 @@ AdminHttpResponse AdminController::HandleAlerts(
   if (!auth_->ValidateCsrf(token, request.csrf_token)) {
     return ErrorResponse(403, "invalid_csrf");
   }
-  if (request.content_type != "application/json" &&
-      request.content_type != "application/json; charset=utf-8") {
+  if (request.content_type.rfind("application/json", 0) != 0) {
     return ErrorResponse(415, "json_required");
   }
 
@@ -1813,8 +1808,7 @@ AdminHttpResponse AdminController::HandlePayments(
   if (!auth_->ValidateCsrf(token, request.csrf_token)) {
     return ErrorResponse(403, "invalid_csrf");
   }
-  if (request.content_type != "application/json" &&
-      request.content_type != "application/json; charset=utf-8") {
+  if (request.content_type.rfind("application/json", 0) != 0) {
     return ErrorResponse(415, "json_required");
   }
   auto body = nlohmann::json::parse(request.body, nullptr, false);
@@ -2008,8 +2002,7 @@ AdminHttpResponse AdminController::HandleMigration(
                               {"restarting", true}});
   }
 
-  if (request.content_type != "application/json" &&
-      request.content_type != "application/json; charset=utf-8") {
+  if (request.content_type.rfind("application/json", 0) != 0) {
     return ErrorResponse(415, "json_required");
   }
   auto body = nlohmann::json::parse(request.body, nullptr, false);
@@ -2177,8 +2170,7 @@ AdminHttpResponse AdminController::HandleHostOps(
   if (!auth_->ValidateCsrf(token, request.csrf_token)) {
     return ErrorResponse(403, "invalid_csrf");
   }
-  if (request.content_type != "application/json" &&
-      request.content_type != "application/json; charset=utf-8") {
+  if (request.content_type.rfind("application/json", 0) != 0) {
     return ErrorResponse(415, "json_required");
   }
   auto body = nlohmann::json::parse(request.body, nullptr, false);

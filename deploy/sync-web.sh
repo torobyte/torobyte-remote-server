@@ -221,6 +221,26 @@ ok "Nginx recargado correctamente."
 
 # 3. Crear comando de actualización 1-clic en /opt/torobyte-server/actualizar.sh
 mkdir -p "${INSTALL_DIR}" /var/www/certbot /var/lib/crossdesk-updater/control/requests
+chmod 0755 /var/lib/crossdesk-updater /var/lib/crossdesk-updater/control
+chmod 0777 /var/lib/crossdesk-updater/control/requests
+# Asegurar que docker-compose monte el directorio de control del agente en línea
+for CF in "${INSTALL_DIR}/compose.yaml" "${INSTALL_DIR}/docker-compose.yml"; do
+  if [[ -f "${CF}" ]] && ! grep -q "/run/crossdesk-update" "${CF}"; then
+    python3 - "${CF}" <<'PYEOF' || true
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+if "/run/crossdesk-update" not in txt and "volumes:" in txt:
+    txt = txt.replace(
+        "volumes:\n",
+        "volumes:\n      - /var/lib/crossdesk-updater/control:/run/crossdesk-update:ro\n      - /var/lib/crossdesk-updater/control/requests:/run/crossdesk-update/requests:rw\n",
+        1,
+    )
+    open(p, "w", encoding="utf-8").write(txt)
+PYEOF
+    (cd "${INSTALL_DIR}" && docker compose up -d crossdesk-server) || true
+  fi
+done
 cat > "${INSTALL_DIR}/actualizar.sh" <<'UPD_EOF'
 #!/usr/bin/env bash
 set -euo pipefail

@@ -88,6 +88,7 @@
             <button id="btn-upgrade-plan" type="button" class="top-chip" title="Planes y facturación"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg></button>
             <button id="btn-2fa" type="button" class="top-chip text-chip" title="Autenticación en dos pasos"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>2FA</span></button>
             <button id="btn-soporte-rapido" type="button" class="top-chip text-chip sr-chip" title="Configurar enlace de Soporte Rápido"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Soporte Rápido</span></button>
+            <button id="btn-portal-settings" type="button" class="top-chip text-chip" title="Configuración y Pantalla de Privacidad (sincronizado en tiempo real)"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Configuración</span></button>
             <button id="btn-refresh" type="button" class="top-chip" title="Actualizar lista"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
             <button id="btn-change-pw" type="button" class="top-chip" title="Cambiar contraseña"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></button>
             <button id="portal-theme-toggle" type="button" class="top-chip" title="Modo claro / oscuro" aria-label="Cambiar tema"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
@@ -628,6 +629,96 @@
     </div>
   </div>
 
-  <script src="/portal/portal.js?v=7"></script>
+  <!-- Modal: Synced Technician Settings & Live Privacy Screen -->
+  <div id="modal-portal-settings" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:780px;width:95vw;max-height:90vh;overflow:auto;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+        <div>
+          <h3 style="margin:0;">⚙️ Configuración sincronizada — Pantalla de Privacidad</h3>
+          <small style="color:var(--muted);">Cada cambio se guarda en tu cuenta y se sincroniza automáticamente en tiempo real con la app de escritorio y sesiones remotas activas.</small>
+        </div>
+        <button type="button" class="btn sm" data-close="modal-portal-settings">✕</button>
+      </div>
+      <div id="ps-alert" class="alert hidden" style="margin-bottom:10px;"></div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start;">
+        <!-- Left column: Real-time controls -->
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2,rgba(148,163,184,0.06));display:flex;flex-direction:column;gap:8px;">
+            <strong style="font-size:13px;">Comportamiento de privacidad</strong>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
+              <span>Activar privacidad automáticamente al conectar</span>
+              <input id="ps-on-connect" type="checkbox">
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
+              <span>Modo de pantalla</span>
+              <select id="ps-mode" style="padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface,#fff);color:var(--text,#0f172a);font-size:12px;">
+                <option value="0">Personalizada (imagen / texto)</option>
+                <option value="1">Pantalla negra</option>
+              </select>
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
+              <span>Mostrar texto en pantalla</span>
+              <input id="ps-show-text" type="checkbox">
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
+              <span>Mostrar imagen de fondo</span>
+              <input id="ps-show-image" type="checkbox">
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
+              <span>Mostrar contador de tiempo</span>
+              <input id="ps-show-timer" type="checkbox">
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
+              <span>Permitir desbloqueo local al usuario</span>
+              <input id="ps-local-unlock" type="checkbox">
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
+              <span>Bloquear PC remoto al desconectar</span>
+              <input id="ps-lock-disconnect" type="checkbox">
+            </label>
+          </div>
+
+          <div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2,rgba(148,163,184,0.06));display:flex;flex-direction:column;gap:8px;">
+            <strong style="font-size:13px;">Texto en pantalla de privacidad</strong>
+            <div style="display:flex;gap:6px;">
+              <input id="ps-custom-text" type="text" placeholder="Soporte técnico en curso — Torobyte" style="flex:1;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface,#fff);color:var(--text,#0f172a);font-size:12.5px;">
+              <button id="ps-save-text-btn" type="button" class="btn primary sm">Aplicar</button>
+            </div>
+          </div>
+
+          <div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2,rgba(148,163,184,0.06));display:flex;flex-direction:column;gap:8px;">
+            <strong style="font-size:13px;">Imagen de fondo en línea</strong>
+            <div style="font-size:11.5px;color:var(--muted);">Archivo actual: <strong id="ps-image-name">Ninguna</strong></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <label class="btn primary sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                Subir imagen de fondo
+                <input id="ps-image-file" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;">
+              </label>
+              <button id="ps-clear-image-btn" type="button" class="btn danger-outline sm">Quitar imagen</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right column: Live Monitor Preview -->
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <strong style="font-size:13px;">Vista previa en vivo (pantalla remota)</strong>
+          <div id="ps-preview-screen" style="position:relative;width:100%;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:#071734;border:2px solid #0284c7;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px;box-sizing:border-box;">
+            <img id="ps-preview-bg" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;z-index:0;">
+            <div id="ps-preview-scrim" style="position:absolute;inset:0;background:rgba(7,23,52,0.45);display:none;z-index:1;"></div>
+            <div id="ps-preview-timer" style="position:absolute;top:10px;right:12px;z-index:2;background:rgba(7,23,52,0.82);color:#7dd3fc;border:1px solid rgba(56,189,248,0.45);border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;">⏱ 00:05:42</div>
+            <div id="ps-preview-text" style="position:relative;z-index:2;color:#ffffff;font-size:15px;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,0.75);max-width:90%;">Soporte técnico en curso — Torobyte</div>
+            <div id="ps-preview-unlock" style="position:relative;z-index:2;margin-top:10px;color:#cbd5e1;font-size:11px;background:rgba(15,23,42,0.7);padding:4px 10px;border-radius:6px;">Para desactivar la pantalla de privacidad, pulsa Ctrl + Alt + Shift + F12</div>
+            <div id="ps-preview-black-lbl" style="position:relative;z-index:2;color:#475569;font-size:12px;display:none;">Pantalla completamente negra</div>
+          </div>
+          <small style="color:var(--muted);line-height:1.45;">
+            La imagen y los interruptores se guardan en la nube de tu cuenta técnica. Cuando la app de escritorio está conectada, sincroniza automáticamente cualquier cambio en pocos segundos y lo aplica en vivo a las sesiones activas.
+          </small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/portal/portal.js?v=8"></script>
 </body>
 </html>

@@ -4815,12 +4815,13 @@
     let hostOpsPollTimer = null;
 
     async function loadHostOpsStatus() {
-      if (currentPage !== 'resources') return;
       try {
         const res = await accountRequest('/api/admin/ops');
         const badge = document.getElementById('host-ops-agent-badge');
         const hint = document.getElementById('host-ops-offline-hint');
         const updBtn = document.getElementById('host-ops-update-btn');
+        const hdrUpdBtn = document.getElementById('header-server-update-btn');
+        const hdrUpdLbl = document.getElementById('header-server-update-label');
         const sslBtn = document.getElementById('host-ops-ssl-btn');
         const netBtn = document.getElementById('host-ops-net-btn');
         const domInput = document.getElementById('host-ops-ssl-domain');
@@ -4832,6 +4833,18 @@
         const st = res.status || {};
         const busy = !!res.pending || st.phase === 'running';
 
+        if (hdrUpdBtn) {
+          hdrUpdBtn.classList.remove('hidden');
+          hdrUpdBtn.disabled = busy;
+          if (hdrUpdLbl) {
+            hdrUpdLbl.textContent = busy
+              ? 'Actualizando servidor…'
+              : (online ? 'Actualizar servidor' : 'Activar actualización');
+          }
+          hdrUpdBtn.title = online
+            ? 'Descargar última versión del servidor y portal web en línea'
+            : 'Agente en línea desconectado — haz clic para ver el comando de activación';
+        }
         if (badge) {
           badge.textContent = online ? (busy ? 'Ejecutando tarea...' : 'Agente en línea') : 'Agente desconectado';
           badge.className = 'badge ' + (online ? (busy ? 'badge-info' : 'badge-success') : 'badge-danger');
@@ -4881,7 +4894,12 @@
 
     document.getElementById('host-ops-refresh-btn')?.addEventListener('click', loadHostOpsStatus);
 
-    document.getElementById('host-ops-update-btn')?.addEventListener('click', async () => {
+    async function triggerOnlineServerUpdate() {
+      const check = await accountRequest('/api/admin/ops').catch(() => null);
+      if (check && !check.agent_online) {
+        alert('El agente de actualización en línea no está activo en este VPS.\n\nEjecuta una sola vez en tu servidor:\ncurl -fsSL https://raw.githubusercontent.com/torobyte/torobyte-remote-server/main/deploy/sync-web.sh | sudo bash');
+        return;
+      }
       if (!confirm('¿Actualizar ahora el servidor backend y el portal web a la última versión publicada?\n\nEl panel se reconectará automáticamente en unos segundos.')) return;
       setMessage('host-ops-error-msg', '');
       setMessage('host-ops-status-msg', 'Enviando orden de actualización en línea...');
@@ -4893,12 +4911,19 @@
           body: JSON.stringify({action: 'update_server'})
         });
         setMessage('host-ops-status-msg', '⟳ Actualización en curso... Descargando imágenes y reiniciando servicios.');
+        const hdrUpdLbl = document.getElementById('header-server-update-label');
+        if (hdrUpdLbl) hdrUpdLbl.textContent = 'Actualizando servidor…';
         if (!hostOpsPollTimer) hostOpsPollTimer = setInterval(loadHostOpsStatus, 3000);
       } catch (err) {
+        const msg = 'No se pudo iniciar la actualización: ' + (err.message || 'error');
         setMessage('host-ops-status-msg', '');
-        setMessage('host-ops-error-msg', 'No se pudo iniciar la actualización: ' + (err.message || 'error'));
+        setMessage('host-ops-error-msg', msg);
+        if (currentPage !== 'resources') alert(msg);
       }
-    });
+    }
+
+    document.getElementById('host-ops-update-btn')?.addEventListener('click', triggerOnlineServerUpdate);
+    document.getElementById('header-server-update-btn')?.addEventListener('click', triggerOnlineServerUpdate);
 
     document.getElementById('host-ops-ssl-form')?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
@@ -4960,6 +4985,6 @@
     checkSession().then((ok) => {
       if (ok) {
         showDashboard();
-        if (currentPage === 'resources') loadHostOpsStatus();
+        loadHostOpsStatus();
       } else showLogin('');
     }).catch(() => showLogin(''));

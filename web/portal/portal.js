@@ -2245,6 +2245,176 @@
     if (session && !document.hidden) loadSupportQueue(false);
   }, 15000);
 
+  // =========================================================================
+  // Synced Technician Settings & Live Privacy Screen Controller
+  // =========================================================================
+  let portalPrefs = {
+    privacy_on_connect: false,
+    privacy_mode: 0,
+    privacy_show_text: true,
+    privacy_show_image: true,
+    privacy_show_timer: true,
+    privacy_local_unlock: false,
+    lock_on_disconnect: false,
+    privacy_custom_text: "",
+    privacy_custom_image_name: "",
+    privacy_custom_image_b64: "",
+  };
+
+  function showPsAlert(msg, kind = "ok") {
+    const el = $("ps-alert");
+    if (!el) return;
+    if (!msg) { el.classList.add("hidden"); return; }
+    el.textContent = msg;
+    el.className = "alert " + (kind === "error" ? "error" : "ok");
+    el.classList.remove("hidden");
+  }
+
+  function renderPrivacyPreview() {
+    const black = Number(portalPrefs.privacy_mode) === 1;
+    const scr = $("ps-preview-screen");
+    const bg = $("ps-preview-bg");
+    const scrim = $("ps-preview-scrim");
+    const txt = $("ps-preview-text");
+    const tmr = $("ps-preview-timer");
+    const unl = $("ps-preview-unlock");
+    const blk = $("ps-preview-black-lbl");
+    const imgLbl = $("ps-image-name");
+    if (imgLbl) imgLbl.textContent = portalPrefs.privacy_custom_image_name || "Ninguna";
+    if (!scr) return;
+    scr.style.background = black ? "#000000" : "#071734";
+    const hasImg = !black && portalPrefs.privacy_show_image && !!portalPrefs.privacy_custom_image_b64;
+    if (bg) {
+      if (hasImg) {
+        const name = (portalPrefs.privacy_custom_image_name || "").toLowerCase();
+        const mime = name.endsWith(".jpg") || name.endsWith(".jpeg") ? "image/jpeg"
+          : name.endsWith(".webp") ? "image/webp" : "image/png";
+        bg.src = "data:" + mime + ";base64," + portalPrefs.privacy_custom_image_b64;
+        bg.style.display = "block";
+      } else {
+        bg.style.display = "none";
+      }
+    }
+    if (scrim) scrim.style.display = hasImg ? "block" : "none";
+    if (txt) {
+      txt.textContent = portalPrefs.privacy_custom_text || "Soporte técnico en curso — Torobyte";
+      txt.style.display = (!black && portalPrefs.privacy_show_text) ? "block" : "none";
+    }
+    if (tmr) tmr.style.display = (!black && portalPrefs.privacy_show_timer) ? "block" : "none";
+    if (unl) unl.style.display = (!black && portalPrefs.privacy_local_unlock) ? "block" : "none";
+    if (blk) blk.style.display = black ? "block" : "none";
+  }
+
+  function applyPrefsToModal() {
+    if ($("ps-on-connect")) $("ps-on-connect").checked = !!portalPrefs.privacy_on_connect;
+    if ($("ps-mode")) $("ps-mode").value = String(Number(portalPrefs.privacy_mode) === 1 ? 1 : 0);
+    if ($("ps-show-text")) $("ps-show-text").checked = portalPrefs.privacy_show_text !== false;
+    if ($("ps-show-image")) $("ps-show-image").checked = portalPrefs.privacy_show_image !== false;
+    if ($("ps-show-timer")) $("ps-show-timer").checked = portalPrefs.privacy_show_timer !== false;
+    if ($("ps-local-unlock")) $("ps-local-unlock").checked = !!portalPrefs.privacy_local_unlock;
+    if ($("ps-lock-disconnect")) $("ps-lock-disconnect").checked = !!portalPrefs.lock_on_disconnect;
+    if ($("ps-custom-text")) $("ps-custom-text").value = portalPrefs.privacy_custom_text || "";
+    renderPrivacyPreview();
+  }
+
+  async function loadPortalSettings() {
+    showPsAlert("");
+    try {
+      const res = await api("/api/account/preferences");
+      const p = res.preferences || {};
+      portalPrefs.privacy_on_connect = !!p.privacy_on_connect;
+      portalPrefs.privacy_mode = Number(p.privacy_mode || 0);
+      portalPrefs.privacy_show_text = p.privacy_show_text !== undefined ? !!p.privacy_show_text : true;
+      portalPrefs.privacy_show_image = p.privacy_show_image !== undefined ? !!p.privacy_show_image : true;
+      portalPrefs.privacy_show_timer = p.privacy_show_timer !== undefined ? !!p.privacy_show_timer : true;
+      portalPrefs.privacy_local_unlock = !!p.privacy_local_unlock;
+      portalPrefs.lock_on_disconnect = !!p.lock_on_disconnect;
+      portalPrefs.privacy_custom_text = String(p.privacy_custom_text || "");
+      portalPrefs.privacy_custom_image_name = String(p.privacy_custom_image_name || "");
+      portalPrefs.privacy_custom_image_b64 = String(p.privacy_custom_image_b64 || "");
+      applyPrefsToModal();
+    } catch (err) {
+      showPsAlert("No se pudieron cargar las configuraciones: " + translateError(err.message), "error");
+    }
+  }
+
+  async function savePortalPrefs(patch, statusMsg) {
+    Object.assign(portalPrefs, patch);
+    renderPrivacyPreview();
+    try {
+      await api("/api/account/preferences", {
+        method: "POST",
+        body: JSON.stringify(patch),
+      });
+      showPsAlert(statusMsg || "✓ Sincronizado en tiempo real con tu cuenta y apps.", "ok");
+    } catch (err) {
+      showPsAlert("Error al guardar: " + translateError(err.message), "error");
+    }
+  }
+
+  $("btn-portal-settings")?.addEventListener("click", () => {
+    $("modal-portal-settings")?.classList.remove("hidden");
+    loadPortalSettings();
+  });
+  $("ps-on-connect")?.addEventListener("change", (e) => savePortalPrefs({ privacy_on_connect: !!e.target.checked }));
+  $("ps-mode")?.addEventListener("change", (e) => savePortalPrefs({ privacy_mode: Number(e.target.value) }));
+  $("ps-show-text")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_text: !!e.target.checked }));
+  $("ps-show-image")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_image: !!e.target.checked }));
+  $("ps-show-timer")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_timer: !!e.target.checked }));
+  $("ps-local-unlock")?.addEventListener("change", (e) => savePortalPrefs({ privacy_local_unlock: !!e.target.checked }));
+  $("ps-lock-disconnect")?.addEventListener("change", (e) => savePortalPrefs({ lock_on_disconnect: !!e.target.checked }));
+  $("ps-save-text-btn")?.addEventListener("click", () => {
+    const val = ($("ps-custom-text")?.value || "").trim();
+    savePortalPrefs({ privacy_custom_text: val }, "✓ Texto de privacidad sincronizado.");
+  });
+  $("ps-clear-image-btn")?.addEventListener("click", () => {
+    savePortalPrefs({ privacy_custom_image_name: "", privacy_custom_image_b64: "" }, "✓ Imagen de fondo eliminada y sincronizada.");
+  });
+  $("ps-image-file")?.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    e.target.value = "";
+    if (file.size > 5 * 1024 * 1024) {
+      showPsAlert("La imagen supera 5 MB. Elige una imagen más ligera.", "error");
+      return;
+    }
+    showPsAlert("Procesando y subiendo imagen en línea...", "ok");
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("read_failed"));
+        reader.readAsDataURL(file);
+      });
+      let b64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+      let fname = file.name || "privacy_bg.png";
+      // Auto-scale large images down to max 1920x1080 JPEG so real-time sync is ultra-fast
+      if (b64.length > 1400000) {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error("img_decode_failed"));
+          el.src = dataUrl;
+        });
+        const scale = Math.min(1, 1920 / img.width, 1080 / img.height);
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        const compressed = c.toDataURL("image/jpeg", 0.86);
+        b64 = compressed.split(",")[1];
+        fname = fname.replace(/\.[^.]+$/, "") + ".jpg";
+      }
+      await savePortalPrefs(
+        { privacy_custom_image_name: fname, privacy_custom_image_b64: b64, privacy_show_image: true },
+        "✓ Imagen de fondo guardada en línea y sincronizada en tiempo real."
+      );
+      if ($("ps-show-image")) $("ps-show-image").checked = true;
+    } catch (err) {
+      showPsAlert("No se pudo procesar la imagen: " + (err.message || "error"), "error");
+    }
+  });
+
   // AdminLTE v4 Theme & Sidebar Controls
   (function initPortalLteChrome() {
     const applyTheme = (mode) => {
