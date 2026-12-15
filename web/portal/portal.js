@@ -2251,9 +2251,11 @@
   let portalPrefs = {
     privacy_on_connect: false,
     privacy_mode: 0,
+    privacy_theme: 0,
     privacy_show_text: true,
     privacy_show_image: true,
     privacy_show_timer: true,
+    privacy_show_technician: true,
     privacy_local_unlock: false,
     lock_on_disconnect: false,
     privacy_custom_text: "",
@@ -2297,8 +2299,18 @@
     }
     if (scrim) scrim.style.display = hasImg ? "block" : "none";
     if (txt) {
-      txt.textContent = portalPrefs.privacy_custom_text || "Soporte técnico en curso — Torobyte";
+      const headline = portalPrefs.privacy_custom_text || "Modo de privacidad activo";
+      const techName = (session && session.user && (session.user.display_name || session.user.username)) || "Técnico";
+      const sub = portalPrefs.privacy_show_technician
+        ? ("El equipo está siendo atendido por " + techName + " (técnico autorizado).")
+        : "El equipo está siendo atendido por un técnico autorizado.";
+      txt.innerHTML = "<div>" + escapeHtml(headline) + "</div><div style='font-size:11px;font-weight:400;opacity:0.85;margin-top:4px;'>" + escapeHtml(sub) + "</div>";
       txt.style.display = (!black && portalPrefs.privacy_show_text) ? "block" : "none";
+    }
+    const th = Number(portalPrefs.privacy_theme || 0);
+    if (scr && !black) {
+      scr.style.borderColor = th === 2 ? "#f59e0b" : (th === 1 ? "#3b82f6" : "#38bdf8");
+      scr.style.background = th === 2 ? "#14100b" : (th === 1 ? "#0f172a" : "#071734");
     }
     if (tmr) tmr.style.display = (!black && portalPrefs.privacy_show_timer) ? "block" : "none";
     if (unl) unl.style.display = (!black && portalPrefs.privacy_local_unlock) ? "block" : "none";
@@ -2308,7 +2320,9 @@
   function applyPrefsToModal() {
     if ($("ps-on-connect")) $("ps-on-connect").checked = !!portalPrefs.privacy_on_connect;
     if ($("ps-mode")) $("ps-mode").value = String(Number(portalPrefs.privacy_mode) === 1 ? 1 : 0);
+    if ($("ps-theme")) $("ps-theme").value = String([0, 1, 2].includes(Number(portalPrefs.privacy_theme)) ? Number(portalPrefs.privacy_theme) : 0);
     if ($("ps-show-text")) $("ps-show-text").checked = portalPrefs.privacy_show_text !== false;
+    if ($("ps-show-technician")) $("ps-show-technician").checked = portalPrefs.privacy_show_technician !== false;
     if ($("ps-show-image")) $("ps-show-image").checked = portalPrefs.privacy_show_image !== false;
     if ($("ps-show-timer")) $("ps-show-timer").checked = portalPrefs.privacy_show_timer !== false;
     if ($("ps-local-unlock")) $("ps-local-unlock").checked = !!portalPrefs.privacy_local_unlock;
@@ -2324,9 +2338,11 @@
       const p = res.preferences || {};
       portalPrefs.privacy_on_connect = !!p.privacy_on_connect;
       portalPrefs.privacy_mode = Number(p.privacy_mode || 0);
+      portalPrefs.privacy_theme = Number(p.privacy_theme || 0);
       portalPrefs.privacy_show_text = p.privacy_show_text !== undefined ? !!p.privacy_show_text : true;
       portalPrefs.privacy_show_image = p.privacy_show_image !== undefined ? !!p.privacy_show_image : true;
       portalPrefs.privacy_show_timer = p.privacy_show_timer !== undefined ? !!p.privacy_show_timer : true;
+      portalPrefs.privacy_show_technician = p.privacy_show_technician !== undefined ? !!p.privacy_show_technician : true;
       portalPrefs.privacy_local_unlock = !!p.privacy_local_unlock;
       portalPrefs.lock_on_disconnect = !!p.lock_on_disconnect;
       portalPrefs.privacy_custom_text = String(p.privacy_custom_text || "");
@@ -2358,7 +2374,9 @@
   });
   $("ps-on-connect")?.addEventListener("change", (e) => savePortalPrefs({ privacy_on_connect: !!e.target.checked }));
   $("ps-mode")?.addEventListener("change", (e) => savePortalPrefs({ privacy_mode: Number(e.target.value) }));
+  $("ps-theme")?.addEventListener("change", (e) => savePortalPrefs({ privacy_theme: Number(e.target.value) }));
   $("ps-show-text")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_text: !!e.target.checked }));
+  $("ps-show-technician")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_technician: !!e.target.checked }));
   $("ps-show-image")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_image: !!e.target.checked }));
   $("ps-show-timer")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_timer: !!e.target.checked }));
   $("ps-local-unlock")?.addEventListener("change", (e) => savePortalPrefs({ privacy_local_unlock: !!e.target.checked }));

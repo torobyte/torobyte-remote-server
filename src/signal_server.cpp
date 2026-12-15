@@ -2057,6 +2057,23 @@ void SignalServer::ProcessMessage(
         valid = true;
         break;
       }
+      case "access_request_cancel"_H: {
+        const std::string from_id = transmission_manager_->GetUserId(hdl);
+        const std::string target_id = j.value("target_id", std::string{});
+        const std::string request_id = j.value("request_id", std::string{});
+        if (from_id.empty() || target_id.empty() ||
+            target_id.size() > 32 || request_id.size() > 128) {
+          break;
+        }
+        auto target_hdl = transmission_manager_->GetWsHandle(target_id);
+        if (!target_hdl.expired()) {
+          SendMsg(target_hdl, {{"type", "access_request_cancel"},
+                               {"from_id", from_id},
+                               {"request_id", request_id}});
+        }
+        valid = true;
+        break;
+      }
       case "access_response"_H: {
         const std::string host_id = transmission_manager_->GetUserId(hdl);
         const std::string to_id = j.value("to_id", std::string{});

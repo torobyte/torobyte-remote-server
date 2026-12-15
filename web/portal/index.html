@@ -658,8 +658,20 @@
               </select>
             </label>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
+              <span>Diseño visual</span>
+              <select id="ps-theme" style="padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface,#fff);color:var(--text,#0f172a);font-size:12px;">
+                <option value="0">Cyber Neón (Torobyte)</option>
+                <option value="1">Corporativo Minimalista</option>
+                <option value="2">Alerta Ejecutiva Ámbar</option>
+              </select>
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
               <span>Mostrar texto en pantalla</span>
               <input id="ps-show-text" type="checkbox">
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
+              <span>Mostrar nombre del técnico</span>
+              <input id="ps-show-technician" type="checkbox">
             </label>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;cursor:pointer;">
               <span>Mostrar imagen de fondo</span>
@@ -719,6 +731,6 @@
     </div>
   </div>
 
-  <script src="/portal/portal.js?v=8"></script>
+  <script src="/portal/portal.js?v=9"></script>
 </body>
 </html>
