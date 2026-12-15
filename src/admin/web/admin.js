@@ -4266,22 +4266,42 @@
       setMessage('mig-manual-import-status', 'Subiendo y restaurando respaldo en caliente...');
       try {
         const session = await accountRequest('/api/admin/data-session');
-        const buf = await file.arrayBuffer();
-        const res = await fetch('/api/admin/migrate/import', {
-          method: 'POST',
-          credentials: 'same-origin',
-          cache: 'no-store',
-          signal: AbortSignal.timeout(300000),
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'X-CrossDesk-CSRF': session.csrf_token,
-            'X-Torobyte-Include-Admin-Password': includeAdminPw ? '1' : '0'
-          },
-          body: buf
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || `http_${res.status}`);
+        const buf = new Uint8Array(await file.arrayBuffer());
+        const uploadId = 'imp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+        const chunkBytes = 384 * 1024; // 384 KB raw (~512 KB base64 JSON) — never hits HTTP/proxy body limits
+        const total = Math.max(1, Math.ceil(buf.length / chunkBytes));
+        let data = {};
+        for (let idx = 0; idx < total; idx++) {
+          const slice = buf.subarray(idx * chunkBytes, Math.min(buf.length, (idx + 1) * chunkBytes));
+          let bin = '';
+          const step = 0x8000;
+          for (let j = 0; j < slice.length; j += step) {
+            bin += String.fromCharCode.apply(null, slice.subarray(j, j + step));
+          }
+          const b64 = btoa(bin);
+          const pct = Math.round(((idx + 1) / total) * 100);
+          setMessage('mig-manual-import-status', `Subiendo respaldo (${pct}%)...`);
+          const res = await fetch('/api/admin/migrate/import-chunk', {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal: AbortSignal.timeout(120000),
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CrossDesk-CSRF': session.csrf_token
+            },
+            body: JSON.stringify({
+              upload_id: uploadId,
+              idx,
+              total,
+              data: b64,
+              include_admin_password: includeAdminPw
+            })
+          });
+          data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || `http_${res.status}`);
+          }
         }
         const files = (data.restored_files || []).join(', ');
         setMessage('mig-manual-import-status', `✓ Respaldo importado correctamente (${files}). El servidor se está reiniciando para aplicar los datos; recarga esta página en 5 segundos.`);

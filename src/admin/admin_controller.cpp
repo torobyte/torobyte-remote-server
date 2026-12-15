@@ -2010,6 +2010,86 @@ AdminHttpResponse AdminController::HandleMigration(
     return ErrorResponse(400, "invalid_json");
   }
 
+  if (path == "/api/admin/migrate/import-chunk") {
+    const std::string upload_id = body.value("upload_id", std::string{});
+    const int idx = body.value("idx", -1);
+    const int total = body.value("total", 0);
+    const std::string data_b64 = body.value("data", std::string{});
+    const bool include_admin_pw = body.value("include_admin_password", true);
+    if (upload_id.empty() || upload_id.size() > 64 || idx < 0 || total <= 0 || total > 1024 || idx >= total) {
+      return ErrorResponse(400, "invalid_chunk_params");
+    }
+    static std::mutex s_imp_mu;
+    static std::string s_imp_id;
+    static std::vector<std::string> s_imp_chunks;
+    static int s_imp_total = 0;
+    static int s_imp_received = 0;
+    std::string full_b64;
+    {
+      std::lock_guard<std::mutex> lk(s_imp_mu);
+      if (idx == 0 || s_imp_id != upload_id || s_imp_total != total) {
+        s_imp_id = upload_id;
+        s_imp_total = total;
+        s_imp_received = 0;
+        s_imp_chunks.assign(static_cast<size_t>(total), std::string{});
+      }
+      if (s_imp_chunks[static_cast<size_t>(idx)].empty() && !data_b64.empty()) {
+        s_imp_chunks[static_cast<size_t>(idx)] = data_b64;
+        ++s_imp_received;
+      }
+      if (s_imp_received < s_imp_total) {
+        return JsonResponse(200, {{"ok", true}, {"received", s_imp_received}, {"total", s_imp_total}, {"complete", false}});
+      }
+      size_t total_len = 0;
+      for (const auto& c : s_imp_chunks) total_len += c.size();
+      full_b64.reserve(total_len);
+      for (const auto& c : s_imp_chunks) full_b64 += c;
+      s_imp_chunks.clear();
+      s_imp_total = 0;
+      s_imp_received = 0;
+    }
+    static const int kDec[256] = {
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,62,-1,-1,-1,63,52,53,54,55,56,57,58,59,60,61,-1,-1,-1,-1,-1,-1,
+        -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,-1,-1,-1,-1,-1,
+        -1,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,-1,-1,-1,-1,-1};
+    std::string raw;
+    raw.reserve((full_b64.size() * 3) / 4);
+    int val = 0, valb = -8;
+    for (unsigned char c : full_b64) {
+      if (c >= 128 || kDec[c] == -1) continue;
+      val = (val << 6) + kDec[c];
+      valb += 6;
+      if (valb >= 0) {
+        raw.push_back(static_cast<char>((val >> valb) & 0xFF));
+        valb -= 8;
+      }
+    }
+    if (raw.empty()) return ErrorResponse(400, "empty_archive");
+    MigrationApplyResult apply_res;
+    if (!backups_->ApplyMigrationArchiveBytes(raw, "", include_admin_pw, &apply_res)) {
+      return ErrorResponse(400, apply_res.error.empty() ? "apply_failed" : apply_res.error);
+    }
+    if (accounts_) {
+      accounts_->RecordAuditLog("admin", "server_backup_imported", "server",
+                                "Respaldo manual importado y restaurado (" +
+                                    std::to_string(apply_res.restored_files.size()) +
+                                    " archivos)");
+    }
+    LOG_INFO("Manual chunked backup imported ({} files). Scheduling clean reload in 2s...",
+             apply_res.restored_files.size());
+    std::thread([] {
+      std::this_thread::sleep_for(std::chrono::seconds(2));
+      std::fflush(nullptr);
+      std::_Exit(0);
+    }).detach();
+    return JsonResponse(200, {{"ok", true},
+                              {"complete", true},
+                              {"restored_files", apply_res.restored_files},
+                              {"backup_dir", apply_res.backup_dir},
+                              {"restarting", true}});
+  }
+
   if (path == "/api/admin/migrate/token") {
     if (body.value("revoke", false)) {
       std::lock_guard<std::mutex> lock(migration_mutex_);
