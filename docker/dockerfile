@@ -8,7 +8,8 @@ RUN apt-get update && \
         curl \
         libsqlite3-0 \
         libstdc++6 \
-        openssl && \
+        openssl \
+        zip && \
     rm -rf /var/lib/apt/lists/*
 
 # Coturn runs in a separate, pinned official container.

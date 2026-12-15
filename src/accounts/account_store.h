@@ -85,10 +85,23 @@ struct SoporteRapidoProfile {
   std::string slug;
   std::string token;
   bool enabled = true;
+  std::string module_name = "Mi QuickSupport";
+  std::string window_title = "Mi QuickSupport";
   std::string title;
   std::string welcome_message;
   std::string accent_color = "#0284c7";
+  std::string bg_color = "#ffffff";
+  std::string text_color = "#1e293b";
   std::string logo_url;
+  int64_t target_folder_id = 0;
+  std::string target_folder_name;
+  bool auto_add_to_folder = true;
+  bool allow_description = false;
+  bool allow_chat = true;
+  bool show_csat = false;
+  bool disclaimer_enabled = false;
+  std::string disclaimer_text;
+  std::string website_url = "https://remoto.torobyte.com";
   int64_t updated_at = 0;
 };
 
@@ -380,12 +393,30 @@ class AccountStore {
                       const std::string& target, const std::string& detail);
   std::vector<AuditLogEntry> ListAuditLogs(int limit = 100) const;
 
-  // Soporte Rápido (portable custom link per technician -> auto folder "Soporte Rápido")
+  // Soporte Rápido (portable custom QuickSupport designer per technician)
+  struct SoporteRapidoUpdateInput {
+    std::string slug;
+    bool enabled = true;
+    std::string module_name;
+    std::string window_title;
+    std::string title;
+    std::string welcome_message;
+    std::string accent_color;
+    std::string bg_color;
+    std::string text_color;
+    std::string logo_url;
+    int64_t target_folder_id = 0;
+    bool auto_add_to_folder = true;
+    bool allow_description = false;
+    bool allow_chat = true;
+    bool show_csat = false;
+    bool disclaimer_enabled = false;
+    std::string disclaimer_text;
+    std::string website_url;
+  };
   std::optional<SoporteRapidoProfile> GetOrCreateSoporteRapidoProfile(int64_t user_id);
   std::optional<SoporteRapidoProfile> UpdateSoporteRapidoProfile(
-      int64_t user_id, const std::string& slug, bool enabled,
-      const std::string& title, const std::string& welcome_message,
-      const std::string& accent_color, const std::string& logo_url,
+      int64_t user_id, const SoporteRapidoUpdateInput& input,
       std::string* error);
   std::optional<SoporteRapidoProfile> FindSoporteRapidoBySlug(const std::string& slug) const;
   std::optional<SoporteRapidoProfile> FindSoporteRapidoByToken(const std::string& token) const;
@@ -394,7 +425,9 @@ class AccountStore {
                                   const std::string& device_name,
                                   const std::string& password,
                                   const std::string& platform,
+                                  const std::string& description,
                                   std::string* owner_name_out,
+                                  std::string* folder_name_out,
                                   std::string* error);
 
   // Technician auth & sessions

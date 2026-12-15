@@ -3,14 +3,184 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <random>
 #include <sstream>
 #include <vector>
 
 namespace {
+
+nlohmann::json SoporteRapidoProfileToJson(const SoporteRapidoProfile& p,
+                                          const BrandingConfig* branding = nullptr) {
+  std::string logo = p.logo_url;
+  if (logo.empty() && branding) logo = branding->logo_url;
+  return {
+      {"slug", p.slug},
+      {"token", p.token},
+      {"enabled", p.enabled},
+      {"module_name", p.module_name},
+      {"window_title", p.window_title},
+      {"title", p.title},
+      {"welcome_message", p.welcome_message},
+      {"accent_color", p.accent_color},
+      {"bg_color", p.bg_color},
+      {"text_color", p.text_color},
+      {"logo_url", logo},
+      {"target_folder_id", p.target_folder_id},
+      {"target_folder_name", p.target_folder_name},
+      {"auto_add_to_folder", p.auto_add_to_folder},
+      {"allow_description", p.allow_description},
+      {"allow_chat", p.allow_chat},
+      {"show_csat", p.show_csat},
+      {"disclaimer_enabled", p.disclaimer_enabled},
+      {"disclaimer_text", p.disclaimer_text},
+      {"website_url", p.website_url},
+      {"technician_name", p.owner_display_name.empty() ? p.owner_username : p.owner_display_name},
+      {"updated_at", p.updated_at},
+  };
+}
+
+std::string RunCmdCapture(const std::string& cmd) {
+  std::string out;
+  FILE* pipe = popen(cmd.c_str(), "r");
+  if (!pipe) return out;
+  char buf[4096];
+  while (size_t n = std::fread(buf, 1, sizeof(buf), pipe)) {
+    out.append(buf, n);
+  }
+  pclose(pipe);
+  return out;
+}
+
+std::string EnsureCachedPortableBinary(const std::string& os_key, bool force_refresh) {
+  static std::mutex cache_mu;
+  std::lock_guard<std::mutex> lock(cache_mu);
+  namespace fs = std::filesystem;
+  const fs::path cache_dir("/crossdesk-server/db/soporte-rapido");
+  std::error_code ec;
+  fs::create_directories(cache_dir, ec);
+
+  std::string cache_filename;
+  std::string asset_prefix;
+  std::string asset_suffix;
+  if (os_key == "mac-arm64") {
+    cache_filename = "torobyte-soporte-rapido-macos-arm64.zip";
+    asset_prefix = "torobyte-soporte-rapido-macos-arm64-";
+    asset_suffix = ".zip";
+  } else if (os_key == "mac-x64") {
+    cache_filename = "torobyte-soporte-rapido-macos-x64.zip";
+    asset_prefix = "torobyte-soporte-rapido-macos-x64-";
+    asset_suffix = ".zip";
+  } else {
+    cache_filename = "torobyte-soporte-rapido-win-x64.exe";
+    asset_prefix = "torobyte-soporte-rapido-win-x64-";
+    asset_suffix = ".exe";
+  }
+  const fs::path cached = cache_dir / cache_filename;
+  const std::time_t now = std::time(nullptr);
+  if (!force_refresh && fs::exists(cached, ec) && fs::file_size(cached, ec) > 100000) {
+    // Re-check GitHub Releases at most once every 2 hours
+    auto ftime = fs::last_write_time(cached, ec);
+    if (!ec) {
+      auto sctp = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+          ftime - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
+      const std::time_t mtime = std::chrono::system_clock::to_time_t(sctp);
+      if (now - mtime < 7200) {
+        return cached.string();
+      }
+    }
+  }
+
+  // Fetch latest GitHub releases list and pick newest release containing the portable asset
+  const std::string gh_json = RunCmdCapture(
+      "curl -fsSL --max-time 15 -H 'User-Agent: Torobyte-Server' "
+      "'https://api.github.com/repos/torobyte/torobyte-remote/releases?per_page=10' 2>/dev/null");
+  std::string dl_url;
+  if (!gh_json.empty()) {
+    auto rels = nlohmann::json::parse(gh_json, nullptr, false);
+    if (rels.is_array()) {
+      for (const auto& rel : rels) {
+        if (!rel.is_object() || !rel.contains("assets") || !rel["assets"].is_array()) continue;
+        for (const auto& asset : rel["assets"]) {
+          const std::string name = asset.value("name", std::string{});
+          const std::string url = asset.value("browser_download_url", std::string{});
+          if (name.rfind(asset_prefix, 0) == 0 &&
+              name.size() > asset_suffix.size() &&
+              name.compare(name.size() - asset_suffix.size(), asset_suffix.size(), asset_suffix) == 0 &&
+              url.rfind("https://", 0) == 0) {
+            dl_url = url;
+            break;
+          }
+        }
+        if (!dl_url.empty()) break;
+      }
+    }
+  }
+  if (!dl_url.empty()) {
+    const fs::path tmp_path = cache_dir / (cache_filename + ".tmp");
+    const std::string cmd = "curl -fsSL --max-time 180 -o '" + tmp_path.string() +
+                            "' '" + dl_url + "' 2>/dev/null";
+    if (std::system(cmd.c_str()) == 0 && fs::exists(tmp_path, ec) &&
+        fs::file_size(tmp_path, ec) > 100000) {
+      fs::rename(tmp_path, cached, ec);
+      if (!ec) return cached.string();
+    }
+    fs::remove(tmp_path, ec);
+  }
+  // Fallback to existing cached file even if stale
+  if (fs::exists(cached, ec) && fs::file_size(cached, ec) > 100000) {
+    return cached.string();
+  }
+  // Legacy path fallback for Windows
+  if (os_key == "win") {
+    for (const auto& legacy : {"/data/soporte-rapido/TorobyteSoporteRapido.exe",
+                               "/crossdesk-server/db/soporte-rapido/TorobyteSoporteRapido.exe"}) {
+      if (fs::exists(legacy, ec) && fs::file_size(legacy, ec) > 100000) {
+        return legacy;
+      }
+    }
+  }
+  return "";
+}
+
+std::string StampMacZipWithConfig(const std::string& base_zip_path,
+                                  const std::string& cfg_json_str) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  std::random_device rd;
+  const fs::path work =
+      fs::temp_directory_path(ec) / ("tbqs_" + std::to_string(std::time(nullptr)) + "_" + std::to_string(rd()));
+  const fs::path res_dir = work / "Torobyte Soporte Rapido.app" / "Contents" / "Resources";
+  fs::create_directories(res_dir, ec);
+  const fs::path dst_zip = work / "out.zip";
+  fs::copy_file(base_zip_path, dst_zip, fs::copy_options::overwrite_existing, ec);
+  if (ec) {
+    fs::remove_all(work, ec);
+    return "";
+  }
+  {
+    std::ofstream out(res_dir / "soporte_rapido.json", std::ios::binary);
+    out.write(cfg_json_str.data(), static_cast<std::streamsize>(cfg_json_str.size()));
+  }
+  const std::string cmd =
+      "cd '" + work.string() +
+      "' && zip -q out.zip 'Torobyte Soporte Rapido.app/Contents/Resources/soporte_rapido.json' 2>/dev/null";
+  std::string result;
+  if (std::system(cmd.c_str()) == 0) {
+    std::ifstream in(dst_zip, std::ios::binary);
+    if (in) {
+      result.assign((std::istreambuf_iterator<char>(in)),
+                    std::istreambuf_iterator<char>());
+    }
+  }
+  fs::remove_all(work, ec);
+  return result;
+}
 
 std::string ResourcePath(const std::string& resource) {
   size_t q = resource.find('?');
@@ -390,21 +560,14 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
   // Soporte Rápido public routes:
   //   GET  /api/account/sr/public/<slug>
   //   POST /api/account/sr/checkin
-  //   GET  /api/account/sr/download/<slug> (injects PE overlay config if base portable binary exists)
+  //   GET  /api/account/sr/download/<slug>?os=win|mac-arm64|mac-x64
   if (parts.size() >= 4 && parts[2] == "sr") {
     if (parts[3] == "public" && parts.size() == 5 && request.method == "GET") {
       auto prof = store_->FindSoporteRapidoBySlug(parts[4]);
       if (!prof) return ErrorResponse(404, "not_found");
       const auto b = store_->GetBrandingConfig();
       return JsonResponse(200,
-                          {{"profile",
-                            {{"slug", prof->slug},
-                             {"token", prof->token},
-                             {"title", prof->title},
-                             {"welcome_message", prof->welcome_message},
-                             {"accent_color", prof->accent_color},
-                             {"logo_url", prof->logo_url.empty() ? b.logo_url : prof->logo_url},
-                             {"technician_name", prof->owner_display_name.empty() ? prof->owner_username : prof->owner_display_name}}},
+                          {{"profile", SoporteRapidoProfileToJson(*prof, &b)},
                            {"branding",
                             {{"brand_name", b.brand_name},
                              {"tagline", b.tagline},
@@ -421,48 +584,68 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
         return ErrorResponse(400, "invalid_json");
       }
       std::string owner_name;
+      std::string folder_name;
       std::string err;
       const bool ok = store_->CheckinSoporteRapidoDevice(
           GetStr(body, "token"), GetStr(body, "device_id"),
           GetStr(body, "device_name"), GetStr(body, "password"),
-          GetStr(body, "platform"), &owner_name, &err);
+          GetStr(body, "platform"), GetStr(body, "description"),
+          &owner_name, &folder_name, &err);
       if (!ok) {
         return ErrorResponse(err == "invalid_token" ? 403 : 400,
                              err.empty() ? "checkin_failed" : err);
       }
       store_->RecordAuditLog("soporte_rapido", "sr_checkin",
                              GetStr(body, "device_id"),
-                             "Vinculado a Soporte Rápido de " + owner_name);
-      return JsonResponse(200, {{"ok", true}, {"technician_name", owner_name}});
+                             "Vinculado a QuickSupport de " + owner_name +
+                                 (folder_name.empty() ? "" : " (" + folder_name + ")"));
+      return JsonResponse(200, {{"ok", true},
+                                {"technician_name", owner_name},
+                                {"folder_name", folder_name}});
     }
     if (parts[3] == "download" && parts.size() == 5 && request.method == "GET") {
       auto prof = store_->FindSoporteRapidoBySlug(parts[4]);
       if (!prof) return ErrorResponse(404, "not_found");
-      const bool want_mac = request.resource.find("os=mac") != std::string::npos;
+      const auto q = ParseQuery(request.resource);
+      const auto os_it = q.find("os");
+      const std::string os_param = os_it != q.end() ? os_it->second : "";
+      const auto ref_it = q.find("refresh");
+      const bool force_refresh = (ref_it != q.end() && ref_it->second == "1");
+      std::string os_key = "win";
+      if (os_param == "mac-x64" || os_param == "macos-x64") {
+        os_key = "mac-x64";
+      } else if (os_param == "mac" || os_param == "mac-arm64" || os_param == "macos-arm64") {
+        os_key = "mac-arm64";
+      }
       const auto b = store_->GetBrandingConfig();
       const nlohmann::json cfg_json = {
           {"token", prof->token},
           {"slug", prof->slug},
+          {"module_name", prof->module_name},
+          {"window_title", prof->window_title},
           {"title", prof->title},
           {"welcome", prof->welcome_message},
           {"accent", prof->accent_color},
+          {"bg_color", prof->bg_color},
+          {"text_color", prof->text_color},
+          {"website_url", prof->website_url},
+          {"allow_description", prof->allow_description},
+          {"allow_chat", prof->allow_chat},
+          {"show_csat", prof->show_csat},
+          {"disclaimer_enabled", prof->disclaimer_enabled},
+          {"disclaimer_text", prof->disclaimer_text},
           {"technician", prof->owner_display_name.empty() ? prof->owner_username : prof->owner_display_name},
           {"brand", b.brand_name},
       };
-      // If a portable Windows binary is staged on the server, stamp its PE overlay in <50ms!
-      if (!want_mac) {
-        const std::vector<std::string> base_candidates = {
-            "/data/soporte-rapido/TorobyteSoporteRapido.exe",
-            "/crossdesk-server/db/soporte-rapido/TorobyteSoporteRapido.exe",
-            "./soporte-rapido/TorobyteSoporteRapido.exe",
-        };
-        for (const auto& cand : base_candidates) {
-          std::ifstream in(cand, std::ios::binary);
+      const std::string base_path = EnsureCachedPortableBinary(os_key, force_refresh);
+      if (!base_path.empty()) {
+        const std::string payload = cfg_json.dump();
+        if (os_key == "win") {
+          std::ifstream in(base_path, std::ios::binary);
           if (in) {
             std::string bin((std::istreambuf_iterator<char>(in)),
                             std::istreambuf_iterator<char>());
             if (!bin.empty()) {
-              const std::string payload = cfg_json.dump();
               bin.append("\nTOROBYTE_SR_CFG_BEGIN:");
               bin.append(payload);
               bin.append(":TOROBYTE_SR_CFG_END\n");
@@ -472,15 +655,28 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
               resp.headers.push_back({"Cache-Control", "no-store"});
               resp.headers.push_back(
                   {"Content-Disposition",
-                   "attachment; filename=\"Torobyte-SoporteRapido-" + prof->slug + ".exe\""});
+                   "attachment; filename=\"TorobyteQS-" + prof->slug + ".exe\""});
               resp.body = std::move(bin);
               return resp;
             }
           }
+        } else {
+          std::string stamped_zip = StampMacZipWithConfig(base_path, payload);
+          if (!stamped_zip.empty()) {
+            AdminHttpResponse resp;
+            resp.status = 200;
+            resp.content_type = "application/zip";
+            resp.headers.push_back({"Cache-Control", "no-store"});
+            resp.headers.push_back(
+                {"Content-Disposition",
+                 "attachment; filename=\"TorobyteQS-" + prof->slug + "-" + os_key + ".zip\""});
+            resp.body = std::move(stamped_zip);
+            return resp;
+          }
         }
       }
-      // Fallback: return JSON config metadata so /sr/<slug> can launch/download directly.
-      return JsonResponse(200, {{"ready", false}, {"config", cfg_json}});
+      // Fallback: return JSON config metadata so /sr/<slug> can inform the user or fallback.
+      return JsonResponse(200, {{"ready", false}, {"os", os_key}, {"config", cfg_json}});
     }
     return ErrorResponse(404, "not_found");
   }
@@ -798,49 +994,48 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     return JsonResponse(200, {{"ok", true}, {"events", arr}});
   }
 
-  // GET / POST /api/account/soporte-rapido (technician's personalized Soporte Rápido link)
+  // GET / POST /api/account/soporte-rapido (technician's personalized QuickSupport designer)
   if (parts.size() == 3 && parts[2] == "soporte-rapido") {
     if (request.method == "GET") {
       auto prof = store_->GetOrCreateSoporteRapidoProfile(user->id);
       if (!prof) return ErrorResponse(500, "db_error");
-      return JsonResponse(200,
-                          {{"profile",
-                            {{"slug", prof->slug},
-                             {"token", prof->token},
-                             {"enabled", prof->enabled},
-                             {"title", prof->title},
-                             {"welcome_message", prof->welcome_message},
-                             {"accent_color", prof->accent_color},
-                             {"logo_url", prof->logo_url},
-                             {"updated_at", prof->updated_at}}}});
+      return JsonResponse(200, {{"profile", SoporteRapidoProfileToJson(*prof)}});
     }
     if (request.method == "POST") {
       nlohmann::json body;
       if (!ParseJsonBody(request.body, &body)) {
         return ErrorResponse(400, "invalid_json");
       }
+      AccountStore::SoporteRapidoUpdateInput in;
+      in.slug = GetStr(body, "slug");
+      in.enabled = body.value("enabled", true);
+      in.module_name = GetStr(body, "module_name");
+      in.window_title = GetStr(body, "window_title");
+      in.title = GetStr(body, "title");
+      in.welcome_message = GetStr(body, "welcome_message");
+      in.accent_color = GetStr(body, "accent_color");
+      in.bg_color = GetStr(body, "bg_color");
+      in.text_color = GetStr(body, "text_color");
+      in.logo_url = GetStr(body, "logo_url");
+      in.target_folder_id = body.value("target_folder_id", int64_t{0});
+      in.auto_add_to_folder = body.value("auto_add_to_folder", true);
+      in.allow_description = body.value("allow_description", false);
+      in.allow_chat = body.value("allow_chat", true);
+      in.show_csat = body.value("show_csat", false);
+      in.disclaimer_enabled = body.value("disclaimer_enabled", false);
+      in.disclaimer_text = GetStr(body, "disclaimer_text");
+      in.website_url = GetStr(body, "website_url");
       std::string err;
-      auto updated = store_->UpdateSoporteRapidoProfile(
-          user->id, GetStr(body, "slug"), body.value("enabled", true),
-          GetStr(body, "title"), GetStr(body, "welcome_message"),
-          GetStr(body, "accent_color"), GetStr(body, "logo_url"), &err);
+      auto updated = store_->UpdateSoporteRapidoProfile(user->id, in, &err);
       if (!updated) {
         return ErrorResponse(err == "slug_taken" ? 409 : 400,
                              err.empty() ? "update_failed" : err);
       }
       store_->RecordAuditLog(user->username, "sr_profile_update",
-                             updated->slug, "Actualizó enlace de Soporte Rápido");
+                             updated->slug, "Actualizó módulo QuickSupport personalizado");
       return JsonResponse(200,
                           {{"ok", true},
-                           {"profile",
-                            {{"slug", updated->slug},
-                             {"token", updated->token},
-                             {"enabled", updated->enabled},
-                             {"title", updated->title},
-                             {"welcome_message", updated->welcome_message},
-                             {"accent_color", updated->accent_color},
-                             {"logo_url", updated->logo_url},
-                             {"updated_at", updated->updated_at}}}});
+                           {"profile", SoporteRapidoProfileToJson(*updated)}});
     }
     return ErrorResponse(405, "method_not_allowed");
   }

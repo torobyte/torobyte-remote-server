@@ -176,14 +176,18 @@
         </div>
         <div class="dl-grid">
           <button id="btn-dl-win" type="button" class="dl-btn">
-            <span>Descargar para Windows</span>
+            <span>🪟 Descargar para Windows</span>
             <small>Portátil · Sin instalación (.exe)</small>
           </button>
           <button id="btn-dl-mac" type="button" class="dl-btn secondary">
-            <span>Descargar para macOS</span>
-            <small>Asistencia rápida Apple Silicon / Intel</small>
+            <span>🍎 Descargar para macOS</span>
+            <small>Apple Silicon M1/M2/M3/M4 (.zip portátil)</small>
           </button>
         </div>
+        <div style="text-align:center;margin-top:-10px;">
+          <button id="btn-dl-mac-x64" type="button" style="background:none;border:none;color:#64748b;font-size:12px;text-decoration:underline;cursor:pointer;">¿Usas Mac con procesador Intel? Descargar versión macOS Intel (.zip portátil)</button>
+        </div>
+        <div id="sr-disclaimer-box" class="hidden" style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 13px;font-size:12px;color:#78350f;line-height:1.45;"></div>
         <div class="steps">
           <div class="step"><b>1</b><div>Descarga y abre el archivo portátil</div></div>
           <div class="step"><b>2</b><div>Tu equipo se vincula automáticamente</div></div>
@@ -247,9 +251,19 @@
         document.documentElement.style.setProperty("--accent", accent);
         document.title = `${p.title || "Soporte Rápido"} — ${b.brand_name || "Torobyte Remoto"}`;
         $("logo").src = p.logo_url || b.logo_url || "/assets/torobyte-logo.png";
-        $("sr-title").textContent = p.title || `Soporte Rápido — ${b.brand_name || "Torobyte Remoto"}`;
-        $("sr-tech").textContent = `Técnico asignado: ${p.technician_name || "Soporte"} · App portátil`;
-        if (p.welcome_message) $("sr-welcome").textContent = p.welcome_message;
+        $("sr-title").textContent = p.title || p.module_name || `Soporte Rápido — ${b.brand_name || "Torobyte Remoto"}`;
+        $("sr-tech").textContent = `Técnico asignado: ${p.technician_name || "Soporte"} · App portátil personalizada`;
+        if (p.welcome_message) {
+          $("sr-welcome").textContent = p.welcome_message;
+          $("sr-welcome").style.whiteSpace = "pre-line";
+        }
+        if (p.disclaimer_enabled && p.disclaimer_text && $("sr-disclaimer-box")) {
+          $("sr-disclaimer-box").textContent = p.disclaimer_text;
+          $("sr-disclaimer-box").classList.remove("hidden");
+        }
+        if (p.accent_color) {
+          $("hero").style.background = p.accent_color;
+        }
         $("sr-code").textContent = p.token || slug;
         $("sr-footer").textContent = `${b.footer_text || b.brand_name || "Torobyte Remoto"} · Cifrado TLS/DTLS`;
 
@@ -263,19 +277,23 @@
 
         async function resolveGithubDownload(kind) {
           if (kind === "win" && b.download_win_url) return b.download_win_url;
-          if (kind === "mac" && b.download_mac_url) return b.download_mac_url;
+          if (kind !== "win" && b.download_mac_url) return b.download_mac_url;
           try {
             const gh = await fetch("https://api.github.com/repos/torobyte/torobyte-remote/releases/latest");
             if (gh.ok) {
               const rel = await gh.json();
               const assets = rel.assets || [];
               if (kind === "win") {
-                const portable = assets.find(a => /soporte-rapido.*\.exe$/i.test(a.name))
+                const portable = assets.find(a => /soporte-rapido-win-x64.*\.exe$/i.test(a.name))
                   || assets.find(a => /win-x64-v.*\.exe$/i.test(a.name));
                 if (portable) return portable.browser_download_url;
-              } else {
-                const mac = assets.find(a => /macos-arm64-v.*\.pkg$/i.test(a.name))
+              } else if (kind === "mac-x64") {
+                const mac = assets.find(a => /soporte-rapido-macos-x64.*\.zip$/i.test(a.name))
                   || assets.find(a => /macos-x64-v.*\.pkg$/i.test(a.name));
+                if (mac) return mac.browser_download_url;
+              } else {
+                const mac = assets.find(a => /soporte-rapido-macos-arm64.*\.zip$/i.test(a.name))
+                  || assets.find(a => /macos-arm64-v.*\.pkg$/i.test(a.name));
                 if (mac) return mac.browser_download_url;
               }
             }
@@ -283,37 +301,34 @@
           return "https://github.com/torobyte/torobyte-remote/releases/latest";
         }
 
-        $("btn-dl-win").addEventListener("click", async () => {
-          $("btn-dl-win").disabled = true;
+        async function downloadPersonalized(osKey, btnEl, fallbackName) {
+          if (btnEl) btnEl.disabled = true;
           try {
-            const check = await fetch(`/api/account/sr/download/${encodeURIComponent(slug)}?os=win`, { cache: "no-store" });
+            const check = await fetch(`/api/account/sr/download/${encodeURIComponent(slug)}?os=${encodeURIComponent(osKey)}`, { cache: "no-store" });
             const ct = (check.headers.get("content-type") || "").toLowerCase();
-            if (check.ok && ct.includes("octet-stream")) {
+            if (check.ok && (ct.includes("octet-stream") || ct.includes("zip"))) {
               const blob = await check.blob();
               const url = URL.createObjectURL(blob);
               const a = document.createElement("a");
               a.href = url;
-              a.download = `Torobyte-SoporteRapido-${slug}.exe`;
+              a.download = fallbackName;
               a.click();
-              setTimeout(() => URL.revokeObjectURL(url), 5000);
+              setTimeout(() => URL.revokeObjectURL(url), 6000);
               return;
             }
-            const fallbackUrl = await resolveGithubDownload("win");
+            const fallbackUrl = await resolveGithubDownload(osKey);
             window.location.href = fallbackUrl;
           } finally {
-            $("btn-dl-win").disabled = false;
+            if (btnEl) btnEl.disabled = false;
           }
-        });
+        }
 
-        $("btn-dl-mac").addEventListener("click", async () => {
-          $("btn-dl-mac").disabled = true;
-          try {
-            const url = await resolveGithubDownload("mac");
-            window.location.href = url;
-          } finally {
-            $("btn-dl-mac").disabled = false;
-          }
-        });
+        $("btn-dl-win").addEventListener("click", () =>
+          downloadPersonalized("win", $("btn-dl-win"), `TorobyteQS-${slug}.exe`));
+        $("btn-dl-mac").addEventListener("click", () =>
+          downloadPersonalized("mac-arm64", $("btn-dl-mac"), `TorobyteQS-${slug}-mac-arm64.zip`));
+        $("btn-dl-mac-x64")?.addEventListener("click", () =>
+          downloadPersonalized("mac-x64", $("btn-dl-mac-x64"), `TorobyteQS-${slug}-mac-x64.zip`));
 
         // Cola de espera Soporte Rápido
         $("sr-queue-form").addEventListener("submit", async (e) => {

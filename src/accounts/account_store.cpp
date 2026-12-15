@@ -366,6 +366,18 @@ void AccountStore::InitSchema() {
   sqlite3_exec(db_, "ALTER TABLE saved_devices ADD COLUMN alert_offline_minutes INTEGER NOT NULL DEFAULT 5;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE saved_devices ADD COLUMN last_alert_state TEXT NOT NULL DEFAULT 'ok';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE saved_devices ADD COLUMN last_alert_at INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN module_name TEXT NOT NULL DEFAULT 'Mi QuickSupport';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN window_title TEXT NOT NULL DEFAULT 'Mi QuickSupport';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN bg_color TEXT NOT NULL DEFAULT '#ffffff';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN text_color TEXT NOT NULL DEFAULT '#1e293b';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN target_folder_id INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN auto_add_to_folder INTEGER NOT NULL DEFAULT 1;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN allow_description INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN allow_chat INTEGER NOT NULL DEFAULT 1;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN show_csat INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN disclaimer_enabled INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN disclaimer_text TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE soporte_rapido_profiles ADD COLUMN website_url TEXT NOT NULL DEFAULT 'https://remoto.torobyte.com';", nullptr, nullptr, nullptr);
 
   ExecSql(db_, R"SQL(
     CREATE TABLE IF NOT EXISTS session_reports (
@@ -2420,34 +2432,62 @@ std::vector<AuditLogEntry> AccountStore::ListAuditLogs(int limit) const {
   return out;
 }
 
+namespace {
+SoporteRapidoProfile ReadSoporteRapidoRow(sqlite3_stmt* stmt) {
+  SoporteRapidoProfile p;
+  p.user_id = sqlite3_column_int64(stmt, 0);
+  p.owner_username = ColumnText(stmt, 1);
+  p.owner_display_name = ColumnText(stmt, 2);
+  p.slug = ColumnText(stmt, 3);
+  p.token = ColumnText(stmt, 4);
+  p.enabled = sqlite3_column_int(stmt, 5) != 0;
+  p.title = ColumnText(stmt, 6);
+  p.welcome_message = ColumnText(stmt, 7);
+  p.accent_color = SanitizeColor(ColumnText(stmt, 8), "#0284c7");
+  p.logo_url = ColumnText(stmt, 9);
+  p.updated_at = sqlite3_column_int64(stmt, 10);
+  p.module_name = ColumnText(stmt, 11);
+  if (p.module_name.empty()) p.module_name = p.title.empty() ? "Mi QuickSupport" : p.title;
+  p.window_title = ColumnText(stmt, 12);
+  if (p.window_title.empty()) p.window_title = "Mi QuickSupport";
+  p.bg_color = SanitizeColor(ColumnText(stmt, 13), "#ffffff");
+  p.text_color = SanitizeColor(ColumnText(stmt, 14), "#1e293b");
+  p.target_folder_id = sqlite3_column_int64(stmt, 15);
+  p.auto_add_to_folder = sqlite3_column_int(stmt, 16) != 0;
+  p.allow_description = sqlite3_column_int(stmt, 17) != 0;
+  p.allow_chat = sqlite3_column_int(stmt, 18) != 0;
+  p.show_csat = sqlite3_column_int(stmt, 19) != 0;
+  p.disclaimer_enabled = sqlite3_column_int(stmt, 20) != 0;
+  p.disclaimer_text = ColumnText(stmt, 21);
+  p.website_url = ColumnText(stmt, 22);
+  if (p.website_url.empty()) p.website_url = "https://remoto.torobyte.com";
+  p.target_folder_name = ColumnText(stmt, 23);
+  return p;
+}
+
+constexpr const char* kSoporteRapidoSelectCols = R"SQL(
+      SELECT p.user_id, u.username, u.display_name, p.slug, p.token, p.enabled,
+             p.title, p.welcome_message, p.accent_color, p.logo_url, p.updated_at,
+             p.module_name, p.window_title, p.bg_color, p.text_color,
+             p.target_folder_id, p.auto_add_to_folder, p.allow_description,
+             p.allow_chat, p.show_csat, p.disclaimer_enabled, p.disclaimer_text,
+             p.website_url, COALESCE(f.name, '')
+      FROM soporte_rapido_profiles p
+      JOIN users u ON u.id = p.user_id
+      LEFT JOIN folders f ON f.id = p.target_folder_id AND f.owner_user_id = p.user_id
+)SQL";
+}  // namespace
+
 std::optional<SoporteRapidoProfile> AccountStore::GetOrCreateSoporteRapidoProfile(
     int64_t user_id) {
   std::lock_guard<std::mutex> lock(mutex_);
   auto load = [&]() -> std::optional<SoporteRapidoProfile> {
     StmtGuard g;
-    const char* sql = R"SQL(
-      SELECT p.user_id, u.username, u.display_name, p.slug, p.token, p.enabled,
-             p.title, p.welcome_message, p.accent_color, p.logo_url, p.updated_at
-      FROM soporte_rapido_profiles p
-      JOIN users u ON u.id = p.user_id
-      WHERE p.user_id = ?;
-    )SQL";
-    if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) return std::nullopt;
+    const std::string sql = std::string(kSoporteRapidoSelectCols) + " WHERE p.user_id = ?;";
+    if (sqlite3_prepare_v2(db_, sql.c_str(), -1, &g.stmt, nullptr) != SQLITE_OK) return std::nullopt;
     sqlite3_bind_int64(g.stmt, 1, user_id);
     if (sqlite3_step(g.stmt) != SQLITE_ROW) return std::nullopt;
-    SoporteRapidoProfile p;
-    p.user_id = sqlite3_column_int64(g.stmt, 0);
-    p.owner_username = ColumnText(g.stmt, 1);
-    p.owner_display_name = ColumnText(g.stmt, 2);
-    p.slug = ColumnText(g.stmt, 3);
-    p.token = ColumnText(g.stmt, 4);
-    p.enabled = sqlite3_column_int(g.stmt, 5) != 0;
-    p.title = ColumnText(g.stmt, 6);
-    p.welcome_message = ColumnText(g.stmt, 7);
-    p.accent_color = SanitizeColor(ColumnText(g.stmt, 8), "#0284c7");
-    p.logo_url = ColumnText(g.stmt, 9);
-    p.updated_at = sqlite3_column_int64(g.stmt, 10);
-    return p;
+    return ReadSoporteRapidoRow(g.stmt);
   };
   if (auto existing = load()) return existing;
 
@@ -2468,7 +2508,7 @@ std::optional<SoporteRapidoProfile> AccountStore::GetOrCreateSoporteRapidoProfil
   if (RAND_bytes(raw_tok, sizeof(raw_tok)) != 1) return std::nullopt;
   const std::string token = HexEncode(raw_tok, sizeof(raw_tok));
   const std::string title = "Soporte Rápido — " + (display_name.empty() ? username : display_name);
-  const std::string welcome = "Ejecuta este archivo portátil y presiona Permitir cuando tu técnico solicite conexión.";
+  const std::string welcome = "Espere hasta que su asociado se conecte a la sesión.";
   const int64_t now = NowSeconds();
 
   for (int attempt = 0; attempt < 5; ++attempt) {
@@ -2493,44 +2533,78 @@ std::optional<SoporteRapidoProfile> AccountStore::GetOrCreateSoporteRapidoProfil
 }
 
 std::optional<SoporteRapidoProfile> AccountStore::UpdateSoporteRapidoProfile(
-    int64_t user_id, const std::string& raw_slug, bool enabled,
-    const std::string& raw_title, const std::string& raw_welcome,
-    const std::string& raw_accent, const std::string& raw_logo,
+    int64_t user_id, const SoporteRapidoUpdateInput& input,
     std::string* error) {
   auto cur = GetOrCreateSoporteRapidoProfile(user_id);
   if (!cur) {
     if (error) *error = "not_found";
     return std::nullopt;
   }
-  const std::string slug = NormalizeSlug(raw_slug);
+  const std::string slug = NormalizeSlug(input.slug.empty() ? cur->slug : input.slug);
   if (slug.size() < 3 || slug.size() > 48) {
     if (error) *error = "invalid_slug";
     return std::nullopt;
   }
-  const std::string title = Trim(raw_title).substr(0, 100);
-  const std::string welcome = Trim(raw_welcome).substr(0, 400);
-  const std::string accent = SanitizeColor(raw_accent, "#0284c7");
-  const std::string logo = Trim(raw_logo).substr(0, 250000);
+  const std::string module_name = Trim(input.module_name.empty() ? input.title : input.module_name).substr(0, 80);
+  const std::string window_title = Trim(input.window_title.empty() ? "Mi QuickSupport" : input.window_title).substr(0, 80);
+  const std::string title = Trim(input.title.empty() ? module_name : input.title).substr(0, 100);
+  const std::string welcome = Trim(input.welcome_message).substr(0, 500);
+  const std::string accent = SanitizeColor(input.accent_color, "#0284c7");
+  const std::string bg_color = SanitizeColor(input.bg_color, "#ffffff");
+  const std::string text_color = SanitizeColor(input.text_color, "#1e293b");
+  const std::string logo = Trim(input.logo_url).substr(0, 350000);
+  const std::string disclaimer = Trim(input.disclaimer_text).substr(0, 600);
+  const std::string website = Trim(input.website_url).substr(0, 160);
+  int64_t target_folder_id = input.target_folder_id;
 
   std::lock_guard<std::mutex> lock(mutex_);
+  if (target_folder_id > 0) {
+    StmtGuard fq;
+    bool owns = false;
+    if (sqlite3_prepare_v2(
+            db_, "SELECT 1 FROM folders WHERE id = ? AND owner_user_id = ? LIMIT 1;",
+            -1, &fq.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(fq.stmt, 1, target_folder_id);
+      sqlite3_bind_int64(fq.stmt, 2, user_id);
+      owns = (sqlite3_step(fq.stmt) == SQLITE_ROW);
+    }
+    if (!owns) target_folder_id = 0;
+  }
+
   StmtGuard g;
   if (sqlite3_prepare_v2(
           db_,
           "UPDATE soporte_rapido_profiles "
-          "SET slug = ?, enabled = ?, title = ?, welcome_message = ?, accent_color = ?, logo_url = ?, updated_at = ? "
+          "SET slug = ?, enabled = ?, module_name = ?, window_title = ?, title = ?, "
+          "    welcome_message = ?, accent_color = ?, bg_color = ?, text_color = ?, "
+          "    logo_url = ?, target_folder_id = ?, auto_add_to_folder = ?, "
+          "    allow_description = ?, allow_chat = ?, show_csat = ?, "
+          "    disclaimer_enabled = ?, disclaimer_text = ?, website_url = ?, updated_at = ? "
           "WHERE user_id = ?;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
     return std::nullopt;
   }
   sqlite3_bind_text(g.stmt, 1, slug.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int(g.stmt, 2, enabled ? 1 : 0);
-  sqlite3_bind_text(g.stmt, 3, title.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(g.stmt, 4, welcome.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(g.stmt, 5, accent.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(g.stmt, 6, logo.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int64(g.stmt, 7, NowSeconds());
-  sqlite3_bind_int64(g.stmt, 8, user_id);
+  sqlite3_bind_int(g.stmt, 2, input.enabled ? 1 : 0);
+  sqlite3_bind_text(g.stmt, 3, module_name.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 4, window_title.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 5, title.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 6, welcome.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 7, accent.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 8, bg_color.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 9, text_color.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 10, logo.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 11, target_folder_id);
+  sqlite3_bind_int(g.stmt, 12, input.auto_add_to_folder ? 1 : 0);
+  sqlite3_bind_int(g.stmt, 13, input.allow_description ? 1 : 0);
+  sqlite3_bind_int(g.stmt, 14, input.allow_chat ? 1 : 0);
+  sqlite3_bind_int(g.stmt, 15, input.show_csat ? 1 : 0);
+  sqlite3_bind_int(g.stmt, 16, input.disclaimer_enabled ? 1 : 0);
+  sqlite3_bind_text(g.stmt, 17, disclaimer.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 18, website.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 19, NowSeconds());
+  sqlite3_bind_int64(g.stmt, 20, user_id);
   int rc = sqlite3_step(g.stmt);
   if (rc != SQLITE_DONE) {
     if (error) {
@@ -2540,13 +2614,14 @@ std::optional<SoporteRapidoProfile> AccountStore::UpdateSoporteRapidoProfile(
     }
     return std::nullopt;
   }
-  cur->slug = slug;
-  cur->enabled = enabled;
-  cur->title = title;
-  cur->welcome_message = welcome;
-  cur->accent_color = accent;
-  cur->logo_url = logo;
-  cur->updated_at = NowSeconds();
+  StmtGuard reload;
+  const std::string rsql = std::string(kSoporteRapidoSelectCols) + " WHERE p.user_id = ?;";
+  if (sqlite3_prepare_v2(db_, rsql.c_str(), -1, &reload.stmt, nullptr) == SQLITE_OK) {
+    sqlite3_bind_int64(reload.stmt, 1, user_id);
+    if (sqlite3_step(reload.stmt) == SQLITE_ROW) {
+      return ReadSoporteRapidoRow(reload.stmt);
+    }
+  }
   return cur;
 }
 
@@ -2556,31 +2631,15 @@ std::optional<SoporteRapidoProfile> AccountStore::FindSoporteRapidoBySlug(
   if (slug.empty()) return std::nullopt;
   std::lock_guard<std::mutex> lock(mutex_);
   StmtGuard g;
-  const char* sql = R"SQL(
-    SELECT p.user_id, u.username, u.display_name, p.slug, p.token, p.enabled,
-           p.title, p.welcome_message, p.accent_color, p.logo_url, p.updated_at
-    FROM soporte_rapido_profiles p
-    JOIN users u ON u.id = p.user_id
-    WHERE p.slug = ? AND p.enabled = 1 AND u.active = 1
-      AND (u.expires_at = 0 OR u.expires_at > ?);
-  )SQL";
-  if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) return std::nullopt;
+  const std::string sql =
+      std::string(kSoporteRapidoSelectCols) +
+      " WHERE p.slug = ? AND p.enabled = 1 AND u.active = 1"
+      "   AND (u.expires_at = 0 OR u.expires_at > ?);";
+  if (sqlite3_prepare_v2(db_, sql.c_str(), -1, &g.stmt, nullptr) != SQLITE_OK) return std::nullopt;
   sqlite3_bind_text(g.stmt, 1, slug.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_int64(g.stmt, 2, NowSeconds());
   if (sqlite3_step(g.stmt) != SQLITE_ROW) return std::nullopt;
-  SoporteRapidoProfile p;
-  p.user_id = sqlite3_column_int64(g.stmt, 0);
-  p.owner_username = ColumnText(g.stmt, 1);
-  p.owner_display_name = ColumnText(g.stmt, 2);
-  p.slug = ColumnText(g.stmt, 3);
-  p.token = ColumnText(g.stmt, 4);
-  p.enabled = sqlite3_column_int(g.stmt, 5) != 0;
-  p.title = ColumnText(g.stmt, 6);
-  p.welcome_message = ColumnText(g.stmt, 7);
-  p.accent_color = SanitizeColor(ColumnText(g.stmt, 8), "#0284c7");
-  p.logo_url = ColumnText(g.stmt, 9);
-  p.updated_at = sqlite3_column_int64(g.stmt, 10);
-  return p;
+  return ReadSoporteRapidoRow(g.stmt);
 }
 
 std::optional<SoporteRapidoProfile> AccountStore::FindSoporteRapidoByToken(
@@ -2588,31 +2647,15 @@ std::optional<SoporteRapidoProfile> AccountStore::FindSoporteRapidoByToken(
   if (token.size() < 16 || token.size() > 64) return std::nullopt;
   std::lock_guard<std::mutex> lock(mutex_);
   StmtGuard g;
-  const char* sql = R"SQL(
-    SELECT p.user_id, u.username, u.display_name, p.slug, p.token, p.enabled,
-           p.title, p.welcome_message, p.accent_color, p.logo_url, p.updated_at
-    FROM soporte_rapido_profiles p
-    JOIN users u ON u.id = p.user_id
-    WHERE p.token = ? AND p.enabled = 1 AND u.active = 1
-      AND (u.expires_at = 0 OR u.expires_at > ?);
-  )SQL";
-  if (sqlite3_prepare_v2(db_, sql, -1, &g.stmt, nullptr) != SQLITE_OK) return std::nullopt;
+  const std::string sql =
+      std::string(kSoporteRapidoSelectCols) +
+      " WHERE p.token = ? AND p.enabled = 1 AND u.active = 1"
+      "   AND (u.expires_at = 0 OR u.expires_at > ?);";
+  if (sqlite3_prepare_v2(db_, sql.c_str(), -1, &g.stmt, nullptr) != SQLITE_OK) return std::nullopt;
   sqlite3_bind_text(g.stmt, 1, token.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_int64(g.stmt, 2, NowSeconds());
   if (sqlite3_step(g.stmt) != SQLITE_ROW) return std::nullopt;
-  SoporteRapidoProfile p;
-  p.user_id = sqlite3_column_int64(g.stmt, 0);
-  p.owner_username = ColumnText(g.stmt, 1);
-  p.owner_display_name = ColumnText(g.stmt, 2);
-  p.slug = ColumnText(g.stmt, 3);
-  p.token = ColumnText(g.stmt, 4);
-  p.enabled = sqlite3_column_int(g.stmt, 5) != 0;
-  p.title = ColumnText(g.stmt, 6);
-  p.welcome_message = ColumnText(g.stmt, 7);
-  p.accent_color = SanitizeColor(ColumnText(g.stmt, 8), "#0284c7");
-  p.logo_url = ColumnText(g.stmt, 9);
-  p.updated_at = sqlite3_column_int64(g.stmt, 10);
-  return p;
+  return ReadSoporteRapidoRow(g.stmt);
 }
 
 bool AccountStore::CheckinSoporteRapidoDevice(const std::string& token,
@@ -2620,7 +2663,9 @@ bool AccountStore::CheckinSoporteRapidoDevice(const std::string& token,
                                               const std::string& raw_device_name,
                                               const std::string& password,
                                               const std::string& platform,
+                                              const std::string& raw_description,
                                               std::string* owner_name_out,
+                                              std::string* folder_name_out,
                                               std::string* error) {
   auto prof = FindSoporteRapidoByToken(token);
   if (!prof) {
@@ -2635,21 +2680,50 @@ bool AccountStore::CheckinSoporteRapidoDevice(const std::string& token,
   std::string name = Trim(raw_device_name).substr(0, 80);
   if (name.empty()) name = "Cliente " + device_id.substr(0, 3) + " " + device_id.substr(3, 3) + " " + device_id.substr(6);
   const std::string enc_pw = EncryptSecret(password.substr(0, 32));
-  const std::string notes = "Soporte Rápido (" + (platform.empty() ? "Portable" : platform.substr(0, 24)) + ")";
+  const std::string desc = Trim(raw_description).substr(0, 300);
+  std::string notes = "QuickSupport (" + (platform.empty() ? "Portable" : platform.substr(0, 24)) + ")";
+  if (!desc.empty()) notes += " — " + desc;
   const int64_t now = NowSeconds();
 
+  if (owner_name_out) {
+    *owner_name_out = prof->owner_display_name.empty() ? prof->owner_username
+                                                       : prof->owner_display_name;
+  }
+  if (!prof->auto_add_to_folder) {
+    if (folder_name_out) *folder_name_out = "";
+    return true;
+  }
+
   std::lock_guard<std::mutex> lock(mutex_);
-  // 1. Find or create folder named "Soporte Rápido" owned by this technician.
+  // 1. Resolve technician's chosen target folder (or fallback to "QuickSupport" / "Soporte Rápido").
   int64_t folder_id = 0;
-  {
+  std::string folder_name;
+  if (prof->target_folder_id > 0) {
     StmtGuard fq;
     if (sqlite3_prepare_v2(
             db_,
-            "SELECT id FROM folders WHERE owner_user_id = ? AND name = 'Soporte Rápido' LIMIT 1;",
+            "SELECT id, name FROM folders WHERE id = ? AND owner_user_id = ? LIMIT 1;",
+            -1, &fq.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(fq.stmt, 1, prof->target_folder_id);
+      sqlite3_bind_int64(fq.stmt, 2, prof->user_id);
+      if (sqlite3_step(fq.stmt) == SQLITE_ROW) {
+        folder_id = sqlite3_column_int64(fq.stmt, 0);
+        folder_name = ColumnText(fq.stmt, 1);
+      }
+    }
+  }
+  if (folder_id == 0) {
+    StmtGuard fq;
+    if (sqlite3_prepare_v2(
+            db_,
+            "SELECT id, name FROM folders WHERE owner_user_id = ? "
+            "AND lower(name) IN ('quicksupport', 'quick support', 'soporte rápido', 'soporte rapido') "
+            "ORDER BY id ASC LIMIT 1;",
             -1, &fq.stmt, nullptr) == SQLITE_OK) {
       sqlite3_bind_int64(fq.stmt, 1, prof->user_id);
       if (sqlite3_step(fq.stmt) == SQLITE_ROW) {
         folder_id = sqlite3_column_int64(fq.stmt, 0);
+        folder_name = ColumnText(fq.stmt, 1);
       }
     }
   }
@@ -2658,7 +2732,7 @@ bool AccountStore::CheckinSoporteRapidoDevice(const std::string& token,
     if (sqlite3_prepare_v2(
             db_,
             "INSERT INTO folders(owner_user_id, name, created_at, updated_at) "
-            "VALUES(?, 'Soporte Rápido', ?, ?);",
+            "VALUES(?, 'QuickSupport', ?, ?);",
             -1, &fc.stmt, nullptr) != SQLITE_OK) {
       if (error) *error = "db_error";
       return false;
@@ -2671,9 +2745,10 @@ bool AccountStore::CheckinSoporteRapidoDevice(const std::string& token,
       return false;
     }
     folder_id = sqlite3_last_insert_rowid(db_);
+    folder_name = "QuickSupport";
   }
 
-  // 2. Upsert device inside "Soporte Rápido" folder.
+  // 2. Upsert device inside the target folder.
   int64_t existing_row_id = 0;
   {
     StmtGuard dq;
@@ -2728,9 +2803,6 @@ bool AccountStore::CheckinSoporteRapidoDevice(const std::string& token,
       return false;
     }
   }
-  if (owner_name_out) {
-    *owner_name_out = prof->owner_display_name.empty() ? prof->owner_username
-                                                       : prof->owner_display_name;
-  }
+  if (folder_name_out) *folder_name_out = folder_name;
   return true;
 }

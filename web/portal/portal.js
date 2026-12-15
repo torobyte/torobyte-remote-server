@@ -1123,10 +1123,67 @@
   // Soporte Rápido customizer modal
   function updateSrPreviewUrl() {
     const slug = ($("sr-slug").value || "").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
-    const url = `${window.location.origin}/sr/${slug || "soporte"}`;
+    const safeSlug = slug || "soporte";
+    const url = `${window.location.origin}/sr/${safeSlug}`;
     $("sr-public-url").value = url;
     $("sr-open-url").href = url;
+    if ($("sr-dl-win-direct")) $("sr-dl-win-direct").href = `/api/account/sr/download/${encodeURIComponent(safeSlug)}?os=win`;
+    if ($("sr-dl-mac-direct")) $("sr-dl-mac-direct").href = `/api/account/sr/download/${encodeURIComponent(safeSlug)}?os=mac-arm64`;
+    if ($("sr-dl-mac-x64-direct")) $("sr-dl-mac-x64-direct").href = `/api/account/sr/download/${encodeURIComponent(safeSlug)}?os=mac-x64`;
     if ($("kpi-p-sr") && slug) $("kpi-p-sr").textContent = `/sr/${slug}`;
+  }
+
+  function updateSrLivePreview() {
+    const winTitle = ($("sr-window-title")?.value || "").trim() || "Mi QuickSupport";
+    const welcome = ($("sr-welcome")?.value || "").trim() || "Espere hasta que su asociado se conecte a la sesión.";
+    const headerColor = $("sr-color")?.value || "#0284c7";
+    const bgColor = $("sr-bg-color")?.value || "#ffffff";
+    const textColor = $("sr-text-color")?.value || "#1e293b";
+    const logoVal = ($("sr-logo")?.value || "").trim();
+    const allowDesc = !!$("sr-allow-desc")?.checked;
+    const discEnabled = !!$("sr-disclaimer-enabled")?.checked;
+    const discText = ($("sr-disclaimer-text")?.value || "").trim();
+    const webUrl = ($("sr-website")?.value || "").trim() || "remoto.torobyte.com";
+
+    if ($("sr-prev-win-title")) $("sr-prev-win-title").textContent = winTitle;
+    if ($("sr-prev-header")) $("sr-prev-header").style.background = headerColor;
+    if ($("sr-prev-logo")) $("sr-prev-logo").src = logoVal || "/assets/torobyte-logo.png";
+    if ($("sr-prev-body")) {
+      $("sr-prev-body").style.background = bgColor;
+      $("sr-prev-body").style.color = textColor;
+    }
+    if ($("sr-prev-welcome")) $("sr-prev-welcome").textContent = welcome;
+    if ($("sr-prev-desc-wrap")) $("sr-prev-desc-wrap").classList.toggle("hidden", !allowDesc);
+    if ($("sr-disclaimer-wrap")) $("sr-disclaimer-wrap").classList.toggle("hidden", !discEnabled);
+    if ($("sr-prev-disclaimer")) {
+      $("sr-prev-disclaimer").classList.toggle("hidden", !discEnabled || !discText);
+      $("sr-prev-disclaimer").textContent = discText;
+    }
+    if ($("sr-prev-web")) {
+      $("sr-prev-web").textContent = webUrl.replace(/^https?:\/\//i, "");
+    }
+    if ($("sr-target-folder")) {
+      $("sr-target-folder").disabled = !$("sr-auto-add")?.checked;
+    }
+  }
+
+  function populateSrFolderSelect(selectedFolderId) {
+    const sel = $("sr-target-folder");
+    if (!sel) return;
+    sel.innerHTML = "";
+    const defOpt = document.createElement("option");
+    defOpt.value = "0";
+    defOpt.textContent = "QuickSupport (carpeta automática)";
+    sel.appendChild(defOpt);
+    const owned = (Array.isArray(folders) ? folders : []).filter(f => f && f.owned);
+    for (const f of owned) {
+      const opt = document.createElement("option");
+      opt.value = String(f.id);
+      opt.textContent = f.name || `Carpeta #${f.id}`;
+      sel.appendChild(opt);
+    }
+    sel.value = String(selectedFolderId || 0);
+    if (sel.value !== String(selectedFolderId || 0)) sel.value = "0";
   }
 
   async function loadSoporteRapidoProfile() {
@@ -1142,27 +1199,80 @@
 
   async function openSrModal() {
     $("sr-alert").className = "alert hidden";
-    if (!srProfile) await loadSoporteRapidoProfile();
+    await loadSoporteRapidoProfile();
+    populateSrFolderSelect(srProfile?.target_folder_id || 0);
     if (srProfile) {
       $("sr-slug").value = srProfile.slug || "";
+      if ($("sr-module-name")) $("sr-module-name").value = srProfile.module_name || srProfile.title || "Mi QuickSupport";
+      if ($("sr-window-title")) $("sr-window-title").value = srProfile.window_title || "Mi QuickSupport";
       $("sr-title").value = srProfile.title || "";
       $("sr-welcome").value = srProfile.welcome_message || "";
       $("sr-color").value = srProfile.accent_color || "#0284c7";
+      if ($("sr-bg-color")) $("sr-bg-color").value = srProfile.bg_color || "#ffffff";
+      if ($("sr-text-color")) $("sr-text-color").value = srProfile.text_color || "#1e293b";
       $("sr-enabled").value = srProfile.enabled ? "1" : "0";
       $("sr-logo").value = srProfile.logo_url || "";
+      if ($("sr-auto-add")) $("sr-auto-add").checked = srProfile.auto_add_to_folder !== false;
+      if ($("sr-allow-desc")) $("sr-allow-desc").checked = !!srProfile.allow_description;
+      if ($("sr-allow-chat")) $("sr-allow-chat").checked = srProfile.allow_chat !== false;
+      if ($("sr-show-csat")) $("sr-show-csat").checked = !!srProfile.show_csat;
+      if ($("sr-disclaimer-enabled")) $("sr-disclaimer-enabled").checked = !!srProfile.disclaimer_enabled;
+      if ($("sr-disclaimer-text")) $("sr-disclaimer-text").value = srProfile.disclaimer_text || "";
+      if ($("sr-website")) $("sr-website").value = srProfile.website_url || "https://remoto.torobyte.com";
     }
     updateSrPreviewUrl();
+    updateSrLivePreview();
     $("modal-sr").classList.remove("hidden");
   }
 
   $("btn-soporte-rapido")?.addEventListener("click", openSrModal);
   $("kpi-sr-card")?.addEventListener("click", openSrModal);
   $("sr-slug")?.addEventListener("input", updateSrPreviewUrl);
+  [
+    "sr-window-title", "sr-welcome", "sr-color", "sr-bg-color", "sr-text-color",
+    "sr-allow-desc", "sr-disclaimer-enabled", "sr-disclaimer-text", "sr-website", "sr-auto-add"
+  ].forEach(id => {
+    $(id)?.addEventListener("input", updateSrLivePreview);
+    $(id)?.addEventListener("change", updateSrLivePreview);
+  });
+
+  $("sr-upload-logo-btn")?.addEventListener("click", () => $("sr-logo-file")?.click());
+  $("sr-clear-logo-btn")?.addEventListener("click", () => {
+    if ($("sr-logo")) $("sr-logo").value = "";
+    updateSrLivePreview();
+  });
+  $("sr-logo-file")?.addEventListener("change", (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 420, maxH = 160;
+        let w = img.naturalWidth || 240, h = img.naturalHeight || 80;
+        const scale = Math.min(1, maxW / w, maxH / h);
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/png");
+        if ($("sr-logo")) $("sr-logo").value = dataUrl;
+        updateSrLivePreview();
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+    ev.target.value = "";
+  });
+
   $("sr-copy-url")?.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText($("sr-public-url").value);
       $("sr-copy-url").textContent = "Copiado ✓";
-      setTimeout(() => ($("sr-copy-url").textContent = "Copiar enlace"), 1800);
+      setTimeout(() => ($("sr-copy-url").textContent = "Copiar"), 1800);
     } catch (_) {}
   });
   $("form-sr")?.addEventListener("submit", async (e) => {
@@ -1174,16 +1284,29 @@
         method: "POST",
         body: JSON.stringify({
           slug: $("sr-slug").value.trim(),
+          module_name: ($("sr-module-name")?.value || "").trim(),
+          window_title: ($("sr-window-title")?.value || "").trim(),
           title: $("sr-title").value.trim(),
           welcome_message: $("sr-welcome").value.trim(),
           accent_color: $("sr-color").value,
+          bg_color: $("sr-bg-color")?.value || "#ffffff",
+          text_color: $("sr-text-color")?.value || "#1e293b",
           enabled: $("sr-enabled").value === "1",
           logo_url: $("sr-logo").value.trim(),
+          target_folder_id: Number($("sr-target-folder")?.value || 0),
+          auto_add_to_folder: !!$("sr-auto-add")?.checked,
+          allow_description: !!$("sr-allow-desc")?.checked,
+          allow_chat: !!$("sr-allow-chat")?.checked,
+          show_csat: !!$("sr-show-csat")?.checked,
+          disclaimer_enabled: !!$("sr-disclaimer-enabled")?.checked,
+          disclaimer_text: ($("sr-disclaimer-text")?.value || "").trim(),
+          website_url: ($("sr-website")?.value || "").trim(),
         }),
       });
       srProfile = res.profile;
       updateSrPreviewUrl();
-      alertEl.textContent = "Enlace de Soporte Rápido guardado correctamente.";
+      updateSrLivePreview();
+      alertEl.textContent = "Módulo QuickSupport guardado correctamente. Tu enlace permanente ya entrega el ejecutable personalizado.";
       alertEl.className = "alert ok";
     } catch (err) {
       alertEl.textContent = translateError(err.message);
