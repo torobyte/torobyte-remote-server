@@ -7,7 +7,7 @@ set -euo pipefail
 #   sudo bash restore-torobyte.sh --ftp "ftp://host:21/torobyte-backups/archivo.tar.gz" --user "usuario:clave" [--ftps] [--restore-config]
 
 INSTALL_DIR="${TOROBYTE_INSTALL_DIR:-/opt/torobyte-server}"
-DB_DIR="${TOROBYTE_DB_DIR:-${INSTALL_DIR}/db}"
+DB_DIR="${TOROBYTE_DB_DIR:-/var/lib/crossdesk/db}"
 ARCHIVE_PATH=""
 FTP_URL=""
 FTP_USER=""
