@@ -3486,6 +3486,9 @@
         document.getElementById('brand-primary').value = b.primary_color || '#0284c7';
         document.getElementById('brand-accent').value = b.accent_color || '#0b224b';
         document.getElementById('brand-logo-url').value = b.logo_url || '/assets/torobyte-logo.png';
+        if (document.getElementById('brand-mascot-url')) {
+          document.getElementById('brand-mascot-url').value = b.mascot_url || '';
+        }
         document.getElementById('brand-email').value = b.support_email || '';
         document.getElementById('brand-url').value = b.support_url || '';
         document.getElementById('brand-win-url').value = b.download_win_url || '';
@@ -3514,8 +3517,8 @@
     document.getElementById('brand-logo-file')?.addEventListener('change', event => {
       const file = event.target.files?.[0];
       if (!file) return;
-      if (file.size > 220 * 1024) {
-        setMessage('branding-error', 'El logo debe pesar menos de 220 KB.');
+      if (file.size > 2 * 1024 * 1024) {
+        setMessage('branding-error', 'El logo debe pesar menos de 2 MB.');
         return;
       }
       const reader = new FileReader();
@@ -3523,6 +3526,22 @@
         document.getElementById('brand-logo-url').value = String(reader.result || '');
         setMessage('branding-error', '');
         updateBrandingPreview();
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('brand-mascot-file')?.addEventListener('change', event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        setMessage('branding-error', 'La mascota debe pesar menos de 2 MB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const el = document.getElementById('brand-mascot-url');
+        if (el) el.value = String(reader.result || '');
+        setMessage('branding-error', '');
       };
       reader.readAsDataURL(file);
     });
@@ -3542,6 +3561,7 @@
             primary_color: document.getElementById('brand-primary').value,
             accent_color: document.getElementById('brand-accent').value,
             logo_url: document.getElementById('brand-logo-url').value.trim(),
+            mascot_url: document.getElementById('brand-mascot-url')?.value.trim() || '',
             support_email: document.getElementById('brand-email').value.trim(),
             support_url: document.getElementById('brand-url').value.trim(),
             download_win_url: document.getElementById('brand-win-url').value.trim(),

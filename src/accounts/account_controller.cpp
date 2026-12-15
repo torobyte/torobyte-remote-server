@@ -486,13 +486,15 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                          {"primary_color", b.primary_color},
                          {"accent_color", b.accent_color},
                          {"logo_url", b.logo_url},
+                         {"mascot_url", b.mascot_url},
                          {"support_email", b.support_email},
                          {"support_url", b.support_url},
                          {"download_win_url", b.download_win_url},
                          {"download_mac_url", b.download_mac_url},
                          {"footer_text", b.footer_text},
                          {"custom_domain", b.custom_domain},
-                         {"guest_session_limit_seconds", b.guest_session_limit_seconds}});
+                         {"guest_session_limit_seconds", b.guest_session_limit_seconds},
+                         {"updated_at", b.updated_at}});
   }
 
   // POST /api/account/sr/public/<slug>/queue (public Soporte Rápido waiting queue)
@@ -1008,6 +1010,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       }
       AccountStore::SoporteRapidoUpdateInput in;
       in.slug = GetStr(body, "slug");
+      in.custom_code = GetStr(body, "custom_code");
       in.enabled = body.value("enabled", true);
       in.module_name = GetStr(body, "module_name");
       in.window_title = GetStr(body, "window_title");

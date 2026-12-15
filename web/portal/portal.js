@@ -319,9 +319,21 @@
               ${shareCount ? `<span class="fsub">Compartida (${shareCount})</span>` : ""}
             </div>
           </div>
-          <span class="fcount ${f._online > 0 ? "online" : ""}">${f._online}/${(f.devices || []).length}</span>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <span class="fshare-trigger" title="Compartir empresa con otros técnicos" style="font-size:12px;opacity:0.75;padding:2px 5px;border-radius:6px;cursor:pointer;">👥</span>
+            <span class="fcount ${f._online > 0 ? "online" : ""}">${f._online}/${(f.devices || []).length}</span>
+          </div>
         `;
         btn.querySelector(".fname").textContent = f.name;
+        btn.querySelector(".fshare-trigger")?.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          selectedFolderId = f.id;
+          shareFolderId = f.id;
+          $("share-username").value = "";
+          $("share-perm").value = "view";
+          renderShareModal();
+          $("modal-share").classList.remove("hidden");
+        });
         btn.addEventListener("click", () => {
           selectedFolderId = f.id;
           render();
@@ -1203,6 +1215,7 @@
     populateSrFolderSelect(srProfile?.target_folder_id || 0);
     if (srProfile) {
       $("sr-slug").value = srProfile.slug || "";
+      if ($("sr-custom-code")) $("sr-custom-code").value = String(srProfile.token || "").toUpperCase().slice(0, 6);
       if ($("sr-module-name")) $("sr-module-name").value = srProfile.module_name || srProfile.title || "Mi QuickSupport";
       if ($("sr-window-title")) $("sr-window-title").value = srProfile.window_title || "Mi QuickSupport";
       $("sr-title").value = srProfile.title || "";
@@ -1228,6 +1241,9 @@
   $("btn-soporte-rapido")?.addEventListener("click", openSrModal);
   $("kpi-sr-card")?.addEventListener("click", openSrModal);
   $("sr-slug")?.addEventListener("input", updateSrPreviewUrl);
+  $("sr-custom-code")?.addEventListener("input", (e) => {
+    e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+  });
   [
     "sr-window-title", "sr-welcome", "sr-color", "sr-bg-color", "sr-text-color",
     "sr-allow-desc", "sr-disclaimer-enabled", "sr-disclaimer-text", "sr-website", "sr-auto-add"
@@ -1284,6 +1300,7 @@
         method: "POST",
         body: JSON.stringify({
           slug: $("sr-slug").value.trim(),
+          custom_code: ($("sr-custom-code")?.value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6),
           module_name: ($("sr-module-name")?.value || "").trim(),
           window_title: ($("sr-window-title")?.value || "").trim(),
           title: $("sr-title").value.trim(),
@@ -2470,6 +2487,20 @@
     if ($("ps-local-unlock")) $("ps-local-unlock").checked = !!portalPrefs.privacy_local_unlock;
     if ($("ps-lock-disconnect")) $("ps-lock-disconnect").checked = !!portalPrefs.lock_on_disconnect;
     if ($("ps-custom-text")) $("ps-custom-text").value = portalPrefs.privacy_custom_text || "";
+    const wpMode = Number(portalPrefs.wallpaper_mode || 0);
+    if ($("ps-wp-mode")) $("ps-wp-mode").value = String([0, 1, 2].includes(wpMode) ? wpMode : 0);
+    if ($("ps-wp-custom-wrap")) $("ps-wp-custom-wrap").style.display = wpMode === 2 ? "flex" : "none";
+    if ($("ps-wp-name")) $("ps-wp-name").textContent = portalPrefs.wallpaper_custom_image_name || "Ninguna";
+    if ($("ps-wp-preview")) {
+      if (portalPrefs.wallpaper_custom_image_b64) {
+        $("ps-wp-preview").src = portalPrefs.wallpaper_custom_image_b64.startsWith("data:")
+          ? portalPrefs.wallpaper_custom_image_b64
+          : `data:image/jpeg;base64,${portalPrefs.wallpaper_custom_image_b64}`;
+        $("ps-wp-preview").style.display = "block";
+      } else {
+        $("ps-wp-preview").style.display = "none";
+      }
+    }
     renderPrivacyPreview();
   }
 
@@ -2491,6 +2522,9 @@
       portalPrefs.privacy_custom_text = String(p.privacy_custom_text || "");
       portalPrefs.privacy_custom_image_name = String(p.privacy_custom_image_name || "");
       portalPrefs.privacy_custom_image_b64 = String(p.privacy_custom_image_b64 || "");
+      portalPrefs.wallpaper_mode = Number(p.wallpaper_mode || 0);
+      portalPrefs.wallpaper_custom_image_name = String(p.wallpaper_custom_image_name || "");
+      portalPrefs.wallpaper_custom_image_b64 = String(p.wallpaper_custom_image_b64 || "");
       applyPrefsToModal();
     } catch (err) {
       showPsAlert("No se pudieron cargar las configuraciones: " + translateError(err.message), "error");
@@ -2535,6 +2569,59 @@
   });
   $("ps-clear-image-btn")?.addEventListener("click", () => {
     savePortalPrefs({ privacy_custom_image_name: "", privacy_custom_image_b64: "" }, "✓ Imagen de fondo eliminada y sincronizada.");
+  });
+  $("ps-wp-mode")?.addEventListener("change", (e) => {
+    const mode = Number(e.target.value);
+    if ($("ps-wp-custom-wrap")) $("ps-wp-custom-wrap").style.display = mode === 2 ? "flex" : "none";
+    savePortalPrefs({ wallpaper_mode: mode }, "✓ Modo de fondo de escritorio sincronizado.");
+  });
+  $("ps-wp-clear")?.addEventListener("click", () => {
+    portalPrefs.wallpaper_custom_image_name = "";
+    portalPrefs.wallpaper_custom_image_b64 = "";
+    applyPrefsToModal();
+    savePortalPrefs({ wallpaper_custom_image_name: "", wallpaper_custom_image_b64: "" }, "✓ Fondo personalizado de soporte eliminado.");
+  });
+  $("ps-wp-file")?.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    e.target.value = "";
+    if (file.size > 5 * 1024 * 1024) {
+      showPsAlert("La imagen supera 5 MB. Elige una imagen más ligera.", "error");
+      return;
+    }
+    showPsAlert("Subiendo fondo personalizado de soporte...", "ok");
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("read_failed"));
+        reader.readAsDataURL(file);
+      });
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("img_decode_failed"));
+        el.src = dataUrl;
+      });
+      const scale = Math.min(1, 1600 / img.width, 900 / img.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      const jpegUrl = canvas.toDataURL("image/jpeg", 0.85);
+      const b64 = jpegUrl.split(",")[1] || "";
+      const fname = (file.name || "support_wallpaper.jpg").replace(/\.[^.]+$/, "") + ".jpg";
+      portalPrefs.wallpaper_custom_image_name = fname;
+      portalPrefs.wallpaper_custom_image_b64 = b64;
+      portalPrefs.wallpaper_mode = 2;
+      applyPrefsToModal();
+      await savePortalPrefs(
+        { wallpaper_mode: 2, wallpaper_custom_image_name: fname, wallpaper_custom_image_b64: b64 },
+        "✓ Fondo personalizado de soporte guardado y sincronizado."
+      );
+    } catch (err) {
+      showPsAlert("No se pudo procesar la imagen: " + err.message, "error");
+    }
   });
   $("ps-image-file")?.addEventListener("change", async (e) => {
     const file = e.target.files && e.target.files[0];

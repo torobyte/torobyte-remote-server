@@ -45,6 +45,7 @@ struct BrandingConfig {
   std::string primary_color = "#0284c7";
   std::string accent_color = "#0b224b";
   std::string logo_url = "/assets/torobyte-logo.png";
+  std::string mascot_url;
   std::string support_email = "soporte@torobyte.com";
   std::string support_url = "https://remoto.torobyte.com";
   std::string download_win_url;
@@ -396,6 +397,7 @@ class AccountStore {
   // Soporte Rápido (portable custom QuickSupport designer per technician)
   struct SoporteRapidoUpdateInput {
     std::string slug;
+    std::string custom_code;  // optional 4..6 uppercase alphanumeric code
     bool enabled = true;
     std::string module_name;
     std::string window_title;
