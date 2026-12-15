@@ -155,21 +155,22 @@ std::string StampMacZipWithConfig(const std::string& base_zip_path,
   std::random_device rd;
   const fs::path work =
       fs::temp_directory_path(ec) / ("tbqs_" + std::to_string(std::time(nullptr)) + "_" + std::to_string(rd()));
-  const fs::path res_dir = work / "Torobyte Soporte Rapido.app" / "Contents" / "Resources";
-  fs::create_directories(res_dir, ec);
+  fs::create_directories(work, ec);
   const fs::path dst_zip = work / "out.zip";
   fs::copy_file(base_zip_path, dst_zip, fs::copy_options::overwrite_existing, ec);
   if (ec) {
     fs::remove_all(work, ec);
     return "";
   }
+  // Place soporte_rapido.json NEXT TO Torobyte Soporte Rapido.app (not inside Contents/Resources)
+  // so the .app bundle's macOS code signature remains 100% untouched and valid!
   {
-    std::ofstream out(res_dir / "soporte_rapido.json", std::ios::binary);
+    std::ofstream out(work / "soporte_rapido.json", std::ios::binary);
     out.write(cfg_json_str.data(), static_cast<std::streamsize>(cfg_json_str.size()));
   }
   const std::string cmd =
       "cd '" + work.string() +
-      "' && zip -q out.zip 'Torobyte Soporte Rapido.app/Contents/Resources/soporte_rapido.json' 2>/dev/null";
+      "' && zip -q out.zip soporte_rapido.json 2>/dev/null";
   std::string result;
   if (std::system(cmd.c_str()) == 0) {
     std::ifstream in(dst_zip, std::ios::binary);
@@ -564,6 +565,22 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
   //   POST /api/account/sr/checkin
   //   GET  /api/account/sr/download/<slug>?os=win|mac-arm64|mac-x64
   if (parts.size() >= 4 && parts[2] == "sr") {
+    if (parts[3] == "public-by-code" && parts.size() == 5 && request.method == "GET") {
+      auto prof = store_->FindSoporteRapidoByToken(parts[4]);
+      if (!prof) return ErrorResponse(404, "not_found");
+      const auto b = store_->GetBrandingConfig();
+      return JsonResponse(200,
+                          {{"profile", SoporteRapidoProfileToJson(*prof, &b)},
+                           {"branding",
+                            {{"brand_name", b.brand_name},
+                             {"tagline", b.tagline},
+                             {"primary_color", b.primary_color},
+                             {"accent_color", b.accent_color},
+                             {"logo_url", b.logo_url},
+                             {"download_win_url", b.download_win_url},
+                             {"download_mac_url", b.download_mac_url},
+                             {"footer_text", b.footer_text}}}});
+    }
     if (parts[3] == "public" && parts.size() == 5 && request.method == "GET") {
       auto prof = store_->FindSoporteRapidoBySlug(parts[4]);
       if (!prof) return ErrorResponse(404, "not_found");
@@ -643,21 +660,24 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       if (!base_path.empty()) {
         const std::string payload = cfg_json.dump();
         if (os_key == "win") {
+          // Serve the NSIS portable .exe 100% UNMODIFIED (appending bytes to an NSIS stub breaks
+          // NSIS datablock loading!). Encode the 6-char uppercase code in the filename instead so
+          // TorobyteQS-<CODE6>.exe works reliably on every Windows version and stays code-sign safe!
           std::ifstream in(base_path, std::ios::binary);
           if (in) {
             std::string bin((std::istreambuf_iterator<char>(in)),
                             std::istreambuf_iterator<char>());
             if (!bin.empty()) {
-              bin.append("\nTOROBYTE_SR_CFG_BEGIN:");
-              bin.append(payload);
-              bin.append(":TOROBYTE_SR_CFG_END\n");
+              std::string code6 = prof->token;
+              for (char& ch : code6) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+              if (code6.size() > 6) code6 = code6.substr(0, 6);
               AdminHttpResponse resp;
               resp.status = 200;
               resp.content_type = "application/octet-stream";
               resp.headers.push_back({"Cache-Control", "no-store"});
               resp.headers.push_back(
                   {"Content-Disposition",
-                   "attachment; filename=\"TorobyteQS-" + prof->slug + ".exe\""});
+                   "attachment; filename=\"TorobyteQS-" + code6 + ".exe\""});
               resp.body = std::move(bin);
               return resp;
             }
@@ -665,13 +685,16 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
         } else {
           std::string stamped_zip = StampMacZipWithConfig(base_path, payload);
           if (!stamped_zip.empty()) {
+            std::string code6 = prof->token;
+            for (char& ch : code6) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+            if (code6.size() > 6) code6 = code6.substr(0, 6);
             AdminHttpResponse resp;
             resp.status = 200;
             resp.content_type = "application/zip";
             resp.headers.push_back({"Cache-Control", "no-store"});
             resp.headers.push_back(
                 {"Content-Disposition",
-                 "attachment; filename=\"TorobyteQS-" + prof->slug + "-" + os_key + ".zip\""});
+                 "attachment; filename=\"TorobyteQS-" + code6 + "-" + os_key + ".zip\""});
             resp.body = std::move(stamped_zip);
             return resp;
           }

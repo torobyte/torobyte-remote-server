@@ -18,7 +18,6 @@
       --primary-dark: #005ca8;
       --primary-soft: #eaf4ff;
       --green: #059669;
-      --radius: 18px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -29,7 +28,6 @@
       display: flex;
       flex-direction: column;
     }
-    /* Sticky top bar matching remoto.torobyte.com */
     header {
       background: rgba(255, 255, 255, 0.94);
       backdrop-filter: blur(12px);
@@ -47,44 +45,21 @@
       justify-content: space-between;
       gap: 14px;
     }
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      text-decoration: none;
-    }
-    .brand img {
-      height: 36px;
-      width: auto;
-      max-width: 180px;
-      object-fit: contain;
-      display: block;
-    }
+    .brand { display: inline-flex; align-items: center; text-decoration: none; }
+    .brand img { height: 36px; width: auto; max-width: 180px; object-fit: contain; display: block; }
     .nav-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: #ecfdf5;
-      border: 1px solid #a7f3d0;
-      color: #047857;
-      font-size: 12px;
-      font-weight: 700;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px;
+      background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857;
+      font-size: 12px; font-weight: 700;
     }
-    .nav-pill .dot {
-      width: 8px; height: 8px; border-radius: 50%; background: #10b981;
-    }
+    .nav-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; }
     main {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 28px 18px 42px;
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      padding: 28px 18px 44px;
     }
     .card {
-      width: 100%;
-      max-width: 640px;
+      width: 100%; max-width: 680px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 22px;
@@ -95,27 +70,16 @@
       background: linear-gradient(135deg, #005ca8 0%, #0077d6 55%, #0ea5e9 100%);
       color: #ffffff;
       padding: 28px 30px;
-      display: flex;
-      align-items: center;
-      gap: 18px;
+      display: flex; align-items: center; gap: 18px;
     }
     .hero-logo-box {
       background: rgba(255, 255, 255, 0.96);
-      padding: 8px 14px;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      padding: 8px 14px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
       flex-shrink: 0;
     }
-    .hero-logo-box img {
-      height: 38px;
-      width: auto;
-      max-width: 150px;
-      object-fit: contain;
-      display: block;
-    }
+    .hero-logo-box img { height: 38px; width: auto; max-width: 150px; object-fit: contain; display: block; }
     .hero h1 { font-size: 21px; font-weight: 800; line-height: 1.25; color: #ffffff; }
     .hero p { font-size: 13px; color: rgba(255, 255, 255, 0.92); margin-top: 4px; }
     .body { padding: 26px 28px; display: flex; flex-direction: column; gap: 18px; }
@@ -123,176 +87,111 @@
       background: var(--surface-soft);
       border: 1px solid var(--border);
       border-left: 4px solid var(--primary);
-      padding: 14px 16px;
-      border-radius: 12px;
-      font-size: 14px;
-      color: #1e293b;
-      line-height: 1.55;
-      white-space: pre-line;
+      padding: 14px 16px; border-radius: 12px;
+      font-size: 14px; color: #1e293b; line-height: 1.55; white-space: pre-line;
     }
-    /* Big 6-char uppercase code banner */
     .code-banner {
       background: linear-gradient(135deg, #f0f9ff 0%, #eaf4ff 100%);
       border: 1.5px solid #bae6fd;
       border-radius: 14px;
       padding: 14px 18px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 14px; flex-wrap: wrap;
     }
-    .code-label {
-      font-size: 12px;
-      font-weight: 700;
-      color: #0369a1;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-    }
-    .code-sub {
-      font-size: 12px;
-      color: #475569;
-      margin-top: 2px;
-    }
-    .code-value-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+    .code-label { font-size: 12px; font-weight: 800; color: #0369a1; text-transform: uppercase; letter-spacing: 0.6px; }
+    .code-sub { font-size: 12px; color: #475569; margin-top: 2px; }
+    .code-value-wrap { display: flex; align-items: center; gap: 10px; }
     .code-pill {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 24px;
-      font-weight: 900;
-      letter-spacing: 5px;
-      color: #005ca8;
-      background: #ffffff;
-      border: 1.5px solid #7dd3fc;
-      border-radius: 10px;
-      padding: 7px 14px 7px 19px;
-      user-select: all;
+      font-size: 24px; font-weight: 900; letter-spacing: 5px;
+      color: #005ca8; background: #ffffff;
+      border: 1.5px solid #7dd3fc; border-radius: 10px;
+      padding: 7px 14px 7px 19px; user-select: all;
     }
     .copy-btn {
-      padding: 9px 14px;
-      border-radius: 10px;
-      border: 1px solid #0077d6;
-      background: #0077d6;
-      color: #ffffff;
-      cursor: pointer;
-      font-size: 12.5px;
-      font-weight: 700;
-      transition: background 0.12s ease;
+      padding: 9px 14px; border-radius: 10px;
+      border: 1px solid #0077d6; background: #0077d6; color: #ffffff;
+      cursor: pointer; font-size: 12.5px; font-weight: 700;
     }
     .copy-btn:hover { background: #005ca8; }
-    /* Official OS Download Buttons */
-    .dl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    @media (max-width: 560px) { .dl-grid { grid-template-columns: 1fr; } }
+    /* Auto-detected Primary Download Card */
+    .auto-dl-wrap {
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .os-detected-badge {
+      display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+      font-size: 11.5px; font-weight: 700; color: #0369a1;
+      background: #e0f2fe; border: 1px solid #bae6fd;
+      padding: 4px 10px; border-radius: 999px;
+    }
     .dl-btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      padding: 15px 16px;
-      border-radius: 14px;
+      width: 100%;
+      display: flex; align-items: center; justify-content: center; gap: 14px;
+      padding: 17px 20px; border-radius: 14px;
       border: 1.5px solid var(--primary);
       background: linear-gradient(135deg, #0077d6 0%, #0ea5e9 100%);
-      color: #ffffff;
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 15px;
-      cursor: pointer;
-      text-align: left;
-      box-shadow: 0 10px 22px -12px rgba(0, 119, 214, 0.65);
+      color: #ffffff; text-decoration: none;
+      font-weight: 800; font-size: 16px; cursor: pointer; text-align: left;
+      box-shadow: 0 12px 26px -12px rgba(0, 119, 214, 0.65);
       transition: transform 0.12s ease, filter 0.12s ease;
     }
     .dl-btn:hover { transform: translateY(-2px); filter: brightness(1.05); }
-    .dl-btn.secondary {
-      background: #ffffff;
-      color: #0f172a;
-      border-color: #cbd5e1;
-      box-shadow: 0 6px 16px -10px rgba(15, 23, 42, 0.15);
-    }
-    .dl-btn.secondary:hover { background: #f8fafc; border-color: var(--primary); }
-    .dl-btn svg { width: 24px; height: 24px; flex-shrink: 0; }
+    .dl-btn:disabled { opacity: 0.65; cursor: wait; transform: none; }
+    .dl-btn svg { width: 26px; height: 26px; flex-shrink: 0; }
     .dl-btn-text { display: flex; flex-direction: column; gap: 2px; }
-    .dl-btn small { font-size: 11.5px; font-weight: 500; opacity: 0.88; }
-    .dl-sub-link {
-      text-align: center;
-      margin-top: -8px;
+    .dl-btn small { font-size: 12px; font-weight: 500; opacity: 0.92; }
+    .other-os {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+      gap: 10px; font-size: 12px; color: #52637c; padding-top: 2px;
     }
-    .dl-sub-link button {
-      background: none;
-      border: none;
-      color: #52637c;
-      font-size: 12px;
-      text-decoration: underline;
-      cursor: pointer;
+    .other-os button {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #ffffff; border: 1px solid #cbd5e1; color: #334155;
+      padding: 6px 11px; border-radius: 9px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: border-color 0.12s ease, color 0.12s ease;
     }
-    .dl-sub-link button:hover { color: var(--primary); }
-    .steps {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-    }
-    @media (max-width: 560px) { .steps { grid-template-columns: 1fr; } }
-    .step {
+    .other-os button:hover { border-color: var(--primary); color: var(--primary); }
+    .other-os svg { width: 14px; height: 14px; }
+    /* Detailed step-by-step instructions */
+    .guide-box {
       background: var(--surface-soft);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 13px 12px;
-      font-size: 12.5px;
-      color: #334155;
-      text-align: center;
+      border-radius: 16px;
+      padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 14px;
     }
-    .step b {
-      display: inline-flex;
-      width: 26px; height: 26px;
-      align-items: center; justify-content: center;
-      border-radius: 50%;
-      background: var(--primary);
-      color: #ffffff;
-      font-size: 12.5px;
-      font-weight: 800;
-      margin-bottom: 7px;
+    .guide-title {
+      font-size: 14.5px; font-weight: 800; color: #0f172a;
+      display: flex; align-items: center; justify-content: space-between;
     }
-    .queue-box {
-      background: var(--surface-soft);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+    .guide-list {
+      display: flex; flex-direction: column; gap: 11px;
     }
-    .queue-box input, .queue-box textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 9px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      font-size: 13.5px;
-      color: #0f172a;
-      font-family: inherit;
+    .guide-step {
+      display: flex; align-items: flex-start; gap: 12px;
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;
+      padding: 12px 14px;
     }
-    .queue-box input:focus, .queue-box textarea:focus {
-      outline: none;
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(0, 119, 214, 0.14);
+    .guide-num {
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      background: var(--primary); color: #ffffff;
+      font-size: 12.5px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center;
+      margin-top: 1px;
+    }
+    .guide-step h4 { font-size: 13.5px; font-weight: 700; color: #0f172a; margin-bottom: 3px; }
+    .guide-step p { font-size: 12.5px; color: #475569; line-height: 1.5; }
+    .guide-note {
+      font-size: 12px; color: #0369a1; background: #f0f9ff;
+      border: 1px solid #bae6fd; border-radius: 10px; padding: 10px 12px; line-height: 1.45;
     }
     .footer {
-      padding: 14px 28px;
-      background: #f8fafc;
+      padding: 14px 28px; background: #f8fafc;
       border-top: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: var(--muted);
     }
-    .err-box {
-      padding: 36px 28px;
-      text-align: center;
-      color: #b91c1c;
-    }
+    .err-box { padding: 36px 28px; text-align: center; color: #b91c1c; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -333,7 +232,7 @@
           <div class="code-banner">
             <div>
               <div class="code-label">Código de vinculación rápida</div>
-              <div class="code-sub">Si abres la app por primera vez, ingresa este código (6 caracteres):</div>
+              <div class="code-sub">Solo se solicita la primera vez que abres la aplicación (6 caracteres):</div>
             </div>
             <div class="code-value-wrap">
               <span id="sr-code" class="code-pill">------</span>
@@ -341,53 +240,34 @@
             </div>
           </div>
 
-          <!-- Botones con logos oficiales SVG de Windows y Apple -->
-          <div class="dl-grid">
-            <button id="btn-dl-win" type="button" class="dl-btn">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M3 5.55 10.35 4.5v7.1H3V5.55zm0 12.9 7.35 1.05v-7.05H3v6zm8.25 1.18L21 21v-8.55h-9.75v7.18zm0-15.26v7.23H21V3l-9.75 1.37z"/>
-              </svg>
+          <!-- Descarga inteligente con detección automática del Sistema Operativo -->
+          <div class="auto-dl-wrap">
+            <span id="os-detected-badge" class="os-detected-badge">Sistema detectado automáticamente</span>
+            <button id="btn-dl-primary" type="button" class="dl-btn">
+              <span id="primary-os-icon"></span>
               <span class="dl-btn-text">
-                <span>Descargar para Windows</span>
-                <small>Portátil · Sin instalación (.exe)</small>
+                <span id="primary-os-title">Descargar Soporte Rápido</span>
+                <small id="primary-os-sub">Portátil · Sin instalación</small>
               </span>
             </button>
-            <button id="btn-dl-mac" type="button" class="dl-btn secondary">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.79-.96 2.84 1.04.08 2.08-.52 2.72-1.3z"/>
-              </svg>
-              <span class="dl-btn-text">
-                <span>Descargar para macOS</span>
-                <small>Apple Silicon M1/M2/M3/M4 (.zip)</small>
-              </span>
-            </button>
-          </div>
-          <div class="dl-sub-link">
-            <button id="btn-dl-mac-x64" type="button">¿Usas Mac con procesador Intel? Descargar versión macOS Intel (.zip portátil)</button>
+            <div class="other-os" id="other-os-links"></div>
           </div>
 
           <div id="sr-disclaimer-box" class="hidden" style="background:#fffbeb;border:1px solid #fde68a;border-radius:11px;padding:11px 14px;font-size:12.5px;color:#78350f;line-height:1.45;"></div>
 
-          <div class="steps">
-            <div class="step"><b>1</b><div>Descarga y abre el archivo portátil</div></div>
-            <div class="step"><b>2</b><div>Ingresa el código la primera vez</div></div>
-            <div class="step"><b>3</b><div>Presiona <strong>Permitir</strong> para iniciar</div></div>
+          <!-- Instrucciones detalladas paso a paso -->
+          <div class="guide-box">
+            <div class="guide-title">
+              <span>Instrucciones paso a paso para recibir soporte</span>
+              <span id="guide-os-tag" style="font-size:11.5px;font-weight:700;color:#0077d6;"></span>
+            </div>
+            <div class="guide-list" id="guide-steps"></div>
+            <div class="guide-note">
+              <strong>Seguridad garantizada:</strong> Ningún técnico puede ver ni controlar tu pantalla sin que presiones <strong>Permitir acceso</strong>. Al cerrar el programa, la sesión remota se termina de inmediato y no queda nada instalado en tu equipo.
+            </div>
           </div>
 
-          <!-- Cola de Atención en Soporte Rápido -->
-          <div id="sr-queue-box" class="queue-box">
-            <div style="font-weight:800;font-size:14.5px;color:#0f172a;">Solicitar atención en cola de espera</div>
-            <p style="font-size:12.5px;color:#52637c;">Déjanos tu nombre y problema para avisar con alerta sonora al técnico.</p>
-            <form id="sr-queue-form" style="display:flex;flex-direction:column;gap:9px;">
-              <input id="srq-name" required maxlength="100" placeholder="Tu nombre completo (ej: María González)">
-              <input id="srq-device" maxlength="20" placeholder="ID de 9 dígitos (opcional, si ya abriste la app)">
-              <textarea id="srq-problem" rows="2" maxlength="500" placeholder="Describe brevemente el problema (ej: no imprime facturación)..."></textarea>
-              <button id="srq-submit" type="submit" class="dl-btn" style="justify-content:center;padding:11px 16px;font-size:14px;">Enviar solicitud a la cola</button>
-            </form>
-            <div id="srq-msg" class="hidden" style="font-size:12.5px;font-weight:600;padding:9px 12px;border-radius:9px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;"></div>
-          </div>
-
-          <!-- Encuesta de Satisfacción CSAT -->
+          <!-- Encuesta de Satisfacción CSAT (solo visible si la URL trae ?csat=<session_uid>) -->
           <div id="sr-csat-box" class="hidden" style="background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;text-align:center;">
             <div style="font-weight:800;font-size:16px;color:#0f172a;">¿Cómo calificarías la atención recibida?</div>
             <p style="font-size:12.5px;color:#475569;">Tu opinión nos ayuda a mejorar nuestro soporte técnico.</p>
@@ -414,13 +294,25 @@
       const slug = m ? decodeURIComponent(m[1]) : "";
       const $ = id => document.getElementById(id);
 
+      const SVG_WIN = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.55 10.35 4.5v7.1H3V5.55zm0 12.9 7.35 1.05v-7.05H3v6zm8.25 1.18L21 21v-8.55h-9.75v7.18zm0-15.26v7.23H21V3l-9.75 1.37z"/></svg>`;
+      const SVG_MAC = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.79-.96 2.84 1.04.08 2.08-.52 2.72-1.3z"/></svg>`;
+
+      function detectOsKey() {
+        const ua = (navigator.userAgent || "").toLowerCase();
+        const plat = (navigator.platform || "").toLowerCase();
+        if (ua.includes("mac os") || plat.includes("mac")) {
+          // Modern Safari/Chrome on Apple Silicon reports MacIntel too, so default macOS to Apple Silicon (M1-M4)
+          return "mac-arm64";
+        }
+        return "win";
+      }
+
       function isVeryLightHex(hex) {
         if (!/^#[0-9a-f]{6}$/i.test(hex || "")) return false;
         const r = parseInt(hex.slice(1, 3), 16);
         const g = parseInt(hex.slice(3, 5), 16);
         const b = parseInt(hex.slice(5, 7), 16);
-        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        return lum > 0.78;
+        return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.78;
       }
 
       if (!slug) {
@@ -435,7 +327,6 @@
         const p = data.profile || {};
         const b = data.branding || {};
 
-        // Never let a near-white accent color make buttons or hero text invisible!
         const rawAccent = p.accent_color || b.primary_color || "#0077d6";
         const safePrimary = isVeryLightHex(rawAccent) ? "#0077d6" : rawAccent;
         document.documentElement.style.setProperty("--primary", safePrimary);
@@ -450,7 +341,7 @@
           $("sr-disclaimer-box").textContent = p.disclaimer_text;
           $("sr-disclaimer-box").classList.remove("hidden");
         }
-        const shortCode = String(p.token || slug).toUpperCase().slice(0, 6);
+        const shortCode = String(p.token || slug).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
         $("sr-code").textContent = shortCode;
         $("sr-footer").textContent = `${b.footer_text || b.brand_name || "Torobyte Remoto"} · Cifrado TLS/DTLS`;
 
@@ -488,8 +379,11 @@
           return "https://github.com/torobyte/torobyte-remote/releases/latest";
         }
 
-        async function downloadPersonalized(osKey, btnEl, fallbackName) {
+        async function downloadPersonalized(osKey, btnEl) {
           if (btnEl) btnEl.disabled = true;
+          const fallbackName = osKey === "win"
+            ? `TorobyteQS-${shortCode}.exe`
+            : `TorobyteQS-${shortCode}-${osKey}.zip`;
           try {
             const check = await fetch(`/api/account/sr/download/${encodeURIComponent(slug)}?os=${encodeURIComponent(osKey)}`, { cache: "no-store" });
             const ct = (check.headers.get("content-type") || "").toLowerCase();
@@ -510,39 +404,72 @@
           }
         }
 
-        $("btn-dl-win").addEventListener("click", () =>
-          downloadPersonalized("win", $("btn-dl-win"), `TorobyteQS-${slug}.exe`));
-        $("btn-dl-mac").addEventListener("click", () =>
-          downloadPersonalized("mac-arm64", $("btn-dl-mac"), `TorobyteQS-${slug}-mac-arm64.zip`));
-        $("btn-dl-mac-x64")?.addEventListener("click", () =>
-          downloadPersonalized("mac-x64", $("btn-dl-mac-x64"), `TorobyteQS-${slug}-mac-x64.zip`));
-
-        // Cola de espera Soporte Rápido
-        $("sr-queue-form").addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const btn = $("srq-submit");
-          btn.disabled = true;
-          try {
-            const r = await fetch(`/api/account/sr/queue/${encodeURIComponent(slug)}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                client_name: $("srq-name").value.trim(),
-                device_id: $("srq-device").value.trim(),
-                problem: $("srq-problem").value.trim(),
-              }),
-            });
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok || !j.ok) throw new Error(j.error || "No se pudo enviar");
-            $("srq-msg").textContent = "Solicitud enviada. Tu técnico recibió la alerta y se conectará en breve.";
-            $("srq-msg").classList.remove("hidden");
-            $("sr-queue-form").reset();
-          } catch (err) {
-            $("srq-msg").textContent = "Error: " + (err.message || "intenta nuevamente");
-            $("srq-msg").classList.remove("hidden");
-          } finally {
-            btn.disabled = false;
+        const detectedOs = detectOsKey();
+        const osMeta = {
+          "win": {
+            badge: "Windows detectado automáticamente",
+            title: "Descargar Soporte Rápido para Windows",
+            sub: `Archivo portátil sin instalación (TorobyteQS-${shortCode}.exe)`,
+            icon: SVG_WIN,
+            tag: "Guía para Windows",
+            steps: [
+              ["Descarga y ejecuta el archivo portátil", `Haz clic en el botón superior para bajar TorobyteQS-${shortCode}.exe y ábrelo con doble clic. No requiere instalación ni permisos de administrador.`],
+              ["Vincula tu equipo (solo la primera vez)", `Al abrirlo por primera vez aparecerá el cuadro de vinculación con el código ${shortCode}. Confirma en «Vincular»; en futuras ocasiones bastará con abrir el ejecutable.`],
+              ["Escribe tu nombre (opcional)", "Puedes ingresar tu nombre en la ventana de Soporte Rápido para que tu técnico te identifique de inmediato en su lista."],
+              ["Autoriza la conexión remota", "Cuando tu técnico se conecte, aparecerá una ventana preguntando si autorizas el acceso. Presiona «Permitir acceso» para comenzar."]
+            ]
+          },
+          "mac-arm64": {
+            badge: "macOS detectado automáticamente (Apple Silicon M1/M2/M3/M4)",
+            title: "Descargar Soporte Rápido para macOS",
+            sub: `App portátil sin instalación (TorobyteQS-${shortCode}-mac-arm64.zip)`,
+            icon: SVG_MAC,
+            tag: "Guía para macOS",
+            steps: [
+              ["Descarga y descomprime el archivo .zip", `Haz doble clic en TorobyteQS-${shortCode}-mac-arm64.zip. Se extraerán juntos «Torobyte Soporte Rapido.app» y «soporte_rapido.json» (déjalos en la misma carpeta).`],
+              ["Abre Torobyte Soporte Rapido.app", "Haz doble clic sobre la app portátil. Si macOS muestra una alerta de seguridad, haz clic derecho → Abrir (o autorízala en Configuración del Sistema → Privacidad y seguridad)."],
+              ["Vincula tu equipo (solo la primera vez)", `Confirma el código ${shortCode} la primera vez que se abra. En próximas sesiones solo deberás abrir la aplicación.`],
+              ["Permisos y autorización de acceso", "Si es la primera vez en este Mac, activa los permisos de Grabación de pantalla y Accesibilidad. Luego presiona «Permitir acceso» cuando el técnico se conecte."]
+            ]
           }
+        };
+
+        const activeInfo = osMeta[detectedOs];
+        $("os-detected-badge").textContent = activeInfo.badge;
+        $("primary-os-icon").innerHTML = activeInfo.icon;
+        $("primary-os-title").textContent = activeInfo.title;
+        $("primary-os-sub").textContent = activeInfo.sub;
+        $("btn-dl-primary").addEventListener("click", () => downloadPersonalized(detectedOs, $("btn-dl-primary")));
+
+        const otherWrap = $("other-os-links");
+        otherWrap.innerHTML = `<span>¿Descargas para otro equipo?</span>`;
+        const altOptions = detectedOs === "win"
+          ? [
+              { key: "mac-arm64", icon: SVG_MAC, label: "macOS Apple Silicon (.zip)" },
+              { key: "mac-x64", icon: SVG_MAC, label: "macOS Intel (.zip)" }
+            ]
+          : [
+              { key: "mac-x64", icon: SVG_MAC, label: "macOS Intel (.zip)" },
+              { key: "win", icon: SVG_WIN, label: "Windows (.exe portátil)" }
+            ];
+        for (const opt of altOptions) {
+          const bEl = document.createElement("button");
+          bEl.type = "button";
+          bEl.innerHTML = `${opt.icon}<span>${opt.label}</span>`;
+          bEl.addEventListener("click", () => downloadPersonalized(opt.key, bEl));
+          otherWrap.appendChild(bEl);
+        }
+
+        $("guide-os-tag").textContent = activeInfo.tag;
+        const stepsWrap = $("guide-steps");
+        stepsWrap.innerHTML = "";
+        activeInfo.steps.forEach(([title, desc], idx) => {
+          const item = document.createElement("div");
+          item.className = "guide-step";
+          item.innerHTML = `<span class="guide-num">${idx + 1}</span><div><h4></h4><p></p></div>`;
+          item.querySelector("h4").textContent = title;
+          item.querySelector("p").textContent = desc;
+          stepsWrap.appendChild(item);
         });
 
         // Encuesta CSAT si la URL trae ?csat=<session_uid>
