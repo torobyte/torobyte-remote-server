@@ -702,6 +702,13 @@
           <div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2,rgba(148,163,184,0.06));display:flex;flex-direction:column;gap:8px;">
             <strong style="font-size:13px;">Imagen de fondo en línea</strong>
             <div style="font-size:11.5px;color:var(--muted);">Archivo actual: <strong id="ps-image-name">Ninguna</strong></div>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span>Opacidad de la imagen de fondo</span>
+                <strong id="ps-image-opacity-val">100%</strong>
+              </div>
+              <input id="ps-image-opacity" type="range" min="10" max="100" step="5" value="100" style="width:100%;accent-color:#0284c7;cursor:pointer;">
+            </label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <label class="btn primary sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
                 Subir imagen de fondo
@@ -731,6 +738,6 @@
     </div>
   </div>
 
-  <script src="/portal/portal.js?v=9"></script>
+  <script src="/portal/portal.js?v=10"></script>
 </body>
 </html>

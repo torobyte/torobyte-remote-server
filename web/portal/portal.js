@@ -2256,6 +2256,7 @@
     privacy_show_image: true,
     privacy_show_timer: true,
     privacy_show_technician: true,
+    privacy_image_opacity: 100,
     privacy_local_unlock: false,
     lock_on_disconnect: false,
     privacy_custom_text: "",
@@ -2286,12 +2287,15 @@
     if (!scr) return;
     scr.style.background = black ? "#000000" : "#071734";
     const hasImg = !black && portalPrefs.privacy_show_image && !!portalPrefs.privacy_custom_image_b64;
+    const imgOp = Math.max(10, Math.min(100, Number(portalPrefs.privacy_image_opacity ?? 100)));
+    if ($("ps-image-opacity-val")) $("ps-image-opacity-val").textContent = imgOp + "%";
     if (bg) {
       if (hasImg) {
         const name = (portalPrefs.privacy_custom_image_name || "").toLowerCase();
         const mime = name.endsWith(".jpg") || name.endsWith(".jpeg") ? "image/jpeg"
           : name.endsWith(".webp") ? "image/webp" : "image/png";
         bg.src = "data:" + mime + ";base64," + portalPrefs.privacy_custom_image_b64;
+        bg.style.opacity = String(imgOp / 100);
         bg.style.display = "block";
       } else {
         bg.style.display = "none";
@@ -2304,8 +2308,22 @@
       const sub = portalPrefs.privacy_show_technician
         ? ("El equipo está siendo atendido por " + techName + " (técnico autorizado).")
         : "El equipo está siendo atendido por un técnico autorizado.";
-      txt.innerHTML = "<div>" + escapeHtml(headline) + "</div><div style='font-size:11px;font-weight:400;opacity:0.85;margin-top:4px;'>" + escapeHtml(sub) + "</div>";
-      txt.style.display = (!black && portalPrefs.privacy_show_text) ? "block" : "none";
+      txt.textContent = "";
+      if (portalPrefs.privacy_show_text) {
+        const hDiv = document.createElement("div");
+        hDiv.textContent = headline;
+        txt.appendChild(hDiv);
+      }
+      if (portalPrefs.privacy_show_text || portalPrefs.privacy_show_technician) {
+        const sDiv = document.createElement("div");
+        sDiv.style.fontSize = "11px";
+        sDiv.style.fontWeight = "400";
+        sDiv.style.opacity = "0.9";
+        sDiv.style.marginTop = "4px";
+        sDiv.textContent = sub;
+        txt.appendChild(sDiv);
+      }
+      txt.style.display = (!black && (portalPrefs.privacy_show_text || portalPrefs.privacy_show_technician)) ? "block" : "none";
     }
     const th = Number(portalPrefs.privacy_theme || 0);
     if (scr && !black) {
@@ -2323,6 +2341,7 @@
     if ($("ps-theme")) $("ps-theme").value = String([0, 1, 2].includes(Number(portalPrefs.privacy_theme)) ? Number(portalPrefs.privacy_theme) : 0);
     if ($("ps-show-text")) $("ps-show-text").checked = portalPrefs.privacy_show_text !== false;
     if ($("ps-show-technician")) $("ps-show-technician").checked = portalPrefs.privacy_show_technician !== false;
+    if ($("ps-image-opacity")) $("ps-image-opacity").value = String(Math.max(10, Math.min(100, Number(portalPrefs.privacy_image_opacity ?? 100))));
     if ($("ps-show-image")) $("ps-show-image").checked = portalPrefs.privacy_show_image !== false;
     if ($("ps-show-timer")) $("ps-show-timer").checked = portalPrefs.privacy_show_timer !== false;
     if ($("ps-local-unlock")) $("ps-local-unlock").checked = !!portalPrefs.privacy_local_unlock;
@@ -2343,6 +2362,7 @@
       portalPrefs.privacy_show_image = p.privacy_show_image !== undefined ? !!p.privacy_show_image : true;
       portalPrefs.privacy_show_timer = p.privacy_show_timer !== undefined ? !!p.privacy_show_timer : true;
       portalPrefs.privacy_show_technician = p.privacy_show_technician !== undefined ? !!p.privacy_show_technician : true;
+      portalPrefs.privacy_image_opacity = p.privacy_image_opacity !== undefined ? Number(p.privacy_image_opacity) : 100;
       portalPrefs.privacy_local_unlock = !!p.privacy_local_unlock;
       portalPrefs.lock_on_disconnect = !!p.lock_on_disconnect;
       portalPrefs.privacy_custom_text = String(p.privacy_custom_text || "");
@@ -2377,6 +2397,11 @@
   $("ps-theme")?.addEventListener("change", (e) => savePortalPrefs({ privacy_theme: Number(e.target.value) }));
   $("ps-show-text")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_text: !!e.target.checked }));
   $("ps-show-technician")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_technician: !!e.target.checked }));
+  $("ps-image-opacity")?.addEventListener("input", (e) => {
+    portalPrefs.privacy_image_opacity = Number(e.target.value);
+    renderPrivacyPreview();
+  });
+  $("ps-image-opacity")?.addEventListener("change", (e) => savePortalPrefs({ privacy_image_opacity: Number(e.target.value) }, "✓ Opacidad de fondo sincronizada."));
   $("ps-show-image")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_image: !!e.target.checked }));
   $("ps-show-timer")?.addEventListener("change", (e) => savePortalPrefs({ privacy_show_timer: !!e.target.checked }));
   $("ps-local-unlock")?.addEventListener("change", (e) => savePortalPrefs({ privacy_local_unlock: !!e.target.checked }));
