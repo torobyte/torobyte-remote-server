@@ -53,6 +53,16 @@ struct BrandingConfig {
   std::string footer_text = "Torobyte Servicios Informáticos";
   std::string custom_domain;
   int guest_session_limit_seconds = 60;  // 0 = ilimitado
+  // Server-managed remote video quality & fluidity policy
+  std::string video_profile = "ultra";        // ultra | balanced | smooth60 | low_bw | custom
+  std::string video_codec = "h265";           // h265 | av1 | h264 | h264_only
+  int video_quality = 2;                      // 0=low, 1=medium, 2=high
+  int video_fps = 30;                         // 30 or 60
+  int video_degradation = 1;                  // 0=framerate, 1=resolution(sharp), 2=balanced
+  int video_direct_start_mbps = 8;            // 1..20 Mbps
+  int video_relay_start_mbps = 5;             // 1..15 Mbps
+  int video_max_bitrate_mbps = 18;            // 0=unlimited, or 2..30 Mbps
+  int video_encoding_mode = 1;                // 0=LowLoad, 1=EncoderDefault(sharp)
   int64_t updated_at = 0;
 };
 

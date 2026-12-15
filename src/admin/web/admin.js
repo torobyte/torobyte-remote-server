@@ -3498,6 +3498,15 @@
         if (cdEl) cdEl.value = b.custom_domain || '';
         const guestInput = document.getElementById('brand-guest-limit');
         if (guestInput) guestInput.value = String(b.guest_session_limit_seconds ?? 60);
+        if (document.getElementById('brand-video-profile')) document.getElementById('brand-video-profile').value = b.video_profile || 'ultra';
+        if (document.getElementById('brand-video-codec')) document.getElementById('brand-video-codec').value = b.video_codec || 'h265';
+        if (document.getElementById('brand-video-quality')) document.getElementById('brand-video-quality').value = String(b.video_quality ?? 2);
+        if (document.getElementById('brand-video-fps')) document.getElementById('brand-video-fps').value = String(b.video_fps >= 50 ? 60 : 30);
+        if (document.getElementById('brand-video-degradation')) document.getElementById('brand-video-degradation').value = String(b.video_degradation ?? 1);
+        if (document.getElementById('brand-video-direct-mbps')) document.getElementById('brand-video-direct-mbps').value = String(b.video_direct_start_mbps ?? 8);
+        if (document.getElementById('brand-video-relay-mbps')) document.getElementById('brand-video-relay-mbps').value = String(b.video_relay_start_mbps ?? 5);
+        if (document.getElementById('brand-video-max-mbps')) document.getElementById('brand-video-max-mbps').value = String(b.video_max_bitrate_mbps ?? 18);
+        if (document.getElementById('brand-video-enc-mode')) document.getElementById('brand-video-enc-mode').value = String(b.video_encoding_mode ?? 1);
         updateBrandingPreview();
       } catch (error) {
         if (loginView.classList.contains('hidden')) setMessage('branding-error', error.message || 'No se pudo cargar Marca Blanca.');
@@ -3511,6 +3520,29 @@
       btn.addEventListener('click', () => {
         const input = document.getElementById('brand-guest-limit');
         if (input) input.value = String(btn.dataset.seconds ?? '60');
+      });
+    });
+
+    const VIDEO_PRESETS = {
+      ultra:    { codec: 'h265', quality: 2, fps: 30, degradation: 1, direct: 8,  relay: 5, max: 18, enc: 1 },
+      balanced: { codec: 'h265', quality: 2, fps: 30, degradation: 2, direct: 6,  relay: 4, max: 12, enc: 1 },
+      smooth60: { codec: 'h265', quality: 2, fps: 60, degradation: 0, direct: 10, relay: 6, max: 20, enc: 1 },
+      low_bw:   { codec: 'h264', quality: 1, fps: 30, degradation: 2, direct: 3,  relay: 2, max: 5,  enc: 0 }
+    };
+    document.querySelectorAll('.video-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.preset;
+        const p = VIDEO_PRESETS[key];
+        if (!p) return;
+        if (document.getElementById('brand-video-profile')) document.getElementById('brand-video-profile').value = key;
+        if (document.getElementById('brand-video-codec')) document.getElementById('brand-video-codec').value = p.codec;
+        if (document.getElementById('brand-video-quality')) document.getElementById('brand-video-quality').value = String(p.quality);
+        if (document.getElementById('brand-video-fps')) document.getElementById('brand-video-fps').value = String(p.fps);
+        if (document.getElementById('brand-video-degradation')) document.getElementById('brand-video-degradation').value = String(p.degradation);
+        if (document.getElementById('brand-video-direct-mbps')) document.getElementById('brand-video-direct-mbps').value = String(p.direct);
+        if (document.getElementById('brand-video-relay-mbps')) document.getElementById('brand-video-relay-mbps').value = String(p.relay);
+        if (document.getElementById('brand-video-max-mbps')) document.getElementById('brand-video-max-mbps').value = String(p.max);
+        if (document.getElementById('brand-video-enc-mode')) document.getElementById('brand-video-enc-mode').value = String(p.enc);
       });
     });
 
@@ -3568,7 +3600,16 @@
             download_mac_url: document.getElementById('brand-mac-url').value.trim(),
             footer_text: document.getElementById('brand-footer').value.trim(),
             custom_domain: document.getElementById('brand-custom-domain')?.value.trim() || '',
-            guest_session_limit_seconds: Math.max(0, Math.min(86400, parseInt(document.getElementById('brand-guest-limit')?.value ?? '60', 10) || 0))
+            guest_session_limit_seconds: Math.max(0, Math.min(86400, parseInt(document.getElementById('brand-guest-limit')?.value ?? '60', 10) || 0)),
+            video_profile: document.getElementById('brand-video-profile')?.value || 'ultra',
+            video_codec: document.getElementById('brand-video-codec')?.value || 'h265',
+            video_quality: parseInt(document.getElementById('brand-video-quality')?.value ?? '2', 10),
+            video_fps: parseInt(document.getElementById('brand-video-fps')?.value ?? '30', 10),
+            video_degradation: parseInt(document.getElementById('brand-video-degradation')?.value ?? '1', 10),
+            video_direct_start_mbps: parseInt(document.getElementById('brand-video-direct-mbps')?.value ?? '8', 10),
+            video_relay_start_mbps: parseInt(document.getElementById('brand-video-relay-mbps')?.value ?? '5', 10),
+            video_max_bitrate_mbps: parseInt(document.getElementById('brand-video-max-mbps')?.value ?? '18', 10),
+            video_encoding_mode: parseInt(document.getElementById('brand-video-enc-mode')?.value ?? '1', 10)
           })
         });
         setMessage('branding-status', 'Marca Blanca y políticas guardadas correctamente.');

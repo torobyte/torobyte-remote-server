@@ -495,6 +495,15 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                          {"footer_text", b.footer_text},
                          {"custom_domain", b.custom_domain},
                          {"guest_session_limit_seconds", b.guest_session_limit_seconds},
+                         {"video_profile", b.video_profile},
+                         {"video_codec", b.video_codec},
+                         {"video_quality", b.video_quality},
+                         {"video_fps", b.video_fps},
+                         {"video_degradation", b.video_degradation},
+                         {"video_direct_start_mbps", b.video_direct_start_mbps},
+                         {"video_relay_start_mbps", b.video_relay_start_mbps},
+                         {"video_max_bitrate_mbps", b.video_max_bitrate_mbps},
+                         {"video_encoding_mode", b.video_encoding_mode},
                          {"updated_at", b.updated_at}});
   }
 

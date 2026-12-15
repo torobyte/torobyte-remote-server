@@ -974,6 +974,71 @@
                     <button type="button" class="guest-limit-preset" data-seconds="0">Ilimitado (0)</button>
                   </div>
                 </div>
+                <!-- Política Global de Calidad de Video y Fluidez (Sincronizada con todas las apps) -->
+                <div style="margin-top:10px;padding:14px 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);display:flex;flex-direction:column;gap:10px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <strong style="font-size:13.5px;">Calidad de Video y Fluidez (Sincronizado en vivo)</strong>
+                    <span class="muted" style="font-size:11.5px;">Aplica automáticamente a todas las apps de escritorio</span>
+                  </div>
+                  <div class="quick-date-row">
+                    <button type="button" class="video-preset-btn" data-preset="ultra">Texto Ultra Nítido (TeamViewer)</button>
+                    <button type="button" class="video-preset-btn" data-preset="balanced">Equilibrado (Oficina)</button>
+                    <button type="button" class="video-preset-btn" data-preset="smooth60">Alta Fluidez (60 fps)</button>
+                    <button type="button" class="video-preset-btn" data-preset="low_bw">Red Lenta / Ahorro</button>
+                  </div>
+                  <div class="form-row-2">
+                    <label><span>Códec de video preferido</span>
+                      <select id="brand-video-codec">
+                        <option value="h265">H.265 / HEVC (Recomendado · máxima nitidez)</option>
+                        <option value="av1">AV1 (Alta eficiencia)</option>
+                        <option value="h264">H.264 (Compatibilidad general)</option>
+                        <option value="h264_only">Solo H.264</option>
+                      </select>
+                    </label>
+                    <label><span>Calidad base</span>
+                      <select id="brand-video-quality">
+                        <option value="2">Alta (Máximo detalle)</option>
+                        <option value="1">Media</option>
+                        <option value="0">Baja</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="form-row-2">
+                    <label><span>FPS objetivo</span>
+                      <select id="brand-video-fps">
+                        <option value="30">30 fps (Recomendado para texto nítido)</option>
+                        <option value="60">60 fps (Máxima fluidez)</option>
+                      </select>
+                    </label>
+                    <label><span>Prioridad ante variación de red</span>
+                      <select id="brand-video-degradation">
+                        <option value="1">Priorizar nitidez de texto (Resolución)</option>
+                        <option value="2">Equilibrado (Nitidez + Fluidez)</option>
+                        <option value="0">Priorizar fluidez (FPS)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="form-row-2">
+                    <label><span>Bitrate inicial P2P Directo (Mbps: 1–20)</span>
+                      <input id="brand-video-direct-mbps" type="number" min="1" max="20" value="8">
+                    </label>
+                    <label><span>Bitrate inicial Relay TURN (Mbps: 1–15)</span>
+                      <input id="brand-video-relay-mbps" type="number" min="1" max="15" value="5">
+                    </label>
+                  </div>
+                  <div class="form-row-2">
+                    <label><span>Bitrate máximo por sesión (Mbps, 0 = sin tope)</span>
+                      <input id="brand-video-max-mbps" type="number" min="0" max="30" value="18">
+                    </label>
+                    <label><span>Modo de codificación de escritorio</span>
+                      <select id="brand-video-enc-mode">
+                        <option value="1">Máxima nitidez (EncoderDefault)</option>
+                        <option value="0">Bajo consumo de CPU (LowLoad)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <input id="brand-video-profile" type="hidden" value="ultra">
+                </div>
                 <div style="display:flex;gap:10px;align-items:center;margin-top:6px;">
                   <button id="branding-save" type="submit" class="primary">Guardar Marca Blanca y Políticas</button>
                   <span id="branding-status" role="status"></span>

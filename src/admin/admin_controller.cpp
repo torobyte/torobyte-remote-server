@@ -1356,6 +1356,15 @@ AdminHttpResponse AdminController::HandleBranding(
                            {"footer_text", b.footer_text},
                            {"custom_domain", b.custom_domain},
                            {"guest_session_limit_seconds", b.guest_session_limit_seconds},
+                           {"video_profile", b.video_profile},
+                           {"video_codec", b.video_codec},
+                           {"video_quality", b.video_quality},
+                           {"video_fps", b.video_fps},
+                           {"video_degradation", b.video_degradation},
+                           {"video_direct_start_mbps", b.video_direct_start_mbps},
+                           {"video_relay_start_mbps", b.video_relay_start_mbps},
+                           {"video_max_bitrate_mbps", b.video_max_bitrate_mbps},
+                           {"video_encoding_mode", b.video_encoding_mode},
                            {"updated_at", b.updated_at}}}});
   }
   if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
@@ -1386,6 +1395,15 @@ AdminHttpResponse AdminController::HandleBranding(
   cfg.custom_domain = body.value("custom_domain", "");
   cfg.guest_session_limit_seconds =
       std::clamp(body.value("guest_session_limit_seconds", 60), 0, 86400);
+  cfg.video_profile = body.value("video_profile", "ultra");
+  cfg.video_codec = body.value("video_codec", "h265");
+  cfg.video_quality = std::clamp(body.value("video_quality", 2), 0, 2);
+  cfg.video_fps = body.value("video_fps", 30) >= 50 ? 60 : 30;
+  cfg.video_degradation = std::clamp(body.value("video_degradation", 1), 0, 2);
+  cfg.video_direct_start_mbps = std::clamp(body.value("video_direct_start_mbps", 8), 1, 20);
+  cfg.video_relay_start_mbps = std::clamp(body.value("video_relay_start_mbps", 5), 1, 15);
+  cfg.video_max_bitrate_mbps = std::clamp(body.value("video_max_bitrate_mbps", 18), 0, 30);
+  cfg.video_encoding_mode = body.value("video_encoding_mode", 1) != 0 ? 1 : 0;
   std::string err;
   if (!accounts_->SaveBrandingConfig(cfg, &err)) {
     return ErrorResponse(400, err.empty() ? "save_failed" : err);

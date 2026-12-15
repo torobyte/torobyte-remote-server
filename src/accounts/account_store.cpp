@@ -360,6 +360,15 @@ void AccountStore::InitSchema() {
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN notes TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN guest_session_limit_seconds INTEGER NOT NULL DEFAULT 60;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN mascot_url TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_profile TEXT NOT NULL DEFAULT 'ultra';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_codec TEXT NOT NULL DEFAULT 'h265';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_quality INTEGER NOT NULL DEFAULT 2;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_fps INTEGER NOT NULL DEFAULT 30;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_degradation INTEGER NOT NULL DEFAULT 1;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_direct_start_mbps INTEGER NOT NULL DEFAULT 8;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_relay_start_mbps INTEGER NOT NULL DEFAULT 5;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_max_bitrate_mbps INTEGER NOT NULL DEFAULT 18;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_encoding_mode INTEGER NOT NULL DEFAULT 1;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'technician';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN totp_secret_enc TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
@@ -2360,7 +2369,9 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
           db_,
           "SELECT brand_name, tagline, primary_color, accent_color, logo_url, "
           "support_email, support_url, download_win_url, download_mac_url, footer_text, "
-          "guest_session_limit_seconds, updated_at, custom_domain, mascot_url "
+          "guest_session_limit_seconds, updated_at, custom_domain, mascot_url, "
+          "video_profile, video_codec, video_quality, video_fps, video_degradation, "
+          "video_direct_start_mbps, video_relay_start_mbps, video_max_bitrate_mbps, video_encoding_mode "
           "FROM branding_settings WHERE id = 1;",
           -1, &g.stmt, nullptr) == SQLITE_OK &&
       sqlite3_step(g.stmt) == SQLITE_ROW) {
@@ -2383,6 +2394,15 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
     cfg.updated_at = sqlite3_column_int64(g.stmt, 11);
     cfg.custom_domain = ColumnText(g.stmt, 12);
     cfg.mascot_url = ColumnText(g.stmt, 13);
+    cfg.video_profile = v(14, "ultra");
+    cfg.video_codec = v(15, "h265");
+    cfg.video_quality = std::clamp(sqlite3_column_int(g.stmt, 16), 0, 2);
+    cfg.video_fps = sqlite3_column_int(g.stmt, 17) >= 50 ? 60 : 30;
+    cfg.video_degradation = std::clamp(sqlite3_column_int(g.stmt, 18), 0, 2);
+    cfg.video_direct_start_mbps = std::clamp(sqlite3_column_int(g.stmt, 19), 1, 20);
+    cfg.video_relay_start_mbps = std::clamp(sqlite3_column_int(g.stmt, 20), 1, 15);
+    cfg.video_max_bitrate_mbps = std::clamp(sqlite3_column_int(g.stmt, 21), 0, 30);
+    cfg.video_encoding_mode = sqlite3_column_int(g.stmt, 22) != 0 ? 1 : 0;
   }
   return cfg;
 }
@@ -2405,6 +2425,17 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   const std::string footer = Trim(in.footer_text).substr(0, 160);
   const std::string cdomain = Trim(in.custom_domain).substr(0, 160);
   const int guest_limit = std::clamp(in.guest_session_limit_seconds, 0, 86400);
+  const std::string vprof = Trim(in.video_profile).empty() ? "ultra" : Trim(in.video_profile).substr(0, 24);
+  const std::string vcodec = (in.video_codec == "av1" || in.video_codec == "h264" || in.video_codec == "h264_only")
+                                 ? in.video_codec
+                                 : "h265";
+  const int vqual = std::clamp(in.video_quality, 0, 2);
+  const int vfps = in.video_fps >= 50 ? 60 : 30;
+  const int vdeg = std::clamp(in.video_degradation, 0, 2);
+  const int vdir = std::clamp(in.video_direct_start_mbps, 1, 20);
+  const int vrel = std::clamp(in.video_relay_start_mbps, 1, 15);
+  const int vmax = std::clamp(in.video_max_bitrate_mbps, 0, 30);
+  const int venc = in.video_encoding_mode != 0 ? 1 : 0;
 
   std::lock_guard<std::mutex> lock(mutex_);
   StmtGuard g;
@@ -2412,8 +2443,10 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
           db_,
           "INSERT INTO branding_settings(id, brand_name, tagline, primary_color, accent_color, "
           "logo_url, mascot_url, support_email, support_url, download_win_url, download_mac_url, footer_text, "
-          "custom_domain, guest_session_limit_seconds, updated_at) "
-          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+          "custom_domain, guest_session_limit_seconds, video_profile, video_codec, video_quality, video_fps, "
+          "video_degradation, video_direct_start_mbps, video_relay_start_mbps, video_max_bitrate_mbps, "
+          "video_encoding_mode, updated_at) "
+          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
           "ON CONFLICT(id) DO UPDATE SET "
           "brand_name=excluded.brand_name, tagline=excluded.tagline, "
           "primary_color=excluded.primary_color, accent_color=excluded.accent_color, "
@@ -2422,6 +2455,13 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
           "download_mac_url=excluded.download_mac_url, footer_text=excluded.footer_text, "
           "custom_domain=excluded.custom_domain, "
           "guest_session_limit_seconds=excluded.guest_session_limit_seconds, "
+          "video_profile=excluded.video_profile, video_codec=excluded.video_codec, "
+          "video_quality=excluded.video_quality, video_fps=excluded.video_fps, "
+          "video_degradation=excluded.video_degradation, "
+          "video_direct_start_mbps=excluded.video_direct_start_mbps, "
+          "video_relay_start_mbps=excluded.video_relay_start_mbps, "
+          "video_max_bitrate_mbps=excluded.video_max_bitrate_mbps, "
+          "video_encoding_mode=excluded.video_encoding_mode, "
           "updated_at=excluded.updated_at;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
@@ -2440,7 +2480,16 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   sqlite3_bind_text(g.stmt, 11, footer.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 12, cdomain.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_int(g.stmt, 13, guest_limit);
-  sqlite3_bind_int64(g.stmt, 14, NowSeconds());
+  sqlite3_bind_text(g.stmt, 14, vprof.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 15, vcodec.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(g.stmt, 16, vqual);
+  sqlite3_bind_int(g.stmt, 17, vfps);
+  sqlite3_bind_int(g.stmt, 18, vdeg);
+  sqlite3_bind_int(g.stmt, 19, vdir);
+  sqlite3_bind_int(g.stmt, 20, vrel);
+  sqlite3_bind_int(g.stmt, 21, vmax);
+  sqlite3_bind_int(g.stmt, 22, venc);
+  sqlite3_bind_int64(g.stmt, 23, NowSeconds());
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return false;
