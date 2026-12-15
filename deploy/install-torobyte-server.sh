@@ -103,7 +103,7 @@ info "Iniciando instalación automatizada para ${BOLD}${DOMAIN}${NC}..."
 # ------------------------------------------------------------------------------
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq curl ca-certificates gnupg openssl ufw nginx certbot python3-certbot-nginx
+apt-get install -y -qq curl ca-certificates gnupg openssl ufw nginx certbot python3-certbot-nginx python3
 
 if ! command -v docker >/dev/null 2>&1; then
   info "Instalando Docker Engine..."
@@ -126,7 +126,9 @@ LOG_DIR="/var/log/crossdesk"
 CERT_DIR="${DATA_DIR}/certs"
 
 mkdir -p "${INSTALL_DIR}" "${DATA_DIR}" "${CERT_DIR}" "${LOG_DIR}/coturn" \
-         "/var/lib/crossdesk-updater/control/requests"
+         "/var/www/certbot" "/var/lib/crossdesk-updater/control/requests"
+chmod 0755 /var/lib/crossdesk-updater /var/lib/crossdesk-updater/control
+chmod 0777 /var/lib/crossdesk-updater/control/requests
 
 # ------------------------------------------------------------------------------
 # 5. Configurar Firewall (UFW)
@@ -450,11 +452,20 @@ echo "✅ Torobyte Remote Server y Portal Web actualizados correctamente."
 UPD_EOF
 chmod +x "${INSTALL_DIR}/actualizar.sh"
 
+# 10. Instalar y activar el agente de mantenimiento en línea (torobyte-host-ops.service)
+info "Activando agente de actualización en línea, SSL Let's Encrypt y gestión de dominio/puerto desde /admin..."
+if curl -fsSL "https://raw.githubusercontent.com/torobyte/torobyte-remote-server/main/deploy/sync-web.sh" | bash; then
+  ok "Agente en línea (torobyte-host-ops.service) activo y sincronizado."
+else
+  warn "No se pudo activar automáticamente el agente en línea; puedes activarlo luego con:"
+  warn "  curl -fsSL https://raw.githubusercontent.com/torobyte/torobyte-remote-server/main/deploy/sync-web.sh | sudo bash"
+fi
+
 echo ""
 echo -e "${GREEN}${BOLD}"
 cat "${CRED_FILE}"
 echo -e "${NC}"
 echo -e "También se guardó una copia protegida (solo root) en: ${BOLD}${CRED_FILE}${NC}"
-echo -e "Para actualizar TODO (servidor + portal web) en el futuro ejecuta:"
+echo -e "Para actualizar TODO (servidor + portal web) en el futuro puedes usar el botón del header en /admin o ejecutar:"
 echo -e "  ${CYAN}sudo ${INSTALL_DIR}/actualizar.sh${NC}"
 echo ""
