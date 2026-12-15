@@ -336,6 +336,7 @@
         });
         btn.addEventListener("click", () => {
           selectedFolderId = f.id;
+          showPortalPage("page-devices");
           render();
         });
         ownedWrap.append(btn);
@@ -882,17 +883,57 @@
     showLogin("");
   });
 
+  let activePortalPage = "page-devices";
+  function showPortalPage(pageId) {
+    activePortalPage = pageId;
+    const pages = ["page-devices", "modal-sr", "modal-reports", "modal-portal-settings"];
+    for (const id of pages) {
+      $(id)?.classList.toggle("hidden", id !== pageId);
+    }
+    const navMap = {
+      "modal-sr": "nav-sr",
+      "modal-reports": "nav-reports",
+      "modal-portal-settings": "nav-settings",
+    };
+    ["nav-sr", "nav-reports", "nav-settings"].forEach((nid) => {
+      $(nid)?.classList.toggle("active", navMap[pageId] === nid);
+    });
+    if (pageId !== "page-devices") {
+      $("folder-all")?.classList.remove("active");
+      $("folder-favorites")?.classList.remove("active");
+      document.querySelectorAll("#owned-folders .folder-item, #shared-folders .folder-item").forEach((el) => el.classList.remove("active"));
+    }
+    const titles = {
+      "page-devices": "Equipos y favoritos",
+      "modal-sr": "Soporte Rápido — Diseñar y distribuir",
+      "modal-reports": "Reportes de Horas y Sesiones",
+      "modal-portal-settings": "Configuración sincronizada",
+    };
+    if ($("portal-brand-title")) $("portal-brand-title").textContent = titles[pageId] || "Equipos y favoritos";
+  }
+
   $("btn-refresh").addEventListener("click", refresh);
   $("folder-all").addEventListener("click", () => {
     selectedFolderId = 0;
+    showPortalPage("page-devices");
     render();
   });
   if ($("folder-favorites")) {
     $("folder-favorites").addEventListener("click", () => {
       selectedFolderId = -1;
+      showPortalPage("page-devices");
       render();
     });
   }
+  $("nav-sr")?.addEventListener("click", () => openSrModal());
+  $("nav-reports")?.addEventListener("click", () => {
+    showPortalPage("modal-reports");
+    loadPortalReports();
+  });
+  $("nav-settings")?.addEventListener("click", () => {
+    showPortalPage("modal-portal-settings");
+    loadPortalSettings();
+  });
   $("search-input").addEventListener("input", (e) => {
     searchQuery = e.target.value;
     render();
@@ -1076,8 +1117,14 @@
 
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      $(btn.dataset.close).classList.add("hidden");
-      if (btn.dataset.close === "modal-chat" && chatPollTimer) {
+      const targetId = btn.dataset.close;
+      if (targetId === "modal-sr" || targetId === "modal-reports" || targetId === "modal-portal-settings") {
+        showPortalPage("page-devices");
+        render();
+        return;
+      }
+      $(targetId).classList.add("hidden");
+      if (targetId === "modal-chat" && chatPollTimer) {
         clearInterval(chatPollTimer);
         chatPollTimer = null;
       }
@@ -1235,7 +1282,7 @@
     }
     updateSrPreviewUrl();
     updateSrLivePreview();
-    $("modal-sr").classList.remove("hidden");
+    showPortalPage("modal-sr");
   }
 
   $("btn-soporte-rapido")?.addEventListener("click", openSrModal);
@@ -1557,7 +1604,7 @@
     }
   }
   $("btn-reports")?.addEventListener("click", () => {
-    $("modal-reports").classList.remove("hidden");
+    showPortalPage("modal-reports");
     loadPortalReports();
   });
   $("form-prep-filter")?.addEventListener("submit", (e) => { e.preventDefault(); loadPortalReports(); });
@@ -2546,7 +2593,7 @@
   }
 
   $("btn-portal-settings")?.addEventListener("click", () => {
-    $("modal-portal-settings")?.classList.remove("hidden");
+    showPortalPage("modal-portal-settings");
     loadPortalSettings();
   });
   $("ps-on-connect")?.addEventListener("change", (e) => savePortalPrefs({ privacy_on_connect: !!e.target.checked }));

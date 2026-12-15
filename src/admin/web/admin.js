@@ -3516,6 +3516,21 @@
     ['brand-name', 'brand-tagline', 'brand-primary', 'brand-accent', 'brand-logo-url', 'brand-footer']
       .forEach(id => document.getElementById(id)?.addEventListener('input', updateBrandingPreview));
 
+    document.querySelectorAll('.brand-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.brandTab;
+        document.querySelectorAll('.brand-tab-btn').forEach(b => {
+          const active = b.dataset.brandTab === target;
+          b.classList.toggle('active', active);
+          b.style.background = active ? '#0284c7' : 'transparent';
+          b.style.color = active ? '#ffffff' : 'var(--muted)';
+        });
+        document.querySelectorAll('.brand-tab-pane').forEach(pane => {
+          pane.classList.toggle('hidden', pane.dataset.brandPane !== target);
+        });
+      });
+    });
+
     document.querySelectorAll('.guest-limit-preset').forEach(btn => {
       btn.addEventListener('click', () => {
         const input = document.getElementById('brand-guest-limit');
