@@ -77,9 +77,9 @@ std::string EnsureCachedPortableBinary(const std::string& os_key, bool force_ref
     asset_prefix = "torobyte-soporte-rapido-macos-x64-";
     asset_suffix = ".zip";
   } else {
-    cache_filename = "torobyte-soporte-rapido-win-x64.exe";
+    cache_filename = "torobyte-soporte-rapido-win-x64.zip";
     asset_prefix = "torobyte-soporte-rapido-win-x64-";
-    asset_suffix = ".exe";
+    asset_suffix = ".zip";
   }
   const fs::path cached = cache_dir / cache_filename;
   const std::time_t now = std::time(nullptr);
@@ -668,45 +668,20 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       const std::string base_path = EnsureCachedPortableBinary(os_key, force_refresh);
       if (!base_path.empty()) {
         const std::string payload = cfg_json.dump();
-        if (os_key == "win") {
-          // Serve the NSIS portable .exe 100% UNMODIFIED (appending bytes to an NSIS stub breaks
-          // NSIS datablock loading!). Encode the 6-char uppercase code in the filename instead so
-          // TorobyteQS-<CODE6>.exe works reliably on every Windows version and stays code-sign safe!
-          std::ifstream in(base_path, std::ios::binary);
-          if (in) {
-            std::string bin((std::istreambuf_iterator<char>(in)),
-                            std::istreambuf_iterator<char>());
-            if (!bin.empty()) {
-              std::string code6 = prof->token;
-              for (char& ch : code6) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-              if (code6.size() > 6) code6 = code6.substr(0, 6);
-              AdminHttpResponse resp;
-              resp.status = 200;
-              resp.content_type = "application/octet-stream";
-              resp.headers.push_back({"Cache-Control", "no-store"});
-              resp.headers.push_back(
-                  {"Content-Disposition",
-                   "attachment; filename=\"TorobyteQS-" + code6 + ".exe\""});
-              resp.body = std::move(bin);
-              return resp;
-            }
-          }
-        } else {
-          std::string stamped_zip = StampMacZipWithConfig(base_path, payload);
-          if (!stamped_zip.empty()) {
-            std::string code6 = prof->token;
-            for (char& ch : code6) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-            if (code6.size() > 6) code6 = code6.substr(0, 6);
-            AdminHttpResponse resp;
-            resp.status = 200;
-            resp.content_type = "application/zip";
-            resp.headers.push_back({"Cache-Control", "no-store"});
-            resp.headers.push_back(
-                {"Content-Disposition",
-                 "attachment; filename=\"TorobyteQS-" + code6 + "-" + os_key + ".zip\""});
-            resp.body = std::move(stamped_zip);
-            return resp;
-          }
+        std::string stamped_zip = StampMacZipWithConfig(base_path, payload);
+        if (!stamped_zip.empty()) {
+          std::string code6 = prof->token;
+          for (char& ch : code6) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+          if (code6.size() > 6) code6 = code6.substr(0, 6);
+          AdminHttpResponse resp;
+          resp.status = 200;
+          resp.content_type = "application/zip";
+          resp.headers.push_back({"Cache-Control", "no-store"});
+          resp.headers.push_back(
+              {"Content-Disposition",
+               "attachment; filename=\"TorobyteQS-" + code6 + "-" + os_key + ".zip\""});
+          resp.body = std::move(stamped_zip);
+          return resp;
         }
       }
       // Fallback: return JSON config metadata so /sr/<slug> can inform the user or fallback.

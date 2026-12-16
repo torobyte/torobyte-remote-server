@@ -362,7 +362,7 @@
               const rel = await gh.json();
               const assets = rel.assets || [];
               if (kind === "win") {
-                const portable = assets.find(a => /soporte-rapido-win-x64.*\.exe$/i.test(a.name))
+                const portable = assets.find(a => /soporte-rapido-win-x64.*\.zip$/i.test(a.name))
                   || assets.find(a => /win-x64-v.*\.exe$/i.test(a.name));
                 if (portable) return portable.browser_download_url;
               } else if (kind === "mac-x64") {
@@ -381,9 +381,7 @@
 
         async function downloadPersonalized(osKey, btnEl) {
           if (btnEl) btnEl.disabled = true;
-          const fallbackName = osKey === "win"
-            ? `TorobyteQS-${shortCode}.exe`
-            : `TorobyteQS-${shortCode}-${osKey}.zip`;
+          const fallbackName = `TorobyteQS-${shortCode}-${osKey}.zip`;
           try {
             const check = await fetch(`/api/account/sr/download/${encodeURIComponent(slug)}?os=${encodeURIComponent(osKey)}`, { cache: "no-store" });
             const ct = (check.headers.get("content-type") || "").toLowerCase();
@@ -409,11 +407,11 @@
           "win": {
             badge: "Windows detectado automáticamente",
             title: "Descargar Soporte Rápido para Windows",
-            sub: `Archivo portátil sin instalación (TorobyteQS-${shortCode}.exe)`,
+            sub: `Paquete portátil sin instalación (TorobyteQS-${shortCode}-win.zip)`,
             icon: SVG_WIN,
             tag: "Guía para Windows",
             steps: [
-              ["Descarga y ejecuta el archivo portátil", `Haz clic en el botón superior para bajar TorobyteQS-${shortCode}.exe y ábrelo con doble clic. No requiere instalación ni permisos de administrador.`],
+              ["Descarga y descomprime el archivo .zip", `Haz clic en el botón superior para bajar TorobyteQS-${shortCode}-win.zip, haz clic derecho → «Extraer todo» y abre «Torobyte Soporte Rapido.exe» (no requiere instalación ni permisos de administrador).`],
               ["Vincula tu equipo (solo la primera vez)", `Al abrirlo por primera vez aparecerá el cuadro de vinculación con el código ${shortCode}. Confirma en «Vincular»; en futuras ocasiones bastará con abrir el ejecutable.`],
               ["Escribe tu nombre (opcional)", "Puedes ingresar tu nombre en la ventana de Soporte Rápido para que tu técnico te identifique de inmediato en su lista."],
               ["Autoriza la conexión remota", "Cuando tu técnico se conecte, aparecerá una ventana preguntando si autorizas el acceso. Presiona «Permitir acceso» para comenzar."]
@@ -450,7 +448,7 @@
             ]
           : [
               { key: "mac-x64", icon: SVG_MAC, label: "macOS Intel (.zip)" },
-              { key: "win", icon: SVG_WIN, label: "Windows (.exe portátil)" }
+              { key: "win", icon: SVG_WIN, label: "Windows (.zip portátil)" }
             ];
         for (const opt of altOptions) {
           const bEl = document.createElement("button");
