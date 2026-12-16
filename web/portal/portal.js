@@ -356,11 +356,28 @@
           const devId = parseInt(rawId, 10);
           draggingPortalDeviceId = 0;
           if (!devId || !f.id) return;
+          let dev = null;
+          for (const fld of folders || []) {
+            const found = (fld.devices || []).find((x) => x.id === devId);
+            if (found) {
+              dev = found;
+              break;
+            }
+          }
+          if (!dev || dev.folder_id === f.id) return;
           try {
-            await api(`/api/account/devices/${devId}`, {
-              method: "PUT",
-              body: JSON.stringify({ folder_id: f.id }),
+            await api(`/api/account/devices/${devId}/update`, {
+              method: "POST",
+              body: JSON.stringify({
+                folder_id: f.id,
+                name: dev.name,
+                device_id: dev.device_id,
+                password: "",
+                keep_password: true,
+                notes: dev.notes || "",
+              }),
             });
+            showPortalAlert(`✓ «${dev.name}» movido a «${f.name}».`, "ok");
             await refresh();
           } catch (err) {
             showPortalAlert(translateError(err.message));
