@@ -54,6 +54,16 @@ struct BrandingConfig {
   std::string login_subtitle;
   std::string login_bg_url;
   int login_bg_opacity = 35;
+  std::string admin_login_title;
+  std::string admin_login_subtitle;
+  std::string admin_login_logo_url;
+  std::string admin_login_bg_url;
+  int admin_login_bg_opacity = 45;
+  std::string portal_login_title;
+  std::string portal_login_subtitle;
+  std::string portal_login_logo_url;
+  std::string portal_login_bg_url;
+  int portal_login_bg_opacity = 45;
   bool turnstile_enabled = false;
   std::string turnstile_site_key;
   std::string turnstile_secret_key;

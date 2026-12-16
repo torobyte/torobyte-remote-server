@@ -1435,22 +1435,31 @@
         document.title = `Portal Técnico — ${b.brand_name}`;
       }
       if ($("login-heading")) {
-        $("login-heading").textContent = b.login_title || (b.brand_name ? `Portal Técnico · ${b.brand_name}` : "Iniciar sesión");
+        $("login-heading").textContent = b.portal_login_title || b.login_title || (b.brand_name ? `Portal Técnico · ${b.brand_name}` : "Iniciar sesión");
       }
-      if ($("login-sub") && b.login_subtitle) {
-        $("login-sub").textContent = b.login_subtitle;
+      const pSub = b.portal_login_subtitle || b.login_subtitle || "";
+      if ($("login-sub") && pSub) {
+        $("login-sub").textContent = pSub;
       }
       if (b.logo_url) {
         const l1 = $("portal-brand-logo");
         if (l1) l1.src = b.logo_url;
-        const l2 = $("login-brand-logo");
-        if (l2) l2.src = b.logo_url;
+      }
+      const pLogo = b.portal_login_logo_url || b.logo_url || "";
+      if (pLogo && $("login-brand-logo")) {
+        $("login-brand-logo").src = pLogo;
       }
       const bgLayer = $("login-bg-layer");
-      if (bgLayer && b.login_bg_url) {
-        bgLayer.style.backgroundImage = `url("${b.login_bg_url.replace(/"/g, '\\"')}")`;
-        const op = typeof b.login_bg_opacity === "number" ? Math.max(0, Math.min(100, b.login_bg_opacity)) / 100 : 0.35;
-        bgLayer.style.opacity = String(op);
+      const pBg = b.portal_login_bg_url || b.login_bg_url || "";
+      if (bgLayer) {
+        if (pBg) {
+          bgLayer.style.backgroundImage = `url("${pBg.replace(/"/g, '\\"')}")`;
+          const rawOp = typeof b.portal_login_bg_opacity === "number" ? b.portal_login_bg_opacity : (b.login_bg_opacity ?? 45);
+          bgLayer.style.opacity = String(Math.max(0, Math.min(100, rawOp)) / 100);
+        } else {
+          bgLayer.style.backgroundImage = "none";
+          bgLayer.style.opacity = "0";
+        }
       }
       if (b.turnstile_enabled && b.turnstile_site_key) {
         portalTurnstileEnabled = true;

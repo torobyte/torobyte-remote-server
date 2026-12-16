@@ -1485,6 +1485,16 @@ AdminHttpResponse AdminController::HandleBranding(
                            {"login_subtitle", b.login_subtitle},
                            {"login_bg_url", b.login_bg_url},
                            {"login_bg_opacity", b.login_bg_opacity},
+                           {"admin_login_title", b.admin_login_title},
+                           {"admin_login_subtitle", b.admin_login_subtitle},
+                           {"admin_login_logo_url", b.admin_login_logo_url},
+                           {"admin_login_bg_url", b.admin_login_bg_url},
+                           {"admin_login_bg_opacity", b.admin_login_bg_opacity},
+                           {"portal_login_title", b.portal_login_title},
+                           {"portal_login_subtitle", b.portal_login_subtitle},
+                           {"portal_login_logo_url", b.portal_login_logo_url},
+                           {"portal_login_bg_url", b.portal_login_bg_url},
+                           {"portal_login_bg_opacity", b.portal_login_bg_opacity},
                            {"turnstile_enabled", b.turnstile_enabled},
                            {"turnstile_site_key", b.turnstile_site_key},
                            {"turnstile_secret_configured", !b.turnstile_secret_key.empty()},
@@ -1676,6 +1686,16 @@ AdminHttpResponse AdminController::HandleBranding(
   cfg.login_subtitle = body.value("login_subtitle", "");
   cfg.login_bg_url = body.value("login_bg_url", "");
   cfg.login_bg_opacity = std::clamp(body.value("login_bg_opacity", 35), 0, 100);
+  cfg.admin_login_title = body.value("admin_login_title", "");
+  cfg.admin_login_subtitle = body.value("admin_login_subtitle", "");
+  cfg.admin_login_logo_url = body.value("admin_login_logo_url", "");
+  cfg.admin_login_bg_url = body.value("admin_login_bg_url", "");
+  cfg.admin_login_bg_opacity = std::clamp(body.value("admin_login_bg_opacity", 45), 0, 100);
+  cfg.portal_login_title = body.value("portal_login_title", "");
+  cfg.portal_login_subtitle = body.value("portal_login_subtitle", "");
+  cfg.portal_login_logo_url = body.value("portal_login_logo_url", "");
+  cfg.portal_login_bg_url = body.value("portal_login_bg_url", "");
+  cfg.portal_login_bg_opacity = std::clamp(body.value("portal_login_bg_opacity", 45), 0, 100);
   cfg.turnstile_enabled = body.value("turnstile_enabled", false);
   cfg.turnstile_site_key = body.value("turnstile_site_key", "");
   {

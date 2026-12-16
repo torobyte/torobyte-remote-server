@@ -2307,3 +2307,105 @@ html[data-theme="dark"] #branding-status:not(:empty) {
   background: rgba(22, 163, 74, 0.2);
   color: #4ade80;
 }
+
+/* ==========================================================================
+   Strict Anti-Overflow & Clean Grid Architecture for All Admin Pages
+   ========================================================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+main#main-content,
+#dashboard-view,
+#dashboard-view > section {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow-x: hidden;
+}
+.saas-split-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr) !important;
+  gap: 18px !important;
+  align-items: start !important;
+  width: 100% !important;
+}
+@media (max-width: 1220px) {
+  .saas-split-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+.saas-split-grid > *,
+.panel,
+.brand-tab-pane,
+.brand-tab-pane > *,
+.form-row-2 > *,
+.form-row-3 > *,
+.brand-assets-grid > * {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+.panel {
+  overflow: hidden !important;
+}
+.form-row-2 {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+.form-row-3 {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+.brand-assets-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  width: 100% !important;
+}
+.brand-asset-card {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+@media (max-width: 860px) {
+  .form-row-2,
+  .form-row-3,
+  .brand-assets-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+.panel input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+.panel select,
+.panel textarea {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+.panel input[type="file"] {
+  width: 100% !important;
+  max-width: 100% !important;
+  font-size: 12px !important;
+  padding: 7px 9px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+.panel p,
+.panel h2,
+.panel h3,
+.page-heading p {
+  line-height: 1.42 !important;
+  overflow-wrap: anywhere;
+}
+#brand-preview-login-card.hidden {
+  display: none !important;
+}
+#brand-preview-card.hidden {
+  display: none !important;
+}

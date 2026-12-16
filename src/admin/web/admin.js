@@ -939,16 +939,25 @@
         if (!res.ok) return;
         const b = await res.json();
         const logoEl = document.getElementById('admin-login-brand-logo');
-        if (logoEl && b.logo_url) logoEl.src = b.logo_url;
+        const admLogo = b.admin_login_logo_url || b.logo_url || '';
+        if (logoEl && admLogo) logoEl.src = admLogo;
         const tEl = document.getElementById('login-title');
-        if (tEl && b.login_title) tEl.textContent = b.login_title;
+        const admTitle = b.admin_login_title || b.login_title || '';
+        if (tEl && admTitle) tEl.textContent = admTitle;
         const sEl = document.getElementById('admin-login-sub');
-        if (sEl && b.login_subtitle) sEl.textContent = b.login_subtitle;
+        const admSub = b.admin_login_subtitle || b.login_subtitle || '';
+        if (sEl && admSub) sEl.textContent = admSub;
         const bgLayer = document.getElementById('admin-login-bg-layer');
-        if (bgLayer && b.login_bg_url) {
-          bgLayer.style.backgroundImage = `url("${b.login_bg_url.replace(/"/g, '\\"')}")`;
-          const op = typeof b.login_bg_opacity === 'number' ? Math.max(0, Math.min(100, b.login_bg_opacity)) / 100 : 0.35;
-          bgLayer.style.opacity = String(op);
+        const admBg = b.admin_login_bg_url || b.login_bg_url || '';
+        if (bgLayer) {
+          if (admBg) {
+            bgLayer.style.backgroundImage = `url("${admBg.replace(/"/g, '\\"')}")`;
+            const rawOp = typeof b.admin_login_bg_opacity === 'number' ? b.admin_login_bg_opacity : (b.login_bg_opacity ?? 45);
+            bgLayer.style.opacity = String(Math.max(0, Math.min(100, rawOp)) / 100);
+          } else {
+            bgLayer.style.backgroundImage = 'none';
+            bgLayer.style.opacity = '0';
+          }
         }
         if (b.turnstile_enabled && b.turnstile_site_key) {
           adminTurnstileEnabled = true;
@@ -3608,12 +3617,56 @@
     document.getElementById('commercial-refresh')?.addEventListener('click', loadCommercial);
 
     // ==================== WHITE-LABEL BRANDING ====================
+    let brandPreviewMode = 'desktop';
+    function setBrandPreviewMode(mode) {
+      brandPreviewMode = mode || 'desktop';
+      document.querySelectorAll('.brand-prev-switch').forEach(btn => {
+        const active = btn.dataset.prevMode === brandPreviewMode;
+        if (btn.parentElement && btn.parentElement.style.display === 'inline-flex') {
+          btn.style.background = active ? '#0284c7' : 'transparent';
+          btn.style.color = active ? '#ffffff' : 'var(--muted)';
+        }
+      });
+      const deskCard = document.getElementById('brand-preview-card');
+      const loginCard = document.getElementById('brand-preview-login-card');
+      if (deskCard) deskCard.classList.toggle('hidden', brandPreviewMode !== 'desktop');
+      if (loginCard) loginCard.classList.toggle('hidden', brandPreviewMode === 'desktop');
+      updateBrandingPreview();
+    }
+    document.querySelectorAll('.brand-prev-switch').forEach(btn => {
+      btn.addEventListener('click', () => setBrandPreviewMode(btn.dataset.prevMode));
+    });
+
     function updateBrandingPreview() {
       const name = document.getElementById('brand-name')?.value.trim() || 'Torobyte Remoto';
       const tagline = document.getElementById('brand-tagline')?.value.trim() || 'Control, asistencia y gestión de equipos a distancia';
       const primary = document.getElementById('brand-primary')?.value || '#0284c7';
       const accent = document.getElementById('brand-accent')?.value || '#0b224b';
       const logo = document.getElementById('brand-logo-url')?.value.trim() || '/admin/assets/crossdesk-logo.png';
+      // Update Login Live Preview (Admin vs Portal)
+      if (brandPreviewMode === 'login-admin' || brandPreviewMode === 'login-portal') {
+        const isAdm = brandPreviewMode === 'login-admin';
+        const lTitle = document.getElementById(isAdm ? 'brand-adm-login-title' : 'brand-por-login-title')?.value.trim()
+          || (isAdm ? 'Consola de Administración' : 'Portal de Técnicos');
+        const lSub = document.getElementById(isAdm ? 'brand-adm-login-sub' : 'brand-por-login-sub')?.value.trim()
+          || (isAdm ? 'Acceso exclusivo para administradores' : 'Accede a tus equipos y clientes sincronizados');
+        const lLogo = document.getElementById(isAdm ? 'brand-adm-login-logo' : 'brand-por-login-logo')?.value.trim() || logo;
+        const lBg = document.getElementById(isAdm ? 'brand-adm-login-bg' : 'brand-por-login-bg')?.value.trim() || '';
+        const lOp = parseInt(document.getElementById(isAdm ? 'brand-adm-login-op' : 'brand-por-login-op')?.value ?? '45', 10);
+        const bgEl = document.getElementById('brand-prev-login-bg');
+        if (bgEl) {
+          bgEl.style.backgroundImage = lBg ? `url("${lBg.replace(/"/g, '\\"')}")` : 'none';
+          bgEl.style.opacity = lBg ? String(Math.max(0, Math.min(100, lOp)) / 100) : '0';
+        }
+        const logoPrev = document.getElementById('brand-prev-login-logo');
+        if (logoPrev) logoPrev.src = lLogo;
+        const tPrev = document.getElementById('brand-prev-login-title');
+        if (tPrev) tPrev.textContent = lTitle;
+        const sPrev = document.getElementById('brand-prev-login-sub');
+        if (sPrev) sPrev.textContent = lSub;
+        const bPrev = document.getElementById('brand-prev-login-btn');
+        if (bPrev) bPrev.style.background = `linear-gradient(90deg, ${primary}, #2563eb)`;
+      }
       const mascot = document.getElementById('brand-mascot-url')?.value.trim() || '';
       const showMascot = document.getElementById('brand-show-mascot') ? document.getElementById('brand-show-mascot').checked : true;
       const footer = document.getElementById('brand-footer')?.value.trim() || 'Torobyte Servicios Informáticos';
@@ -3707,13 +3760,24 @@
         if (document.getElementById('brand-video-relay-mbps')) document.getElementById('brand-video-relay-mbps').value = String(b.video_relay_start_mbps ?? 5);
         if (document.getElementById('brand-video-max-mbps')) document.getElementById('brand-video-max-mbps').value = String(b.video_max_bitrate_mbps ?? 18);
         if (document.getElementById('brand-video-enc-mode')) document.getElementById('brand-video-enc-mode').value = String(b.video_encoding_mode ?? 1);
-        if (document.getElementById('brand-login-title')) document.getElementById('brand-login-title').value = b.login_title || '';
-        if (document.getElementById('brand-login-subtitle')) document.getElementById('brand-login-subtitle').value = b.login_subtitle || '';
-        if (document.getElementById('brand-login-bg-url')) document.getElementById('brand-login-bg-url').value = b.login_bg_url || '';
-        if (document.getElementById('brand-login-bg-opacity')) {
-          const op = b.login_bg_opacity ?? 35;
-          document.getElementById('brand-login-bg-opacity').value = String(op);
-          const lbl = document.getElementById('brand-login-bg-opacity-lbl');
+        if (document.getElementById('brand-adm-login-title')) document.getElementById('brand-adm-login-title').value = b.admin_login_title || b.login_title || '';
+        if (document.getElementById('brand-adm-login-sub')) document.getElementById('brand-adm-login-sub').value = b.admin_login_subtitle || b.login_subtitle || '';
+        if (document.getElementById('brand-adm-login-logo')) document.getElementById('brand-adm-login-logo').value = b.admin_login_logo_url || '';
+        if (document.getElementById('brand-adm-login-bg')) document.getElementById('brand-adm-login-bg').value = b.admin_login_bg_url || b.login_bg_url || '';
+        if (document.getElementById('brand-adm-login-op')) {
+          const op = b.admin_login_bg_opacity ?? b.login_bg_opacity ?? 45;
+          document.getElementById('brand-adm-login-op').value = String(op);
+          const lbl = document.getElementById('brand-adm-login-op-lbl');
+          if (lbl) lbl.textContent = `${op}%`;
+        }
+        if (document.getElementById('brand-por-login-title')) document.getElementById('brand-por-login-title').value = b.portal_login_title || b.login_title || '';
+        if (document.getElementById('brand-por-login-sub')) document.getElementById('brand-por-login-sub').value = b.portal_login_subtitle || b.login_subtitle || '';
+        if (document.getElementById('brand-por-login-logo')) document.getElementById('brand-por-login-logo').value = b.portal_login_logo_url || '';
+        if (document.getElementById('brand-por-login-bg')) document.getElementById('brand-por-login-bg').value = b.portal_login_bg_url || b.login_bg_url || '';
+        if (document.getElementById('brand-por-login-op')) {
+          const op = b.portal_login_bg_opacity ?? b.login_bg_opacity ?? 45;
+          document.getElementById('brand-por-login-op').value = String(op);
+          const lbl = document.getElementById('brand-por-login-op-lbl');
           if (lbl) lbl.textContent = `${op}%`;
         }
         if (document.getElementById('brand-turnstile-enabled')) document.getElementById('brand-turnstile-enabled').checked = Boolean(b.turnstile_enabled);
@@ -3823,24 +3887,41 @@
       reader.readAsDataURL(file);
     });
 
-    document.getElementById('brand-login-bg-opacity')?.addEventListener('input', ev => {
-      const lbl = document.getElementById('brand-login-bg-opacity-lbl');
+    function bindLoginImageFile(fileId, targetInputId, maxMb, previewMode) {
+      document.getElementById(fileId)?.addEventListener('change', event => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        if (file.size > maxMb * 1024 * 1024) {
+          setMessage('branding-error', `El archivo debe pesar menos de ${maxMb} MB.`);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const el = document.getElementById(targetInputId);
+          if (el) el.value = String(reader.result || '');
+          setMessage('branding-error', '');
+          setBrandPreviewMode(previewMode);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+    bindLoginImageFile('brand-adm-login-logo-file', 'brand-adm-login-logo', 2, 'login-admin');
+    bindLoginImageFile('brand-adm-login-bg-file', 'brand-adm-login-bg', 5, 'login-admin');
+    bindLoginImageFile('brand-por-login-logo-file', 'brand-por-login-logo', 2, 'login-portal');
+    bindLoginImageFile('brand-por-login-bg-file', 'brand-por-login-bg', 5, 'login-portal');
+    ['brand-adm-login-title', 'brand-adm-login-sub', 'brand-adm-login-logo', 'brand-adm-login-bg']
+      .forEach(id => document.getElementById(id)?.addEventListener('input', () => setBrandPreviewMode('login-admin')));
+    ['brand-por-login-title', 'brand-por-login-sub', 'brand-por-login-logo', 'brand-por-login-bg']
+      .forEach(id => document.getElementById(id)?.addEventListener('input', () => setBrandPreviewMode('login-portal')));
+    document.getElementById('brand-adm-login-op')?.addEventListener('input', ev => {
+      const lbl = document.getElementById('brand-adm-login-op-lbl');
       if (lbl) lbl.textContent = `${ev.target.value}%`;
+      setBrandPreviewMode('login-admin');
     });
-    document.getElementById('brand-login-bg-file')?.addEventListener('change', event => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      if (file.size > 5 * 1024 * 1024) {
-        setMessage('branding-error', 'La imagen de fondo del login debe pesar menos de 5 MB.');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        const el = document.getElementById('brand-login-bg-url');
-        if (el) el.value = String(reader.result || '');
-        setMessage('branding-error', '');
-      };
-      reader.readAsDataURL(file);
+    document.getElementById('brand-por-login-op')?.addEventListener('input', ev => {
+      const lbl = document.getElementById('brand-por-login-op-lbl');
+      if (lbl) lbl.textContent = `${ev.target.value}%`;
+      setBrandPreviewMode('login-portal');
     });
 
     let pendingAdmin2faSecret = '';
@@ -3946,10 +4027,16 @@
             video_relay_start_mbps: parseInt(document.getElementById('brand-video-relay-mbps')?.value ?? '5', 10),
             video_max_bitrate_mbps: parseInt(document.getElementById('brand-video-max-mbps')?.value ?? '18', 10),
             video_encoding_mode: parseInt(document.getElementById('brand-video-enc-mode')?.value ?? '1', 10),
-            login_title: document.getElementById('brand-login-title')?.value.trim() || '',
-            login_subtitle: document.getElementById('brand-login-subtitle')?.value.trim() || '',
-            login_bg_url: document.getElementById('brand-login-bg-url')?.value.trim() || '',
-            login_bg_opacity: parseInt(document.getElementById('brand-login-bg-opacity')?.value ?? '35', 10),
+            admin_login_title: document.getElementById('brand-adm-login-title')?.value.trim() || '',
+            admin_login_subtitle: document.getElementById('brand-adm-login-sub')?.value.trim() || '',
+            admin_login_logo_url: document.getElementById('brand-adm-login-logo')?.value.trim() || '',
+            admin_login_bg_url: document.getElementById('brand-adm-login-bg')?.value.trim() || '',
+            admin_login_bg_opacity: parseInt(document.getElementById('brand-adm-login-op')?.value ?? '45', 10),
+            portal_login_title: document.getElementById('brand-por-login-title')?.value.trim() || '',
+            portal_login_subtitle: document.getElementById('brand-por-login-sub')?.value.trim() || '',
+            portal_login_logo_url: document.getElementById('brand-por-login-logo')?.value.trim() || '',
+            portal_login_bg_url: document.getElementById('brand-por-login-bg')?.value.trim() || '',
+            portal_login_bg_opacity: parseInt(document.getElementById('brand-por-login-op')?.value ?? '45', 10),
             turnstile_enabled: document.getElementById('brand-turnstile-enabled') ? document.getElementById('brand-turnstile-enabled').checked : false,
             turnstile_site_key: document.getElementById('brand-turnstile-site')?.value.trim() || '',
             turnstile_secret_key: document.getElementById('brand-turnstile-secret')?.value.trim() || ''
