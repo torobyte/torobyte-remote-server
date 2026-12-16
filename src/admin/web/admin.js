@@ -3887,7 +3887,31 @@
       reader.readAsDataURL(file);
     });
 
-    function bindLoginImageFile(fileId, targetInputId, maxMb, previewMode) {
+    function compressDataUrl(dataUrl, maxW, maxH, asJpeg, quality) {
+      return new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxW / (img.width || 1), maxH / (img.height || 1));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          try {
+            const out = asJpeg ? c.toDataURL('image/jpeg', quality || 0.80) : c.toDataURL('image/png');
+            resolve(out.length < dataUrl.length ? out : dataUrl);
+          } catch (_) {
+            resolve(dataUrl);
+          }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    function bindLoginImageFile(fileId, targetInputId, maxMb, previewMode, isBackground) {
       document.getElementById(fileId)?.addEventListener('change', event => {
         const file = event.target.files?.[0];
         if (!file) return;
@@ -3896,19 +3920,26 @@
           return;
         }
         const reader = new FileReader();
-        reader.onload = () => {
+        reader.onload = async () => {
+          let uri = String(reader.result || '');
+          const isSvg = (file.type || '').includes('svg') || (file.name || '').toLowerCase().endsWith('.svg');
+          if (!isSvg) {
+            uri = isBackground
+              ? await compressDataUrl(uri, 1600, 900, true, 0.80)
+              : await compressDataUrl(uri, 512, 180, false, 0.90);
+          }
           const el = document.getElementById(targetInputId);
-          if (el) el.value = String(reader.result || '');
+          if (el) el.value = uri;
           setMessage('branding-error', '');
           setBrandPreviewMode(previewMode);
         };
         reader.readAsDataURL(file);
       });
     }
-    bindLoginImageFile('brand-adm-login-logo-file', 'brand-adm-login-logo', 2, 'login-admin');
-    bindLoginImageFile('brand-adm-login-bg-file', 'brand-adm-login-bg', 5, 'login-admin');
-    bindLoginImageFile('brand-por-login-logo-file', 'brand-por-login-logo', 2, 'login-portal');
-    bindLoginImageFile('brand-por-login-bg-file', 'brand-por-login-bg', 5, 'login-portal');
+    bindLoginImageFile('brand-adm-login-logo-file', 'brand-adm-login-logo', 4, 'login-admin', false);
+    bindLoginImageFile('brand-adm-login-bg-file', 'brand-adm-login-bg', 10, 'login-admin', true);
+    bindLoginImageFile('brand-por-login-logo-file', 'brand-por-login-logo', 4, 'login-portal', false);
+    bindLoginImageFile('brand-por-login-bg-file', 'brand-por-login-bg', 10, 'login-portal', true);
     ['brand-adm-login-title', 'brand-adm-login-sub', 'brand-adm-login-logo', 'brand-adm-login-bg']
       .forEach(id => document.getElementById(id)?.addEventListener('input', () => setBrandPreviewMode('login-admin')));
     ['brand-por-login-title', 'brand-por-login-sub', 'brand-por-login-logo', 'brand-por-login-bg']
@@ -4002,6 +4033,7 @@
         const session = await accountRequest('/api/admin/data-session');
         await accountRequest('/api/admin/branding', {
           method: 'POST',
+          timeoutMs: 60000,
           headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
           body: JSON.stringify({
             brand_name: document.getElementById('brand-name').value.trim(),
