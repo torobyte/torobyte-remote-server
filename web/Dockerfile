@@ -1,4 +1,4 @@
-FROM nginx:1.27-alpine
+FROM public.ecr.aws/nginx/nginx:1.27-alpine
 
 ENV TOROBYTE_DOMAIN=remoto.torobyte.com
 ENV NGINX_ENVSUBST_FILTER=TOROBYTE_DOMAIN
