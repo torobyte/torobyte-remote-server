@@ -980,6 +980,7 @@
       "page-profile": "Mi Perfil y Seguridad",
     };
     if ($("portal-brand-title")) $("portal-brand-title").textContent = titles[pageId] || "Equipos y favoritos";
+    document.body.classList.remove("portal-sidebar-mobile-open");
   }
 
   function openProfilePage() {
@@ -1224,13 +1225,13 @@
     }
   });
 
-  $("btn-change-pw").addEventListener("click", () => {
-    $("form-password").reset();
-    $("pw-alert").classList.add("hidden");
-    $("modal-password").classList.remove("hidden");
+  $("btn-change-pw")?.addEventListener("click", () => {
+    $("form-password")?.reset();
+    $("pw-alert")?.classList.add("hidden");
+    $("modal-password")?.classList.remove("hidden");
   });
 
-  $("form-password").addEventListener("submit", async (e) => {
+  $("form-password")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const alertEl = $("pw-alert");
     alertEl.className = "alert hidden";
