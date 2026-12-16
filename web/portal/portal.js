@@ -2901,6 +2901,24 @@
   }
 
   function applyPrefsToModal() {
+    if ($("ps-theme-mode")) $("ps-theme-mode").value = String([0, 1, 2].includes(Number(portalPrefs.theme_mode)) ? Number(portalPrefs.theme_mode) : 0);
+    if ($("ps-language")) $("ps-language").value = String(Number(portalPrefs.language) === 1 ? 1 : 0);
+    if ($("ps-notify-status")) $("ps-notify-status").checked = !!portalPrefs.notify_device_status;
+    if ($("ps-show-wol")) $("ps-show-wol").checked = portalPrefs.show_wol !== false;
+    if ($("ps-save-previews")) $("ps-save-previews").checked = portalPrefs.save_remote_previews !== false;
+    if ($("ps-deskhub")) $("ps-deskhub").checked = !!portalPrefs.deskhub_enabled;
+    if ($("ps-video-codec")) $("ps-video-codec").value = String([0, 1, 2].includes(Number(portalPrefs.video_codec)) ? Number(portalPrefs.video_codec) : 1);
+    if ($("ps-realtime-rc")) $("ps-realtime-rc").checked = !!portalPrefs.desktop_realtime_rate_control;
+    if ($("ps-force-relay")) $("ps-force-relay").checked = !!portalPrefs.force_relay;
+    if ($("ps-pause-min")) $("ps-pause-min").checked = portalPrefs.pause_video_when_minimized !== false;
+    if ($("ps-auto-record")) $("ps-auto-record").checked = !!portalPrefs.auto_record_sessions;
+    if ($("ps-clipboard-sync")) $("ps-clipboard-sync").checked = portalPrefs.clipboard_sync !== false;
+    if ($("ps-remote-cursor")) $("ps-remote-cursor").checked = portalPrefs.use_remote_cursor !== false;
+    if ($("ps-swap-ctrl-cmd")) $("ps-swap-ctrl-cmd").checked = !!portalPrefs.swap_macos_ctrl_cmd;
+    if ($("ps-mute-local-audio")) $("ps-mute-local-audio").checked = !!portalPrefs.mute_local_audio;
+    if ($("ps-auto-vdisplay")) $("ps-auto-vdisplay").checked = portalPrefs.auto_virtual_display !== false;
+    if ($("ps-mac-immersive")) $("ps-mac-immersive").checked = portalPrefs.macos_immersive_fullscreen !== false;
+    if ($("ps-trusted-only")) $("ps-trusted-only").checked = !!portalPrefs.trusted_devices_only;
     if ($("ps-on-connect")) $("ps-on-connect").checked = !!portalPrefs.privacy_on_connect;
     if ($("ps-mode")) $("ps-mode").value = String(Number(portalPrefs.privacy_mode) === 1 ? 1 : 0);
     if ($("ps-theme")) $("ps-theme").value = String([0, 1, 2].includes(Number(portalPrefs.privacy_theme)) ? Number(portalPrefs.privacy_theme) : 0);
@@ -2926,6 +2944,20 @@
         $("ps-wp-preview").style.display = "none";
       }
     }
+    const callBgMode = Number(portalPrefs.call_bg_mode || 0);
+    if ($("ps-call-bg-mode")) $("ps-call-bg-mode").value = String([0, 1, 2].includes(callBgMode) ? callBgMode : 0);
+    if ($("ps-call-bg-wrap")) $("ps-call-bg-wrap").style.display = callBgMode === 2 ? "flex" : "none";
+    if ($("ps-call-bg-name")) $("ps-call-bg-name").textContent = portalPrefs.call_bg_image_name || "Ninguna";
+    if ($("ps-call-bg-preview")) {
+      if (portalPrefs.call_bg_image_b64) {
+        $("ps-call-bg-preview").src = portalPrefs.call_bg_image_b64.startsWith("data:")
+          ? portalPrefs.call_bg_image_b64
+          : `data:image/jpeg;base64,${portalPrefs.call_bg_image_b64}`;
+        $("ps-call-bg-preview").style.display = "block";
+      } else {
+        $("ps-call-bg-preview").style.display = "none";
+      }
+    }
     renderPrivacyPreview();
   }
 
@@ -2934,6 +2966,24 @@
     try {
       const res = await api("/api/account/preferences");
       const p = res.preferences || {};
+      portalPrefs.show_wol = p.show_wol !== undefined ? !!p.show_wol : true;
+      portalPrefs.theme_mode = Number(p.theme_mode || 0);
+      portalPrefs.language = Number(p.language || 0);
+      portalPrefs.notify_device_status = !!p.notify_device_status;
+      portalPrefs.save_remote_previews = p.save_remote_previews !== undefined ? !!p.save_remote_previews : true;
+      portalPrefs.deskhub_enabled = !!p.deskhub_enabled;
+      portalPrefs.video_codec = p.video_codec !== undefined ? Number(p.video_codec) : 1;
+      portalPrefs.desktop_realtime_rate_control = !!p.desktop_realtime_rate_control;
+      portalPrefs.force_relay = !!p.force_relay;
+      portalPrefs.clipboard_sync = p.clipboard_sync !== undefined ? !!p.clipboard_sync : true;
+      portalPrefs.use_remote_cursor = p.use_remote_cursor !== undefined ? !!p.use_remote_cursor : true;
+      portalPrefs.pause_video_when_minimized = p.pause_video_when_minimized !== undefined ? !!p.pause_video_when_minimized : true;
+      portalPrefs.swap_macos_ctrl_cmd = !!p.swap_macos_ctrl_cmd;
+      portalPrefs.mute_local_audio = !!p.mute_local_audio;
+      portalPrefs.auto_record_sessions = !!p.auto_record_sessions;
+      portalPrefs.auto_virtual_display = p.auto_virtual_display !== undefined ? !!p.auto_virtual_display : true;
+      portalPrefs.macos_immersive_fullscreen = p.macos_immersive_fullscreen !== undefined ? !!p.macos_immersive_fullscreen : true;
+      portalPrefs.trusted_devices_only = !!p.trusted_devices_only;
       portalPrefs.privacy_on_connect = !!p.privacy_on_connect;
       portalPrefs.privacy_mode = Number(p.privacy_mode || 0);
       portalPrefs.privacy_theme = Number(p.privacy_theme || 0);
@@ -2950,6 +3000,9 @@
       portalPrefs.wallpaper_mode = Number(p.wallpaper_mode || 0);
       portalPrefs.wallpaper_custom_image_name = String(p.wallpaper_custom_image_name || "");
       portalPrefs.wallpaper_custom_image_b64 = String(p.wallpaper_custom_image_b64 || "");
+      portalPrefs.call_bg_mode = Number(p.call_bg_mode || 0);
+      portalPrefs.call_bg_image_name = String(p.call_bg_image_name || "");
+      portalPrefs.call_bg_image_b64 = String(p.call_bg_image_b64 || "");
       applyPrefsToModal();
     } catch (err) {
       showPsAlert("No se pudieron cargar las configuraciones: " + translateError(err.message), "error");
@@ -2973,6 +3026,92 @@
   $("btn-portal-settings")?.addEventListener("click", () => {
     showPortalPage("modal-portal-settings");
     loadPortalSettings();
+  });
+  document.querySelectorAll("[data-ps-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.getAttribute("data-ps-tab");
+      document.querySelectorAll("[data-ps-tab]").forEach((b) => {
+        b.classList.toggle("primary", b === btn);
+      });
+      document.querySelectorAll("[data-ps-pane]").forEach((pane) => {
+        pane.classList.toggle("hidden", pane.getAttribute("data-ps-pane") !== tab);
+      });
+    });
+  });
+  $("ps-theme-mode")?.addEventListener("change", (e) => savePortalPrefs({ theme_mode: Number(e.target.value) }));
+  $("ps-language")?.addEventListener("change", (e) => savePortalPrefs({ language: Number(e.target.value) }));
+  $("ps-notify-status")?.addEventListener("change", (e) => savePortalPrefs({ notify_device_status: !!e.target.checked }));
+  $("ps-show-wol")?.addEventListener("change", (e) => {
+    showWol = !!e.target.checked;
+    savePortalPrefs({ show_wol: showWol });
+    render();
+  });
+  $("ps-save-previews")?.addEventListener("change", (e) => savePortalPrefs({ save_remote_previews: !!e.target.checked }));
+  $("ps-deskhub")?.addEventListener("change", (e) => savePortalPrefs({ deskhub_enabled: !!e.target.checked }));
+  $("ps-video-codec")?.addEventListener("change", (e) => savePortalPrefs({ video_codec: Number(e.target.value) }));
+  $("ps-realtime-rc")?.addEventListener("change", (e) => savePortalPrefs({ desktop_realtime_rate_control: !!e.target.checked }));
+  $("ps-force-relay")?.addEventListener("change", (e) => savePortalPrefs({ force_relay: !!e.target.checked }));
+  $("ps-pause-min")?.addEventListener("change", (e) => savePortalPrefs({ pause_video_when_minimized: !!e.target.checked }));
+  $("ps-auto-record")?.addEventListener("change", (e) => savePortalPrefs({ auto_record_sessions: !!e.target.checked }));
+  $("ps-clipboard-sync")?.addEventListener("change", (e) => savePortalPrefs({ clipboard_sync: !!e.target.checked }));
+  $("ps-remote-cursor")?.addEventListener("change", (e) => savePortalPrefs({ use_remote_cursor: !!e.target.checked }));
+  $("ps-swap-ctrl-cmd")?.addEventListener("change", (e) => savePortalPrefs({ swap_macos_ctrl_cmd: !!e.target.checked }));
+  $("ps-mute-local-audio")?.addEventListener("change", (e) => savePortalPrefs({ mute_local_audio: !!e.target.checked }));
+  $("ps-auto-vdisplay")?.addEventListener("change", (e) => savePortalPrefs({ auto_virtual_display: !!e.target.checked }));
+  $("ps-mac-immersive")?.addEventListener("change", (e) => savePortalPrefs({ macos_immersive_fullscreen: !!e.target.checked }));
+  $("ps-trusted-only")?.addEventListener("change", (e) => savePortalPrefs({ trusted_devices_only: !!e.target.checked }));
+  $("ps-call-bg-mode")?.addEventListener("change", (e) => {
+    const mode = Number(e.target.value);
+    if ($("ps-call-bg-wrap")) $("ps-call-bg-wrap").style.display = mode === 2 ? "flex" : "none";
+    savePortalPrefs({ call_bg_mode: mode }, "✓ Fondo virtual de videollamada sincronizado.");
+  });
+  $("ps-call-bg-clear")?.addEventListener("click", () => {
+    portalPrefs.call_bg_image_name = "";
+    portalPrefs.call_bg_image_b64 = "";
+    applyPrefsToModal();
+    savePortalPrefs({ call_bg_image_name: "", call_bg_image_b64: "" }, "✓ Imagen de videollamada eliminada.");
+  });
+  $("ps-call-bg-file")?.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    e.target.value = "";
+    if (file.size > 5 * 1024 * 1024) {
+      showPsAlert("La imagen supera 5 MB. Elige una imagen más ligera.", "error");
+      return;
+    }
+    showPsAlert("Subiendo fondo virtual de videollamada...", "ok");
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("read_failed"));
+        reader.readAsDataURL(file);
+      });
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("img_decode_failed"));
+        el.src = dataUrl;
+      });
+      const scale = Math.min(1, 1280 / img.width, 720 / img.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      const jpegUrl = canvas.toDataURL("image/jpeg", 0.85);
+      const b64 = jpegUrl.split(",")[1] || "";
+      const fname = (file.name || "call_bg.jpg").replace(/\.[^.]+$/, "") + ".jpg";
+      portalPrefs.call_bg_image_name = fname;
+      portalPrefs.call_bg_image_b64 = b64;
+      portalPrefs.call_bg_mode = 2;
+      applyPrefsToModal();
+      await savePortalPrefs(
+        { call_bg_mode: 2, call_bg_image_name: fname, call_bg_image_b64: b64 },
+        "✓ Fondo virtual de videollamada guardado y sincronizado."
+      );
+    } catch (err) {
+      showPsAlert("No se pudo procesar la imagen: " + err.message, "error");
+    }
   });
   $("ps-on-connect")?.addEventListener("change", (e) => savePortalPrefs({ privacy_on_connect: !!e.target.checked }));
   $("ps-mode")?.addEventListener("change", (e) => savePortalPrefs({ privacy_mode: Number(e.target.value) }));
