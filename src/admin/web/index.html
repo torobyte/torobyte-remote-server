@@ -134,27 +134,54 @@
         <span data-i18n="Loading console…">Cargando consola…</span>
       </section>
       <template id="login-template">
-        <div class="login-shell-clean">
-          <form id="login-form" class="login-card-clean">
-            <div class="login-brand-clean">
-              <img src="/admin/assets/crossdesk-logo.png" alt="Torobyte Remoto" width="44" height="44">
-              <span class="login-brand-word"><strong>TOROBYTE</strong> <span class="sep">|</span> Remoto</span>
+        <div class="tb-glass-login" id="admin-login-bg-wrap">
+          <div id="admin-login-bg-layer" class="tb-login-bg"></div>
+          <div class="tb-login-glass">
+            <div class="tb-login-brand">
+              <img id="admin-login-brand-logo" src="/admin/assets/crossdesk-logo.png" alt="Torobyte Remoto">
             </div>
-            <p class="login-brand-tagline">Soporte, control remoto y gestión de equipos</p>
-            <h1 id="login-title">Iniciar sesión</h1>
-            <p class="section-description" style="text-align:center;margin-top:-6px;">Accede a tu consola de administración</p>
-            <div class="login-input-wrap">
-              <label for="username" class="sr-only">Usuario</label>
-              <input id="username" autocomplete="username" placeholder="Usuario administrador" required>
+            <div class="tb-login-slider-viewport">
+              <div id="admin-login-slider-track" class="tb-login-slider-track">
+                <!-- SLIDE 1: Usuario + Contraseña + Cloudflare Turnstile -->
+                <form id="login-form" class="tb-login-slide">
+                  <h1 id="login-title">Iniciar sesión</h1>
+                  <p id="admin-login-sub" class="tb-login-subtitle">Accede a tu consola de administración</p>
+                  <div class="login-input-wrap">
+                    <label for="username" class="sr-only">Usuario</label>
+                    <input id="username" autocomplete="username" placeholder="Usuario administrador" required>
+                  </div>
+                  <div class="login-input-wrap">
+                    <label for="password" class="sr-only">Contraseña</label>
+                    <input id="password" autocomplete="current-password" placeholder="Contraseña" type="password" required>
+                  </div>
+                  <div id="admin-turnstile-wrap" class="tb-turnstile-wrap hidden"></div>
+                  <div id="login-error" class="error" role="alert"></div>
+                  <button id="login-submit" class="tb-glass-btn" type="submit">→ Iniciar sesión</button>
+                  <div class="tb-login-foot">🛡 Conexión segura (TLS) · {{SERVER_VERSION}}</div>
+                </form>
+
+                <!-- SLIDE 2: Verificación 2FA del Administrador (6 cajas OTP) -->
+                <form id="admin-login-2fa-form" class="tb-login-slide tb-2fa-slide">
+                  <div class="tb-2fa-shield">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><rect x="9" y="10" width="6" height="5" rx="1"/><path d="M10 10V8a2 2 0 1 1 4 0v2"/></svg>
+                  </div>
+                  <h2>Verificación en dos pasos (2FA)</h2>
+                  <p class="tb-login-subtitle">Por tu seguridad, ingresa el código de 6 dígitos de tu aplicación de autenticación.</p>
+                  <div class="tb-otp-row" id="admin-otp-row">
+                    <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" autocomplete="one-time-code" aria-label="Dígito 1">
+                    <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" aria-label="Dígito 2">
+                    <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" aria-label="Dígito 3">
+                    <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" aria-label="Dígito 4">
+                    <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" aria-label="Dígito 5">
+                    <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" aria-label="Dígito 6">
+                  </div>
+                  <div id="admin-login-2fa-error" class="error" role="alert"></div>
+                  <button id="admin-login-2fa-submit" class="tb-glass-btn" type="submit">🛡 Verificar código</button>
+                  <button id="admin-login-2fa-back" type="button" class="tb-back-link">← Volver al inicio de sesión</button>
+                </form>
+              </div>
             </div>
-            <div class="login-input-wrap">
-              <label for="password" class="sr-only">Contraseña</label>
-              <input id="password" autocomplete="current-password" placeholder="Contraseña" type="password" required>
-            </div>
-            <div id="login-error" class="error" role="alert"></div>
-            <button id="login-submit" class="primary" type="submit">→ Iniciar sesión</button>
-            <div class="login-tls-footer">🛡 Conexión segura (TLS) · {{SERVER_VERSION}}</div>
-          </form>
+          </div>
         </div>
       </template>
       <section id="login-view" class="login hidden" aria-labelledby="login-title"></section>
@@ -949,8 +976,9 @@
               <div id="branding-tabs" style="display:flex;flex-wrap:wrap;gap:6px;padding:5px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);margin-bottom:18px;">
                 <button type="button" class="brand-tab-btn active" data-brand-tab="identity" style="flex:1;min-width:130px;padding:9px 12px;border-radius:9px;border:none;font-size:12.5px;font-weight:700;cursor:pointer;background:#0284c7;color:#ffffff;">Identidad y Logos</button>
                 <button type="button" class="brand-tab-btn" data-brand-tab="colors" style="flex:1;min-width:130px;padding:9px 12px;border-radius:9px;border:none;font-size:12.5px;font-weight:700;cursor:pointer;background:transparent;color:var(--muted);">Colores y Contacto</button>
-                <button type="button" class="brand-tab-btn" data-brand-tab="video" style="flex:1;min-width:130px;padding:9px 12px;border-radius:9px;border:none;font-size:12.5px;font-weight:700;cursor:pointer;background:transparent;color:var(--muted);">Calidad de Video</button>
-                <button type="button" class="brand-tab-btn" data-brand-tab="policies" style="flex:1;min-width:130px;padding:9px 12px;border-radius:9px;border:none;font-size:12.5px;font-weight:700;cursor:pointer;background:transparent;color:var(--muted);">Políticas de Sesión</button>
+                <button type="button" class="brand-tab-btn" data-brand-tab="video" style="flex:1;min-width:120px;padding:9px 12px;border-radius:9px;border:none;font-size:12.5px;font-weight:700;cursor:pointer;background:transparent;color:var(--muted);">Calidad de Video</button>
+                <button type="button" class="brand-tab-btn" data-brand-tab="policies" style="flex:1;min-width:120px;padding:9px 12px;border-radius:9px;border:none;font-size:12.5px;font-weight:700;cursor:pointer;background:transparent;color:var(--muted);">Políticas de Sesión</button>
+                <button type="button" class="brand-tab-btn" data-brand-tab="loginsec" style="flex:1;min-width:130px;padding:9px 12px;border-radius:9px;border:none;font-size:12.5px;font-weight:700;cursor:pointer;background:transparent;color:var(--muted);">Login, 2FA y Turnstile</button>
               </div>
 
               <form id="branding-form" class="commercial-form">
@@ -1090,6 +1118,69 @@
                       <button type="button" class="guest-limit-preset" data-seconds="600">10 min (600s)</button>
                       <button type="button" class="guest-limit-preset" data-seconds="0">Ilimitado (0)</button>
                     </div>
+                  </div>
+                </div>
+
+                <!-- TAB 5: Login Branding, Cloudflare Turnstile & Admin 2FA -->
+                <div class="brand-tab-pane hidden" data-brand-pane="loginsec" style="display:flex;flex-direction:column;gap:14px;">
+                  <div style="padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);display:flex;flex-direction:column;gap:10px;">
+                    <strong style="font-size:13.5px;">Personalización del Login (Admin y Portal de Técnicos)</strong>
+                    <div class="form-row-2">
+                      <label style="margin:0;"><span>Título en pantalla de login</span><input id="brand-login-title" maxlength="100" placeholder="Ej: Torobyte Remoto"></label>
+                      <label style="margin:0;"><span>Subtítulo del login</span><input id="brand-login-subtitle" maxlength="200" placeholder="Acceso seguro a la plataforma corporativa"></label>
+                    </div>
+                    <div class="form-row-2">
+                      <label style="margin:0;"><span>Imagen de fondo (URL o Data URI)</span><input id="brand-login-bg-url" placeholder="Vacío = fondo oscuro elegante"></label>
+                      <label style="margin:0;"><span>Subir imagen de fondo (máx. 5 MB)</span><input id="brand-login-bg-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+                    </div>
+                    <label style="margin:0;">
+                      <span>Opacidad de la imagen de fondo: <strong id="brand-login-bg-opacity-lbl">35%</strong></span>
+                      <input id="brand-login-bg-opacity" type="range" min="0" max="100" step="5" value="35" style="width:100%;accent-color:#0284c7;">
+                    </label>
+                  </div>
+
+                  <div style="padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);display:flex;flex-direction:column;gap:10px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                      <div>
+                        <strong style="font-size:13.5px;display:block;">Cloudflare Turnstile (Protección Anti-Bots)</strong>
+                        <span class="muted" style="font-size:11.5px;">Aplica en el Paso 1 del login de Administrador y Portal de Técnicos (antes del slider 2FA).</span>
+                      </div>
+                      <label style="margin:0;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;">
+                        <input id="brand-turnstile-enabled" type="checkbox" style="width:16px;height:16px;margin:0;">
+                        <span>Activar</span>
+                      </label>
+                    </div>
+                    <div class="form-row-2">
+                      <label style="margin:0;"><span>Site Key (Clave del sitio)</span><input id="brand-turnstile-site" maxlength="160" placeholder="0x4AAAAAAA..."></label>
+                      <label style="margin:0;"><span>Secret Key (Clave secreta)</span><input id="brand-turnstile-secret" type="password" maxlength="160" placeholder="Dejar vacío para conservar actual"></label>
+                    </div>
+                  </div>
+
+                  <div style="padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);display:flex;flex-direction:column;gap:10px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                      <div>
+                        <strong style="font-size:13.5px;display:block;">Autenticación en dos pasos (2FA) del Administrador</strong>
+                        <span id="admin-2fa-state-lbl" class="muted" style="font-size:12px;">Protege el acceso al Panel Admin con Google Authenticator / Authy.</span>
+                      </div>
+                      <div style="display:flex;gap:8px;">
+                        <button id="admin-2fa-setup-btn" type="button" class="primary">Configurar 2FA</button>
+                        <button id="admin-2fa-disable-btn" type="button" class="danger hidden">Desactivar 2FA</button>
+                      </div>
+                    </div>
+                    <div id="admin-2fa-setup-box" class="hidden" style="padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:10px;">
+                      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+                        <img id="admin-2fa-qr" alt="QR 2FA" style="width:144px;height:144px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:6px;">
+                        <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:6px;">
+                          <div style="font-size:12px;color:var(--muted);">1. Escanea el código QR con Google Authenticator, Authy o 1Password.</div>
+                          <div style="font-size:12px;">Clave manual: <code id="admin-2fa-secret" style="font-weight:700;user-select:all;"></code></div>
+                          <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
+                            <input id="admin-2fa-verify-code" inputmode="numeric" maxlength="6" placeholder="Código de 6 dígitos" style="max-width:170px;">
+                            <button id="admin-2fa-confirm-btn" type="button" class="primary">Activar 2FA</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div id="admin-2fa-msg" role="status" style="font-size:12.5px;"></div>
                   </div>
                 </div>
 

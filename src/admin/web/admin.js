@@ -817,6 +817,7 @@
         const form = document.getElementById('login-template').content.cloneNode(true);
         translateElements(form);
         loginView.appendChild(form);
+        initAdminLoginInteractive();
       }
       loginView.classList.remove('hidden');
       logoutButton.classList.add('hidden');
@@ -829,7 +830,154 @@
       document.getElementById('capacity-form').reset();
       setMessage('capacity-status', '');
       setMessage('login-error', message || '', values);
+      applyAdminLoginBranding();
       updateDocumentTitle();
+    }
+
+    let adminPreauthToken = '';
+    let adminTurnstileEnabled = false;
+    let adminTurnstileWidgetId = null;
+    let adminTurnstileToken = '';
+
+    function getAdminOtpCode() {
+      return Array.from(document.querySelectorAll('#admin-otp-row .tb-otp-box')).map(b => b.value).join('');
+    }
+    function clearAdminOtpBoxes() {
+      document.querySelectorAll('#admin-otp-row .tb-otp-box').forEach(b => { b.value = ''; });
+    }
+    function resetAdminLoginSlider() {
+      adminPreauthToken = '';
+      clearAdminOtpBoxes();
+      document.getElementById('admin-login-slider-track')?.classList.remove('step-2');
+      setMessage('admin-login-2fa-error', '');
+      if (window.turnstile && adminTurnstileWidgetId !== null) {
+        try { window.turnstile.reset(adminTurnstileWidgetId); } catch (_) {}
+        adminTurnstileToken = '';
+      }
+    }
+
+    function initAdminLoginInteractive() {
+      const boxes = Array.from(document.querySelectorAll('#admin-otp-row .tb-otp-box'));
+      boxes.forEach((box, idx) => {
+        box.addEventListener('input', () => {
+          const clean = box.value.replace(/\D/g, '');
+          if (clean.length > 1) {
+            clean.slice(0, 6).split('').forEach((ch, k) => { if (boxes[k]) boxes[k].value = ch; });
+            const next = boxes[Math.min(clean.length, 5)];
+            if (next) next.focus();
+          } else {
+            box.value = clean;
+            if (clean && boxes[idx + 1]) boxes[idx + 1].focus();
+          }
+          if (getAdminOtpCode().length === 6) {
+            document.getElementById('admin-login-2fa-form')?.requestSubmit();
+          }
+        });
+        box.addEventListener('keydown', ev => {
+          if (ev.key === 'Backspace' && !box.value && boxes[idx - 1]) {
+            boxes[idx - 1].value = '';
+            boxes[idx - 1].focus();
+          }
+        });
+        box.addEventListener('paste', ev => {
+          const txt = (ev.clipboardData || window.clipboardData)?.getData('text') || '';
+          const digits = txt.replace(/\D/g, '').slice(0, 6);
+          if (digits.length > 0) {
+            ev.preventDefault();
+            digits.split('').forEach((ch, k) => { if (boxes[k]) boxes[k].value = ch; });
+            const next = boxes[Math.min(digits.length, 5)];
+            if (next) next.focus();
+            if (digits.length === 6) document.getElementById('admin-login-2fa-form')?.requestSubmit();
+          }
+        });
+      });
+      document.getElementById('admin-login-2fa-back')?.addEventListener('click', () => {
+        resetAdminLoginSlider();
+        document.getElementById('username')?.focus();
+      });
+      document.getElementById('admin-login-2fa-form')?.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const code = getAdminOtpCode();
+        if (code.length !== 6) {
+          setMessage('admin-login-2fa-error', 'Ingresa los 6 dígitos del código 2FA.');
+          return;
+        }
+        const btn = document.getElementById('admin-login-2fa-submit');
+        if (btn) btn.disabled = true;
+        setMessage('admin-login-2fa-error', '');
+        try {
+          const res = await fetch('/api/admin/login', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            credentials: 'same-origin',
+            signal: AbortSignal.timeout(12000),
+            body: JSON.stringify({preauth_token: adminPreauthToken, totp_code: code})
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
+            resetAdminLoginSlider();
+            showDashboard();
+          } else if (data.error === 'preauth_expired') {
+            resetAdminLoginSlider();
+            setMessage('login-error', 'La verificación expiró. Inicia sesión nuevamente.');
+          } else {
+            setMessage('admin-login-2fa-error', 'Código 2FA incorrecto. Verifica e intenta de nuevo.');
+            clearAdminOtpBoxes();
+            document.querySelector('#admin-otp-row .tb-otp-box')?.focus();
+          }
+        } catch (_) {
+          setMessage('admin-login-2fa-error', 'Error de conexión.');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    async function applyAdminLoginBranding() {
+      try {
+        const res = await fetch('/api/account/branding', {cache: 'no-store'});
+        if (!res.ok) return;
+        const b = await res.json();
+        const logoEl = document.getElementById('admin-login-brand-logo');
+        if (logoEl && b.logo_url) logoEl.src = b.logo_url;
+        const tEl = document.getElementById('login-title');
+        if (tEl && b.login_title) tEl.textContent = b.login_title;
+        const sEl = document.getElementById('admin-login-sub');
+        if (sEl && b.login_subtitle) sEl.textContent = b.login_subtitle;
+        const bgLayer = document.getElementById('admin-login-bg-layer');
+        if (bgLayer && b.login_bg_url) {
+          bgLayer.style.backgroundImage = `url("${b.login_bg_url.replace(/"/g, '\\"')}")`;
+          const op = typeof b.login_bg_opacity === 'number' ? Math.max(0, Math.min(100, b.login_bg_opacity)) / 100 : 0.35;
+          bgLayer.style.opacity = String(op);
+        }
+        if (b.turnstile_enabled && b.turnstile_site_key) {
+          adminTurnstileEnabled = true;
+          const wrap = document.getElementById('admin-turnstile-wrap');
+          if (wrap) {
+            wrap.classList.remove('hidden');
+            const renderTs = () => {
+              if (!window.turnstile || adminTurnstileWidgetId !== null) return;
+              adminTurnstileWidgetId = window.turnstile.render(wrap, {
+                sitekey: b.turnstile_site_key,
+                theme: 'dark',
+                callback: tok => { adminTurnstileToken = tok; },
+                'expired-callback': () => { adminTurnstileToken = ''; },
+                'error-callback': () => { adminTurnstileToken = ''; }
+              });
+            };
+            if (window.turnstile) renderTs();
+            else if (!document.getElementById('cf-turnstile-script')) {
+              const sc = document.createElement('script');
+              sc.id = 'cf-turnstile-script';
+              sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+              sc.async = true;
+              sc.defer = true;
+              sc.onload = renderTs;
+              document.head.appendChild(sc);
+            }
+          }
+        }
+      } catch (_) {}
     }
 
     async function login(event) {
@@ -837,34 +985,53 @@
       const button = document.getElementById('login-submit');
       const password = document.getElementById('password');
       if (button.disabled) return;
+      if (adminTurnstileEnabled && !adminTurnstileToken) {
+        setMessage('login-error', 'Por favor completa la verificación de seguridad (Cloudflare Turnstile).');
+        return;
+      }
       button.disabled = true;
-      setMessage('login-submit', 'Signing in…');
+      setMessage('login-submit', 'Iniciando sesión…');
       setMessage('login-error', '');
-      const body = JSON.stringify({
+      const payload = {
         username: document.getElementById('username').value,
         password: password.value
-      });
+      };
+      if (adminTurnstileToken) payload.turnstile_token = adminTurnstileToken;
       try {
         const response = await fetch('/api/admin/login', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           credentials: 'same-origin',
           signal: AbortSignal.timeout(12000),
-          body
+          body: JSON.stringify(payload)
         });
-        if (response.ok) showDashboard();
-        else if (response.status === 429) {
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && data.requires_2fa && data.preauth_token) {
+          adminPreauthToken = data.preauth_token;
+          clearAdminOtpBoxes();
+          setMessage('admin-login-2fa-error', '');
+          document.getElementById('admin-login-slider-track')?.classList.add('step-2');
+          setTimeout(() => document.querySelector('#admin-otp-row .tb-otp-box')?.focus(), 360);
+        } else if (response.ok && data.ok) {
+          resetAdminLoginSlider();
+          showDashboard();
+        } else if (response.status === 429) {
           const retryAfter = Number(response.headers.get('Retry-After'));
           const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : 900;
           showLogin('Too many login attempts. Try again in {seconds} seconds.', {seconds});
+        } else if (response.status === 403 && data.error === 'turnstile_failed') {
+          resetAdminLoginSlider();
+          setMessage('login-error', 'La verificación Cloudflare Turnstile falló. Intenta nuevamente.');
+        } else {
+          resetAdminLoginSlider();
+          setMessage('login-error', response.status === 401 ? 'Usuario o contraseña incorrectos.' : 'Error de conexión.');
         }
-        else showLogin(response.status === 401 ? 'Invalid username or password' : 'Connection error');
       } catch (_) {
-        showLogin('Connection error');
+        setMessage('login-error', 'Error de conexión.');
       } finally {
         password.value = '';
         button.disabled = false;
-        if (button.isConnected) setMessage('login-submit', 'Login');
+        if (button.isConnected) setMessage('login-submit', '→ Iniciar sesión');
       }
     }
 
@@ -3540,6 +3707,22 @@
         if (document.getElementById('brand-video-relay-mbps')) document.getElementById('brand-video-relay-mbps').value = String(b.video_relay_start_mbps ?? 5);
         if (document.getElementById('brand-video-max-mbps')) document.getElementById('brand-video-max-mbps').value = String(b.video_max_bitrate_mbps ?? 18);
         if (document.getElementById('brand-video-enc-mode')) document.getElementById('brand-video-enc-mode').value = String(b.video_encoding_mode ?? 1);
+        if (document.getElementById('brand-login-title')) document.getElementById('brand-login-title').value = b.login_title || '';
+        if (document.getElementById('brand-login-subtitle')) document.getElementById('brand-login-subtitle').value = b.login_subtitle || '';
+        if (document.getElementById('brand-login-bg-url')) document.getElementById('brand-login-bg-url').value = b.login_bg_url || '';
+        if (document.getElementById('brand-login-bg-opacity')) {
+          const op = b.login_bg_opacity ?? 35;
+          document.getElementById('brand-login-bg-opacity').value = String(op);
+          const lbl = document.getElementById('brand-login-bg-opacity-lbl');
+          if (lbl) lbl.textContent = `${op}%`;
+        }
+        if (document.getElementById('brand-turnstile-enabled')) document.getElementById('brand-turnstile-enabled').checked = Boolean(b.turnstile_enabled);
+        if (document.getElementById('brand-turnstile-site')) document.getElementById('brand-turnstile-site').value = b.turnstile_site_key || '';
+        if (document.getElementById('brand-turnstile-secret')) {
+          document.getElementById('brand-turnstile-secret').value = '';
+          document.getElementById('brand-turnstile-secret').placeholder = b.turnstile_secret_configured ? '•••••••• (configurada — vacío para conservar)' : 'Secret Key de Cloudflare Turnstile';
+        }
+        syncAdmin2faUi(Boolean(b.admin_totp_enabled));
         updateBrandingPreview();
       } catch (error) {
         if (loginView.classList.contains('hidden')) setMessage('branding-error', error.message || 'No se pudo cargar Marca Blanca.');
@@ -3640,6 +3823,96 @@
       reader.readAsDataURL(file);
     });
 
+    document.getElementById('brand-login-bg-opacity')?.addEventListener('input', ev => {
+      const lbl = document.getElementById('brand-login-bg-opacity-lbl');
+      if (lbl) lbl.textContent = `${ev.target.value}%`;
+    });
+    document.getElementById('brand-login-bg-file')?.addEventListener('change', event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        setMessage('branding-error', 'La imagen de fondo del login debe pesar menos de 5 MB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const el = document.getElementById('brand-login-bg-url');
+        if (el) el.value = String(reader.result || '');
+        setMessage('branding-error', '');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    let pendingAdmin2faSecret = '';
+    function syncAdmin2faUi(enabled) {
+      const lbl = document.getElementById('admin-2fa-state-lbl');
+      const setupBtn = document.getElementById('admin-2fa-setup-btn');
+      const disBtn = document.getElementById('admin-2fa-disable-btn');
+      const box = document.getElementById('admin-2fa-setup-box');
+      if (lbl) lbl.textContent = enabled ? '✓ 2FA ACTIVO en el login de Administrador (slider de 6 dígitos).' : 'Protege el acceso al Panel Admin con Google Authenticator / Authy.';
+      if (setupBtn) setupBtn.classList.toggle('hidden', enabled);
+      if (disBtn) disBtn.classList.toggle('hidden', !enabled);
+      if (box && enabled) box.classList.add('hidden');
+    }
+    document.getElementById('admin-2fa-setup-btn')?.addEventListener('click', async () => {
+      const msg = document.getElementById('admin-2fa-msg');
+      if (msg) msg.textContent = '';
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        const res = await accountRequest('/api/admin/2fa/setup', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: '{}'
+        });
+        pendingAdmin2faSecret = res.secret || '';
+        const secEl = document.getElementById('admin-2fa-secret');
+        if (secEl) secEl.textContent = pendingAdmin2faSecret;
+        const qrEl = document.getElementById('admin-2fa-qr');
+        if (qrEl) qrEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(res.otpauth_uri || '')}`;
+        document.getElementById('admin-2fa-setup-box')?.classList.remove('hidden');
+        document.getElementById('admin-2fa-verify-code')?.focus();
+      } catch (err) {
+        if (msg) msg.textContent = err.message || 'No se pudo iniciar la configuración 2FA.';
+      }
+    });
+    document.getElementById('admin-2fa-confirm-btn')?.addEventListener('click', async () => {
+      const code = (document.getElementById('admin-2fa-verify-code')?.value || '').trim();
+      const msg = document.getElementById('admin-2fa-msg');
+      if (code.length !== 6) {
+        if (msg) msg.textContent = 'Ingresa el código de 6 dígitos de tu app.';
+        return;
+      }
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        await accountRequest('/api/admin/2fa/enable', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({secret: pendingAdmin2faSecret, code})
+        });
+        syncAdmin2faUi(true);
+        if (msg) msg.textContent = '✓ 2FA activado correctamente para el Administrador.';
+      } catch (err) {
+        if (msg) msg.textContent = 'Código incorrecto. Verifica la hora de tu teléfono e intenta de nuevo.';
+      }
+    });
+    document.getElementById('admin-2fa-disable-btn')?.addEventListener('click', async () => {
+      const code = window.prompt('Ingresa el código actual de 6 dígitos de tu app 2FA para desactivar 2FA:');
+      if (!code) return;
+      const msg = document.getElementById('admin-2fa-msg');
+      try {
+        const session = await accountRequest('/api/admin/data-session');
+        await accountRequest('/api/admin/2fa/disable', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CrossDesk-CSRF': session.csrf_token},
+          body: JSON.stringify({code: code.trim()})
+        });
+        syncAdmin2faUi(false);
+        if (msg) msg.textContent = '2FA desactivado para el Administrador.';
+      } catch (err) {
+        if (msg) msg.textContent = 'Código incorrecto. No se pudo desactivar 2FA.';
+      }
+    });
+
     document.getElementById('branding-form')?.addEventListener('submit', async event => {
       event.preventDefault();
       setMessage('branding-error', '');
@@ -3672,7 +3945,14 @@
             video_direct_start_mbps: parseInt(document.getElementById('brand-video-direct-mbps')?.value ?? '8', 10),
             video_relay_start_mbps: parseInt(document.getElementById('brand-video-relay-mbps')?.value ?? '5', 10),
             video_max_bitrate_mbps: parseInt(document.getElementById('brand-video-max-mbps')?.value ?? '18', 10),
-            video_encoding_mode: parseInt(document.getElementById('brand-video-enc-mode')?.value ?? '1', 10)
+            video_encoding_mode: parseInt(document.getElementById('brand-video-enc-mode')?.value ?? '1', 10),
+            login_title: document.getElementById('brand-login-title')?.value.trim() || '',
+            login_subtitle: document.getElementById('brand-login-subtitle')?.value.trim() || '',
+            login_bg_url: document.getElementById('brand-login-bg-url')?.value.trim() || '',
+            login_bg_opacity: parseInt(document.getElementById('brand-login-bg-opacity')?.value ?? '35', 10),
+            turnstile_enabled: document.getElementById('brand-turnstile-enabled') ? document.getElementById('brand-turnstile-enabled').checked : false,
+            turnstile_site_key: document.getElementById('brand-turnstile-site')?.value.trim() || '',
+            turnstile_secret_key: document.getElementById('brand-turnstile-secret')?.value.trim() || ''
           })
         });
         setMessage('branding-status', 'Marca Blanca y políticas guardadas correctamente.');

@@ -50,6 +50,15 @@ struct BrandingConfig {
   std::string mascot_sprite_url;
   int mascot_sprite_frames = 0;
   int mascot_sprite_fps = 15;
+  std::string login_title;
+  std::string login_subtitle;
+  std::string login_bg_url;
+  int login_bg_opacity = 35;
+  bool turnstile_enabled = false;
+  std::string turnstile_site_key;
+  std::string turnstile_secret_key;
+  bool admin_totp_enabled = false;
+  std::string admin_totp_secret;
   std::string support_email = "soporte@torobyte.com";
   std::string support_url = "https://remoto.torobyte.com";
   std::string download_win_url;
@@ -472,6 +481,15 @@ class AccountStore {
   bool ResetTotpAdmin(int64_t user_id, std::string* error);
   static bool VerifyTotpCode(const std::string& base32_secret,
                              const std::string& code, int64_t now_seconds = 0);
+  static bool VerifyTurnstileToken(const std::string& secret_key,
+                                   const std::string& token,
+                                   const std::string& remote_ip);
+  std::optional<TotpSetupInfo> GenerateAdminTotpSetup(std::string* error);
+  bool EnableAdminTotp(const std::string& secret, const std::string& code,
+                       std::string* error);
+  bool DisableAdminTotp(const std::string& code, std::string* error);
+  bool IsAdminTotpEnabled() const;
+  bool VerifyAdminTotp(const std::string& code) const;
   static std::string NormalizeRole(const std::string& raw);
 
   // Backup / FTP configuration

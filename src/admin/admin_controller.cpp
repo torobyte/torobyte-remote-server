@@ -1,4 +1,6 @@
 #include "admin_controller.h"
+
+#include <openssl/rand.h>
 #include "account_store.h"
 #include "alert_monitor.h"
 #include "backup_manager.h"
@@ -423,6 +425,9 @@ AdminHttpResponse AdminController::Handle(const AdminHttpRequest& request) {
   if (path == "/api/admin/branding") {
     return HandleBranding(request);
   }
+  if (path.rfind("/api/admin/2fa/", 0) == 0) {
+    return HandleAdmin2FA(request);
+  }
   if (path == "/api/admin/audit") {
     return HandleAudit(request);
   }
@@ -744,9 +749,63 @@ AdminHttpResponse AdminController::HandleLogin(
     return ErrorResponse(400, "invalid_json");
   }
 
+  struct AdminPreauth {
+    std::string session_token;
+    std::chrono::steady_clock::time_point expires_at;
+  };
+  static std::mutex admin_preauth_mu;
+  static std::unordered_map<std::string, AdminPreauth> admin_preauth_map;
+  auto prune_admin_preauth = [&]() {
+    const auto now = std::chrono::steady_clock::now();
+    for (auto it = admin_preauth_map.begin(); it != admin_preauth_map.end();) {
+      if (now > it->second.expires_at) it = admin_preauth_map.erase(it);
+      else ++it;
+    }
+  };
+
+  // Step 2: 2FA verification using preauth_token issued after Step 1 (user+pass+Turnstile)
+  const std::string preauth_tok = body.value("preauth_token", "");
+  if (!preauth_tok.empty()) {
+    const std::string totp_code = body.value("totp_code", "");
+    std::string sess_tok;
+    {
+      std::lock_guard<std::mutex> lk(admin_preauth_mu);
+      prune_admin_preauth();
+      auto it = admin_preauth_map.find(preauth_tok);
+      if (it == admin_preauth_map.end()) {
+        return ErrorResponse(401, "preauth_expired");
+      }
+      sess_tok = it->second.session_token;
+    }
+    if (!accounts_ || !accounts_->VerifyAdminTotp(totp_code)) {
+      return JsonResponse(401, {{"ok", false},
+                                {"requires_2fa", true},
+                                {"preauth_token", preauth_tok},
+                                {"error", "invalid_2fa_code"}});
+    }
+    {
+      std::lock_guard<std::mutex> lk(admin_preauth_mu);
+      admin_preauth_map.erase(preauth_tok);
+    }
+    AdminHttpResponse response = JsonResponse(200, {{"ok", true}});
+    response.headers.push_back({"Set-Cookie", auth_->BuildSessionCookie(sess_tok)});
+    return response;
+  }
+
   if (!body.contains("username") || !body["username"].is_string() ||
       !body.contains("password") || !body["password"].is_string()) {
     return ErrorResponse(400, "invalid_json");
+  }
+
+  // Step 1: Validate Cloudflare Turnstile if enabled
+  if (accounts_) {
+    const auto b = accounts_->GetBrandingConfig();
+    if (b.turnstile_enabled && !b.turnstile_site_key.empty() && !b.turnstile_secret_key.empty()) {
+      const std::string ts_tok = body.value("turnstile_token", "");
+      if (!AccountStore::VerifyTurnstileToken(b.turnstile_secret_key, ts_tok, request.source_address)) {
+        return ErrorResponse(403, "turnstile_failed");
+      }
+    }
   }
 
   const auto result = auth_->Login(body["username"].get<std::string>(),
@@ -761,6 +820,32 @@ AdminHttpResponse AdminController::HandleLogin(
   }
   if (!result.token.has_value()) {
     return ErrorResponse(401, "unauthorized");
+  }
+
+  // If Admin 2FA is active, hold session cookie behind a short-lived preauth_token for Step 2 slider
+  if (accounts_ && accounts_->IsAdminTotpEnabled()) {
+    const std::string totp_code = body.value("totp_code", "");
+    if (totp_code.empty() || !accounts_->VerifyAdminTotp(totp_code)) {
+      unsigned char rnd[24]{};
+      RAND_bytes(rnd, sizeof(rnd));
+      static constexpr char kHex[] = "0123456789abcdef";
+      std::string new_tok;
+      new_tok.reserve(48);
+      for (unsigned char c : rnd) {
+        new_tok.push_back(kHex[c >> 4]);
+        new_tok.push_back(kHex[c & 0xF]);
+      }
+      {
+        std::lock_guard<std::mutex> lk(admin_preauth_mu);
+        prune_admin_preauth();
+        admin_preauth_map[new_tok] = {*result.token,
+                                      std::chrono::steady_clock::now() + std::chrono::minutes(5)};
+      }
+      return JsonResponse(200, {{"ok", false},
+                                {"requires_2fa", true},
+                                {"preauth_token", new_tok},
+                                {"error", totp_code.empty() ? "2fa_required" : "invalid_2fa_code"}});
+    }
   }
 
   AdminHttpResponse response = JsonResponse(200, {{"ok", true}});
@@ -1046,6 +1131,49 @@ AdminHttpResponse AdminController::HandleDisconnect(
     return JsonResponse(200, {{"ok", true}, {"already_closed", true}});
   }
   return JsonResponse(200, {{"ok", true}});
+}
+
+AdminHttpResponse AdminController::HandleAdmin2FA(
+    const AdminHttpRequest& request) {
+  if (!accounts_) return ErrorResponse(503, "accounts_unavailable");
+  const std::string path = ResourcePath(request.resource);
+  if (path == "/api/admin/2fa/status" && request.method == "GET") {
+    return JsonResponse(200, {{"ok", true}, {"enabled", accounts_->IsAdminTotpEnabled()}});
+  }
+  if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+  const auto token = AdminAuth::ExtractCookie(request.cookie, kSessionCookieName);
+  if (!auth_->ValidateCsrf(token, request.csrf_token)) {
+    return ErrorResponse(403, "invalid_csrf");
+  }
+  if (path == "/api/admin/2fa/setup") {
+    std::string err;
+    auto info = accounts_->GenerateAdminTotpSetup(&err);
+    if (!info) return ErrorResponse(500, err.empty() ? "setup_failed" : err);
+    return JsonResponse(200, {{"ok", true},
+                              {"secret", info->secret},
+                              {"otpauth_uri", info->otpauth_uri},
+                              {"issuer", info->issuer},
+                              {"account_name", info->account_name}});
+  }
+  auto body = nlohmann::json::parse(request.body, nullptr, false);
+  if (body.is_discarded() || !body.is_object()) return ErrorResponse(400, "invalid_json");
+  if (path == "/api/admin/2fa/enable") {
+    std::string err;
+    if (!accounts_->EnableAdminTotp(body.value("secret", ""), body.value("code", ""), &err)) {
+      return ErrorResponse(400, err.empty() ? "invalid_2fa_code" : err);
+    }
+    accounts_->RecordAuditLog("admin", "admin_2fa_enable", "admin", "Activó autenticación en dos pasos (2FA) para el Administrador");
+    return JsonResponse(200, {{"ok", true}, {"enabled", true}});
+  }
+  if (path == "/api/admin/2fa/disable") {
+    std::string err;
+    if (!accounts_->DisableAdminTotp(body.value("code", ""), &err)) {
+      return ErrorResponse(400, err.empty() ? "invalid_2fa_code" : err);
+    }
+    accounts_->RecordAuditLog("admin", "admin_2fa_disable", "admin", "Desactivó 2FA del Administrador");
+    return JsonResponse(200, {{"ok", true}, {"enabled", false}});
+  }
+  return ErrorResponse(404, "not_found");
 }
 
 bool AdminController::IsAuthorized(const AdminHttpRequest& request) {
@@ -1353,6 +1481,14 @@ AdminHttpResponse AdminController::HandleBranding(
                            {"mascot_sprite_url", b.mascot_sprite_url},
                            {"mascot_sprite_frames", b.mascot_sprite_frames},
                            {"mascot_sprite_fps", b.mascot_sprite_fps},
+                           {"login_title", b.login_title},
+                           {"login_subtitle", b.login_subtitle},
+                           {"login_bg_url", b.login_bg_url},
+                           {"login_bg_opacity", b.login_bg_opacity},
+                           {"turnstile_enabled", b.turnstile_enabled},
+                           {"turnstile_site_key", b.turnstile_site_key},
+                           {"turnstile_secret_configured", !b.turnstile_secret_key.empty()},
+                           {"admin_totp_enabled", b.admin_totp_enabled},
                            {"support_email", b.support_email},
                            {"support_url", b.support_url},
                            {"download_win_url", b.download_win_url},
@@ -1536,6 +1672,20 @@ AdminHttpResponse AdminController::HandleBranding(
   cfg.video_relay_start_mbps = std::clamp(body.value("video_relay_start_mbps", 5), 1, 15);
   cfg.video_max_bitrate_mbps = std::clamp(body.value("video_max_bitrate_mbps", 18), 0, 30);
   cfg.video_encoding_mode = body.value("video_encoding_mode", 1) != 0 ? 1 : 0;
+  cfg.login_title = body.value("login_title", "");
+  cfg.login_subtitle = body.value("login_subtitle", "");
+  cfg.login_bg_url = body.value("login_bg_url", "");
+  cfg.login_bg_opacity = std::clamp(body.value("login_bg_opacity", 35), 0, 100);
+  cfg.turnstile_enabled = body.value("turnstile_enabled", false);
+  cfg.turnstile_site_key = body.value("turnstile_site_key", "");
+  {
+    const std::string incoming_sec = body.value("turnstile_secret_key", "");
+    if (!incoming_sec.empty()) {
+      cfg.turnstile_secret_key = incoming_sec;
+    } else {
+      cfg.turnstile_secret_key = accounts_->GetBrandingConfig().turnstile_secret_key;
+    }
+  }
   std::string err;
   if (!accounts_->SaveBrandingConfig(cfg, &err)) {
     return ErrorResponse(400, err.empty() ? "save_failed" : err);

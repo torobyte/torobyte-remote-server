@@ -364,6 +364,15 @@ void AccountStore::InitSchema() {
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN mascot_sprite_url TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN mascot_sprite_frames INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN mascot_sprite_fps INTEGER NOT NULL DEFAULT 15;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN login_title TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN login_subtitle TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN login_bg_url TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN login_bg_opacity INTEGER NOT NULL DEFAULT 35;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN turnstile_enabled INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN turnstile_site_key TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN turnstile_secret_key TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN admin_totp_enabled INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN admin_totp_secret TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_profile TEXT NOT NULL DEFAULT 'ultra';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_codec TEXT NOT NULL DEFAULT 'h265';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_quality INTEGER NOT NULL DEFAULT 2;", nullptr, nullptr, nullptr);
@@ -2407,7 +2416,9 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
           "guest_session_limit_seconds, updated_at, custom_domain, mascot_url, "
           "video_profile, video_codec, video_quality, video_fps, video_degradation, "
           "video_direct_start_mbps, video_relay_start_mbps, video_max_bitrate_mbps, video_encoding_mode, show_mascot, "
-          "mascot_sprite_url, mascot_sprite_frames, mascot_sprite_fps "
+          "mascot_sprite_url, mascot_sprite_frames, mascot_sprite_fps, "
+          "login_title, login_subtitle, login_bg_url, login_bg_opacity, "
+          "turnstile_enabled, turnstile_site_key, turnstile_secret_key, admin_totp_enabled, admin_totp_secret "
           "FROM branding_settings WHERE id = 1;",
           -1, &g.stmt, nullptr) == SQLITE_OK &&
       sqlite3_step(g.stmt) == SQLITE_ROW) {
@@ -2443,6 +2454,15 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
     cfg.mascot_sprite_url = ColumnText(g.stmt, 24);
     cfg.mascot_sprite_frames = std::clamp(sqlite3_column_int(g.stmt, 25), 0, 240);
     cfg.mascot_sprite_fps = std::clamp(sqlite3_column_int(g.stmt, 26), 1, 60);
+    cfg.login_title = ColumnText(g.stmt, 27);
+    cfg.login_subtitle = ColumnText(g.stmt, 28);
+    cfg.login_bg_url = ColumnText(g.stmt, 29);
+    cfg.login_bg_opacity = std::clamp(sqlite3_column_int(g.stmt, 30), 0, 100);
+    cfg.turnstile_enabled = sqlite3_column_int(g.stmt, 31) != 0;
+    cfg.turnstile_site_key = ColumnText(g.stmt, 32);
+    cfg.turnstile_secret_key = ColumnText(g.stmt, 33);
+    cfg.admin_totp_enabled = sqlite3_column_int(g.stmt, 34) != 0;
+    cfg.admin_totp_secret = ColumnText(g.stmt, 35);
   }
   return cfg;
 }
@@ -2462,6 +2482,13 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   const std::string mascot_sprite = Trim(in.mascot_sprite_url).substr(0, 16000000);
   const int mascot_sprite_frames = std::clamp(in.mascot_sprite_frames, 0, 240);
   const int mascot_sprite_fps = std::clamp(in.mascot_sprite_fps, 1, 60);
+  const std::string login_title = Trim(in.login_title).substr(0, 100);
+  const std::string login_subtitle = Trim(in.login_subtitle).substr(0, 200);
+  const std::string login_bg = Trim(in.login_bg_url).substr(0, 8000000);
+  const int login_bg_opacity = std::clamp(in.login_bg_opacity, 0, 100);
+  const int turnstile_enabled = in.turnstile_enabled ? 1 : 0;
+  const std::string turnstile_site = Trim(in.turnstile_site_key).substr(0, 160);
+  const std::string turnstile_secret = Trim(in.turnstile_secret_key).substr(0, 160);
   const std::string email = Trim(in.support_email).substr(0, 120);
   const std::string surl = Trim(in.support_url).substr(0, 240);
   const std::string dwin = Trim(in.download_win_url).substr(0, 300);
@@ -2489,8 +2516,10 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
           "logo_url, mascot_url, support_email, support_url, download_win_url, download_mac_url, footer_text, "
           "custom_domain, guest_session_limit_seconds, video_profile, video_codec, video_quality, video_fps, "
           "video_degradation, video_direct_start_mbps, video_relay_start_mbps, video_max_bitrate_mbps, "
-          "video_encoding_mode, show_mascot, mascot_sprite_url, mascot_sprite_frames, mascot_sprite_fps, updated_at) "
-          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+          "video_encoding_mode, show_mascot, mascot_sprite_url, mascot_sprite_frames, mascot_sprite_fps, "
+          "login_title, login_subtitle, login_bg_url, login_bg_opacity, "
+          "turnstile_enabled, turnstile_site_key, turnstile_secret_key, updated_at) "
+          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
           "ON CONFLICT(id) DO UPDATE SET "
           "brand_name=excluded.brand_name, tagline=excluded.tagline, "
           "primary_color=excluded.primary_color, accent_color=excluded.accent_color, "
@@ -2510,6 +2539,13 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
           "mascot_sprite_url=excluded.mascot_sprite_url, "
           "mascot_sprite_frames=excluded.mascot_sprite_frames, "
           "mascot_sprite_fps=excluded.mascot_sprite_fps, "
+          "login_title=excluded.login_title, "
+          "login_subtitle=excluded.login_subtitle, "
+          "login_bg_url=excluded.login_bg_url, "
+          "login_bg_opacity=excluded.login_bg_opacity, "
+          "turnstile_enabled=excluded.turnstile_enabled, "
+          "turnstile_site_key=excluded.turnstile_site_key, "
+          "turnstile_secret_key=excluded.turnstile_secret_key, "
           "updated_at=excluded.updated_at;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
@@ -2541,7 +2577,14 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   sqlite3_bind_text(g.stmt, 24, mascot_sprite.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_int(g.stmt, 25, mascot_sprite_frames);
   sqlite3_bind_int(g.stmt, 26, mascot_sprite_fps);
-  sqlite3_bind_int64(g.stmt, 27, NowSeconds());
+  sqlite3_bind_text(g.stmt, 27, login_title.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 28, login_subtitle.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 29, login_bg.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(g.stmt, 30, login_bg_opacity);
+  sqlite3_bind_int(g.stmt, 31, turnstile_enabled);
+  sqlite3_bind_text(g.stmt, 32, turnstile_site.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 33, turnstile_secret.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 34, NowSeconds());
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return false;

@@ -112,6 +112,7 @@ class AdminController {
   AdminHttpResponse HandleAccounts(const AdminHttpRequest& request);
   AdminHttpResponse HandleCommercial(const AdminHttpRequest& request);
   AdminHttpResponse HandleBranding(const AdminHttpRequest& request);
+  AdminHttpResponse HandleAdmin2FA(const AdminHttpRequest& request);
   AdminHttpResponse HandleAudit(const AdminHttpRequest& request);
   AdminHttpResponse HandleAdminChangePassword(const AdminHttpRequest& request);
   AdminHttpResponse HandleBackups(const AdminHttpRequest& request);

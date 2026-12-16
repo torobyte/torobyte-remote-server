@@ -5,36 +5,58 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Portal Técnico — Torobyte Remoto</title>
   <link rel="icon" type="image/png" href="/assets/torobyte-icon.png">
-  <link rel="stylesheet" href="/portal/portal.css?v=10">
+  <link rel="stylesheet" href="/portal/portal.css?v=11">
 </head>
 <body>
-  <!-- Login View -->
-  <div id="login-view" class="login-wrap">
-    <form id="login-form" class="login-card">
-      <div class="login-brand-row">
-        <img src="/assets/torobyte-logo.png" alt="Torobyte Remoto">
-        <span class="login-brand-sep">|</span>
-        <span class="login-brand-sub">Remoto</span>
+  <!-- Login View (Glassmorphism + Custom BG/Opacity + Turnstile + 2FA Slider) -->
+  <div id="login-view" class="login-wrap tb-glass-login">
+    <div id="login-bg-layer" class="tb-login-bg"></div>
+    <div class="tb-login-glass">
+      <div class="tb-login-brand">
+        <img id="login-brand-logo" src="/assets/torobyte-logo.png" alt="Torobyte Remoto">
       </div>
-      <p class="login-tagline">Soporte, control remoto y gestión de equipos</p>
-      <h1>Iniciar sesión</h1>
-      <p class="subtitle">Accede a tu portal técnico sincronizado</p>
-      <div class="field">
-        <label for="login-username">Usuario o correo</label>
-        <input id="login-username" autocomplete="username" placeholder="ej: brian@torobyte.com o torobyte" required>
+      <div class="tb-login-slider-viewport">
+        <div id="login-slider-track" class="tb-login-slider-track">
+          <!-- SLIDE 1: Usuario + Contraseña + Cloudflare Turnstile -->
+          <form id="login-form" class="tb-login-slide">
+            <h1 id="login-heading">Iniciar sesión</h1>
+            <p id="login-sub" class="tb-login-subtitle">Accede a tu portal técnico sincronizado</p>
+            <div class="field">
+              <label for="login-username">Usuario o correo</label>
+              <input id="login-username" autocomplete="username" placeholder="ej: brian@torobyte.com o torobyte" required>
+            </div>
+            <div class="field">
+              <label for="login-password">Contraseña</label>
+              <input id="login-password" type="password" autocomplete="current-password" placeholder="Tu contraseña" required>
+            </div>
+            <div id="portal-turnstile-wrap" class="tb-turnstile-wrap hidden"></div>
+            <div id="login-error" class="alert error hidden" role="alert"></div>
+            <button id="login-submit" type="submit" class="tb-glass-btn">→ Iniciar sesión</button>
+            <div class="tb-login-foot">🛡 Conexión segura (TLS) · <a href="/">Descargas</a></div>
+          </form>
+
+          <!-- SLIDE 2: Verificación en dos pasos (2FA) con 6 cajas OTP -->
+          <form id="login-2fa-form" class="tb-login-slide tb-2fa-slide">
+            <div class="tb-2fa-shield">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><rect x="9" y="10" width="6" height="5" rx="1"/><path d="M10 10V8a2 2 0 1 1 4 0v2"/></svg>
+            </div>
+            <h2>Verificación en dos pasos (2FA)</h2>
+            <p class="tb-login-subtitle">Por tu seguridad, ingresa el código de 6 dígitos de tu aplicación de autenticación.</p>
+            <div class="tb-otp-row" id="portal-otp-row">
+              <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" autocomplete="one-time-code" aria-label="Dígito 1">
+              <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" aria-label="Dígito 2">
+              <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" aria-label="Dígito 3">
+              <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" aria-label="Dígito 4">
+              <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" aria-label="Dígito 5">
+              <input type="text" inputmode="numeric" maxlength="1" class="tb-otp-box" aria-label="Dígito 6">
+            </div>
+            <div id="login-2fa-error" class="alert error hidden" role="alert"></div>
+            <button id="login-2fa-submit" type="submit" class="tb-glass-btn">🛡 Verificar código</button>
+            <button id="login-2fa-back" type="button" class="tb-back-link">← Volver al inicio de sesión</button>
+          </form>
+        </div>
       </div>
-      <div class="field">
-        <label for="login-password">Contraseña</label>
-        <input id="login-password" type="password" autocomplete="current-password" placeholder="Tu contraseña" required>
-      </div>
-      <div id="login-totp-wrap" class="field hidden">
-        <label for="login-totp">Código de verificación 2FA (6 dígitos)</label>
-        <input id="login-totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Ej: 482910">
-      </div>
-      <div id="login-error" class="alert error hidden" role="alert"></div>
-      <button id="login-submit" type="submit" class="btn primary lg">→ Iniciar sesión</button>
-      <div class="login-tls-foot">🛡 Conexión segura (TLS) · <a href="/" style="color:var(--primary);text-decoration:none;font-weight:600;">Descargas</a></div>
-    </form>
+    </div>
   </div>
 
   <!-- Authenticated Portal View -->
@@ -996,6 +1018,6 @@
   <!-- Modal: Synced Technician Settings & Live Privacy Screen -->
   
 
-  <script src="/portal/portal.js?v=14"></script>
+  <script src="/portal/portal.js?v=15"></script>
 </body>
 </html>

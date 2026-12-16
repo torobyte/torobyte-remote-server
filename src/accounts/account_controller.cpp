@@ -1,5 +1,7 @@
 #include "account_controller.h"
 
+#include <openssl/rand.h>
+
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -450,25 +452,81 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     if (!ParseJsonBody(request.body, &body)) {
       return ErrorResponse(400, "invalid_json");
     }
+    struct TechPreauth {
+      std::string username;
+      std::string password;
+      std::chrono::steady_clock::time_point expires_at;
+    };
+    static std::mutex preauth_mu;
+    static std::unordered_map<std::string, TechPreauth> preauth_map;
+    auto prune_preauth = [&]() {
+      const auto now = std::chrono::steady_clock::now();
+      for (auto it = preauth_map.begin(); it != preauth_map.end();) {
+        if (now > it->second.expires_at) it = preauth_map.erase(it);
+        else ++it;
+      }
+    };
+    const std::string preauth_tok = GetStr(body, "preauth_token");
+    std::string username = GetStr(body, "username");
+    std::string password = GetStr(body, "password");
+    const std::string totp_code = GetStr(body, "totp_code");
+    const bool is_step2 = !preauth_tok.empty();
+    if (is_step2) {
+      std::lock_guard<std::mutex> lk(preauth_mu);
+      prune_preauth();
+      auto it = preauth_map.find(preauth_tok);
+      if (it == preauth_map.end()) {
+        return ErrorResponse(401, "preauth_expired");
+      }
+      username = it->second.username;
+      password = it->second.password;
+    } else if (GetStr(body, "source") == "web") {
+      const auto b = store_->GetBrandingConfig();
+      if (b.turnstile_enabled && !b.turnstile_site_key.empty() && !b.turnstile_secret_key.empty()) {
+        const std::string ts_tok = GetStr(body, "turnstile_token");
+        if (!AccountStore::VerifyTurnstileToken(b.turnstile_secret_key, ts_tok, request.source_address)) {
+          return ErrorResponse(403, "turnstile_failed");
+        }
+      }
+    }
     std::string err;
-    auto result = store_->Login(GetStr(body, "username"),
-                                GetStr(body, "password"), &err,
-                                GetStr(body, "totp_code"));
+    auto result = store_->Login(username, password, &err, totp_code);
     if (!result) {
       if (err == "2fa_required") {
+        std::string new_tok = preauth_tok;
+        if (new_tok.empty()) {
+          unsigned char rnd[24]{};
+          RAND_bytes(rnd, sizeof(rnd));
+          static constexpr char kHex[] = "0123456789abcdef";
+          new_tok.reserve(48);
+          for (unsigned char c : rnd) {
+            new_tok.push_back(kHex[c >> 4]);
+            new_tok.push_back(kHex[c & 0xF]);
+          }
+          std::lock_guard<std::mutex> lk(preauth_mu);
+          prune_preauth();
+          preauth_map[new_tok] = {username, password,
+                                  std::chrono::steady_clock::now() + std::chrono::minutes(5)};
+        }
         return JsonResponse(401, {{"ok", false},
                                   {"requires_2fa", true},
+                                  {"preauth_token", new_tok},
                                   {"error", "2fa_required"}});
       }
       if (err == "invalid_2fa_code") {
         RecordLoginFailure(request.source_address);
         return JsonResponse(401, {{"ok", false},
                                   {"requires_2fa", true},
+                                  {"preauth_token", preauth_tok},
                                   {"error", "invalid_2fa_code"}});
       }
       RecordLoginFailure(request.source_address);
       const int code = (err == "account_disabled" || err == "plan_expired") ? 403 : 401;
       return ErrorResponse(code, err.empty() ? "invalid_credentials" : err);
+    }
+    if (is_step2) {
+      std::lock_guard<std::mutex> lk(preauth_mu);
+      preauth_map.erase(preauth_tok);
     }
     ClearLoginFailures(request.source_address);
     store_->RecordAuditLog(result->user.username, "tech_login",
@@ -492,6 +550,12 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                          {"mascot_sprite_url", b.mascot_sprite_url},
                          {"mascot_sprite_frames", b.mascot_sprite_frames},
                          {"mascot_sprite_fps", b.mascot_sprite_fps},
+                         {"login_title", b.login_title},
+                         {"login_subtitle", b.login_subtitle},
+                         {"login_bg_url", b.login_bg_url},
+                         {"login_bg_opacity", b.login_bg_opacity},
+                         {"turnstile_enabled", b.turnstile_enabled && !b.turnstile_site_key.empty() && !b.turnstile_secret_key.empty()},
+                         {"turnstile_site_key", b.turnstile_enabled ? b.turnstile_site_key : std::string{}},
                          {"support_email", b.support_email},
                          {"support_url", b.support_url},
                          {"download_win_url", b.download_win_url},

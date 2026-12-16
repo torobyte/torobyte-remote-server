@@ -908,36 +908,160 @@
       showPortalAlert(translateError(err.message));
     }
   });
-  $("login-form").addEventListener("submit", async (e) => {
+  let portalPreauthToken = "";
+  let portalTurnstileEnabled = false;
+  let portalTurnstileWidgetId = null;
+  let portalTurnstileToken = "";
+
+  function setupOtpBoxes(rowId, onComplete) {
+    const row = $(rowId);
+    if (!row) return;
+    const boxes = Array.from(row.querySelectorAll(".tb-otp-box"));
+    boxes.forEach((box, idx) => {
+      box.addEventListener("input", () => {
+        const clean = box.value.replace(/\D/g, "");
+        if (clean.length > 1) {
+          clean.slice(0, 6).split("").forEach((ch, k) => {
+            if (boxes[k]) boxes[k].value = ch;
+          });
+          const next = boxes[Math.min(clean.length, 5)];
+          if (next) next.focus();
+        } else {
+          box.value = clean;
+          if (clean && boxes[idx + 1]) boxes[idx + 1].focus();
+        }
+        const full = boxes.map((b) => b.value).join("");
+        if (full.length === 6 && onComplete) onComplete(full);
+      });
+      box.addEventListener("keydown", (ev) => {
+        if (ev.key === "Backspace" && !box.value && boxes[idx - 1]) {
+          boxes[idx - 1].value = "";
+          boxes[idx - 1].focus();
+        }
+      });
+      box.addEventListener("paste", (ev) => {
+        const txt = (ev.clipboardData || window.clipboardData)?.getData("text") || "";
+        const digits = txt.replace(/\D/g, "").slice(0, 6);
+        if (digits.length > 0) {
+          ev.preventDefault();
+          digits.split("").forEach((ch, k) => { if (boxes[k]) boxes[k].value = ch; });
+          const next = boxes[Math.min(digits.length, 5)];
+          if (next) next.focus();
+          if (digits.length === 6 && onComplete) onComplete(digits);
+        }
+      });
+    });
+  }
+  function getPortalOtpCode() {
+    return Array.from(document.querySelectorAll("#portal-otp-row .tb-otp-box")).map((b) => b.value).join("");
+  }
+  function clearPortalOtpBoxes() {
+    document.querySelectorAll("#portal-otp-row .tb-otp-box").forEach((b) => { b.value = ""; });
+  }
+  function resetPortalLoginSlider() {
+    portalPreauthToken = "";
+    clearPortalOtpBoxes();
+    $("login-slider-track")?.classList.remove("step-2");
+    $("login-2fa-error")?.classList.add("hidden");
+    $("login-error")?.classList.add("hidden");
+    if (window.turnstile && portalTurnstileWidgetId !== null) {
+      try { window.turnstile.reset(portalTurnstileWidgetId); } catch (_) {}
+      portalTurnstileToken = "";
+    }
+  }
+  setupOtpBoxes("portal-otp-row", () => {
+    $("login-2fa-form")?.requestSubmit();
+  });
+  $("login-2fa-back")?.addEventListener("click", () => {
+    resetPortalLoginSlider();
+    $("login-username")?.focus();
+  });
+
+  $("login-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     $("login-submit").disabled = true;
     $("login-error").classList.add("hidden");
     try {
+      if (portalTurnstileEnabled && !portalTurnstileToken) {
+        throw new Error("Por favor completa la verificación de seguridad (Cloudflare Turnstile).");
+      }
       const payload = {
         username: $("login-username").value.trim(),
         password: $("login-password").value,
+        source: "web",
       };
-      const totpVal = ($("login-totp")?.value || "").trim();
-      if (totpVal) payload.totp_code = totpVal;
+      if (portalTurnstileToken) payload.turnstile_token = portalTurnstileToken;
       const data = await api("/api/account/login", {
         method: "POST",
         body: JSON.stringify(payload),
       });
       $("login-password").value = "";
-      if ($("login-totp")) $("login-totp").value = "";
-      if ($("login-totp-wrap")) $("login-totp-wrap").classList.add("hidden");
+      resetPortalLoginSlider();
       saveStoredSession({ token: data.token, user: data.user });
       showPortal();
       await refresh();
     } catch (err) {
-      if (err.data?.requires_2fa || err.message === "2fa_required" || err.message === "invalid_2fa_code") {
-        $("login-totp-wrap")?.classList.remove("hidden");
-        $("login-totp")?.focus();
+      if (err.data?.requires_2fa || err.message === "2fa_required") {
+        portalPreauthToken = err.data?.preauth_token || "";
+        clearPortalOtpBoxes();
+        $("login-2fa-error")?.classList.add("hidden");
+        $("login-slider-track")?.classList.add("step-2");
+        setTimeout(() => {
+          document.querySelector("#portal-otp-row .tb-otp-box")?.focus();
+        }, 360);
+      } else {
+        if (window.turnstile && portalTurnstileWidgetId !== null) {
+          try { window.turnstile.reset(portalTurnstileWidgetId); } catch (_) {}
+          portalTurnstileToken = "";
+        }
+        $("login-error").textContent =
+          err.message === "turnstile_failed"
+            ? "La verificación de seguridad (Turnstile) falló. Intenta nuevamente."
+            : translateError(err.message);
+        $("login-error").classList.remove("hidden");
       }
-      $("login-error").textContent = translateError(err.message);
-      $("login-error").classList.remove("hidden");
     } finally {
       $("login-submit").disabled = false;
+    }
+  });
+
+  $("login-2fa-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = getPortalOtpCode();
+    if (code.length !== 6) {
+      $("login-2fa-error").textContent = "Ingresa los 6 dígitos del código 2FA.";
+      $("login-2fa-error").classList.remove("hidden");
+      return;
+    }
+    $("login-2fa-submit").disabled = true;
+    $("login-2fa-error").classList.add("hidden");
+    try {
+      const data = await api("/api/account/login", {
+        method: "POST",
+        body: JSON.stringify({
+          preauth_token: portalPreauthToken,
+          totp_code: code,
+        }),
+      });
+      $("login-password").value = "";
+      resetPortalLoginSlider();
+      saveStoredSession({ token: data.token, user: data.user });
+      showPortal();
+      await refresh();
+    } catch (err) {
+      if (err.message === "preauth_expired") {
+        resetPortalLoginSlider();
+        $("login-error").textContent = "La sesión de verificación expiró. Vuelve a iniciar sesión.";
+        $("login-error").classList.remove("hidden");
+      } else {
+        $("login-2fa-error").textContent =
+          err.message === "invalid_2fa_code" ? "Código 2FA incorrecto. Verifica e intenta de nuevo." : translateError(err.message);
+        $("login-2fa-error").classList.remove("hidden");
+        clearPortalOtpBoxes();
+        document.querySelector("#portal-otp-row .tb-otp-box")?.focus();
+      }
+    } finally {
+      $("login-2fa-submit").disabled = false;
     }
   });
 
@@ -1309,14 +1433,52 @@
       if (b.accent_color) document.documentElement.style.setProperty("--brand-navy-2", b.accent_color);
       if (b.brand_name) {
         document.title = `Portal Técnico — ${b.brand_name}`;
-        const h1 = document.querySelector("#login-view h1");
-        if (h1) h1.textContent = `Portal Técnico · ${b.brand_name}`;
+      }
+      if ($("login-heading")) {
+        $("login-heading").textContent = b.login_title || (b.brand_name ? `Portal Técnico · ${b.brand_name}` : "Iniciar sesión");
+      }
+      if ($("login-sub") && b.login_subtitle) {
+        $("login-sub").textContent = b.login_subtitle;
       }
       if (b.logo_url) {
         const l1 = $("portal-brand-logo");
         if (l1) l1.src = b.logo_url;
-        const l2 = document.querySelector("#login-view img");
+        const l2 = $("login-brand-logo");
         if (l2) l2.src = b.logo_url;
+      }
+      const bgLayer = $("login-bg-layer");
+      if (bgLayer && b.login_bg_url) {
+        bgLayer.style.backgroundImage = `url("${b.login_bg_url.replace(/"/g, '\\"')}")`;
+        const op = typeof b.login_bg_opacity === "number" ? Math.max(0, Math.min(100, b.login_bg_opacity)) / 100 : 0.35;
+        bgLayer.style.opacity = String(op);
+      }
+      if (b.turnstile_enabled && b.turnstile_site_key) {
+        portalTurnstileEnabled = true;
+        const wrap = $("portal-turnstile-wrap");
+        if (wrap) {
+          wrap.classList.remove("hidden");
+          const renderTs = () => {
+            if (!window.turnstile || portalTurnstileWidgetId !== null) return;
+            portalTurnstileWidgetId = window.turnstile.render(wrap, {
+              sitekey: b.turnstile_site_key,
+              theme: "dark",
+              callback: (tok) => { portalTurnstileToken = tok; },
+              "expired-callback": () => { portalTurnstileToken = ""; },
+              "error-callback": () => { portalTurnstileToken = ""; },
+            });
+          };
+          if (window.turnstile) {
+            renderTs();
+          } else if (!document.getElementById("cf-turnstile-script")) {
+            const sc = document.createElement("script");
+            sc.id = "cf-turnstile-script";
+            sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+            sc.async = true;
+            sc.defer = true;
+            sc.onload = renderTs;
+            document.head.appendChild(sc);
+          }
+        }
       }
     } catch (_) {}
   }

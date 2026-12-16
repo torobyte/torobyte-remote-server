@@ -339,6 +339,111 @@ bool AccountStore::DisableTotp(int64_t user_id, const std::string& password,
   return sqlite3_step(g.stmt) == SQLITE_DONE;
 }
 
+bool AccountStore::VerifyTurnstileToken(const std::string& secret_key,
+                                        const std::string& token,
+                                        const std::string& remote_ip) {
+  if (secret_key.empty() || token.empty()) return false;
+  auto shell_safe = [](const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (unsigned char c : s) {
+      if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == ':') {
+        out.push_back(static_cast<char>(c));
+      }
+    }
+    return out;
+  };
+  const std::string sec = shell_safe(secret_key);
+  const std::string tok = shell_safe(token);
+  const std::string ip = shell_safe(remote_ip);
+  if (sec.empty() || tok.empty()) return false;
+  std::string cmd =
+      "curl -sS --max-time 6 -X POST https://challenges.cloudflare.com/turnstile/v0/siteverify "
+      "-d \"secret=" + sec + "&response=" + tok +
+      (ip.empty() ? "" : ("&remoteip=" + ip)) + "\" 2>/dev/null";
+  FILE* pf = popen(cmd.c_str(), "r");
+  if (!pf) return false;
+  std::string resp;
+  char buf[512];
+  while (fgets(buf, sizeof(buf), pf)) resp += buf;
+  pclose(pf);
+  auto j = nlohmann::json::parse(resp, nullptr, false);
+  return j.is_object() && j.value("success", false);
+}
+
+std::optional<TotpSetupInfo> AccountStore::GenerateAdminTotpSetup(
+    std::string* error) {
+  unsigned char raw[20]{};
+  if (RAND_bytes(raw, sizeof(raw)) != 1) {
+    if (error) *error = "random_failed";
+    return std::nullopt;
+  }
+  const std::string secret = Base32Encode(raw, sizeof(raw));
+  const std::string issuer = "Torobyte Admin";
+  TotpSetupInfo info;
+  info.secret = secret;
+  info.issuer = issuer;
+  info.account_name = "admin";
+  info.otpauth_uri = "otpauth://totp/" + UrlEncode(issuer + ":admin") +
+                     "?secret=" + secret + "&issuer=" + UrlEncode(issuer) +
+                     "&algorithm=SHA1&digits=6&period=30";
+  return info;
+}
+
+bool AccountStore::EnableAdminTotp(const std::string& raw_secret,
+                                   const std::string& code,
+                                   std::string* error) {
+  const std::string secret = Trim(raw_secret);
+  if (secret.size() < 16 || !VerifyTotpCode(secret, code)) {
+    if (error) *error = "invalid_2fa_code";
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "INSERT INTO branding_settings(id, admin_totp_enabled, admin_totp_secret, updated_at) "
+          "VALUES(1, 1, ?, ?) "
+          "ON CONFLICT(id) DO UPDATE SET admin_totp_enabled = 1, admin_totp_secret = excluded.admin_totp_secret, updated_at = excluded.updated_at;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  sqlite3_bind_text(g.stmt, 1, secret.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 2, NowSeconds());
+  return sqlite3_step(g.stmt) == SQLITE_DONE;
+}
+
+bool AccountStore::DisableAdminTotp(const std::string& code,
+                                    std::string* error) {
+  if (!VerifyAdminTotp(code)) {
+    if (error) *error = "invalid_2fa_code";
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "UPDATE branding_settings SET admin_totp_enabled = 0, admin_totp_secret = '', updated_at = ? WHERE id = 1;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  sqlite3_bind_int64(g.stmt, 1, NowSeconds());
+  return sqlite3_step(g.stmt) == SQLITE_DONE;
+}
+
+bool AccountStore::IsAdminTotpEnabled() const {
+  const auto b = GetBrandingConfig();
+  return b.admin_totp_enabled && !b.admin_totp_secret.empty();
+}
+
+bool AccountStore::VerifyAdminTotp(const std::string& code) const {
+  const auto b = GetBrandingConfig();
+  if (!b.admin_totp_enabled || b.admin_totp_secret.empty()) return true;
+  return VerifyTotpCode(b.admin_totp_secret, code);
+}
+
 bool AccountStore::ResetTotpAdmin(int64_t user_id, std::string* error) {
   std::lock_guard<std::mutex> lock(mutex_);
   StmtGuard g;
