@@ -488,6 +488,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                          {"accent_color", b.accent_color},
                          {"logo_url", b.logo_url},
                          {"mascot_url", b.mascot_url},
+                         {"show_mascot", b.show_mascot},
                          {"support_email", b.support_email},
                          {"support_url", b.support_url},
                          {"download_win_url", b.download_win_url},

@@ -3448,6 +3448,7 @@
       const accent = document.getElementById('brand-accent')?.value || '#0b224b';
       const logo = document.getElementById('brand-logo-url')?.value.trim() || '/admin/assets/crossdesk-logo.png';
       const mascot = document.getElementById('brand-mascot-url')?.value.trim() || '';
+      const showMascot = document.getElementById('brand-show-mascot') ? document.getElementById('brand-show-mascot').checked : true;
       const footer = document.getElementById('brand-footer')?.value.trim() || 'Torobyte Servicios Informáticos';
       const head = document.getElementById('brand-preview-head');
       if (head) head.style.background = `linear-gradient(180deg, ${accent} 0%, #081832 100%)`;
@@ -3461,8 +3462,12 @@
       if (img) img.src = logo;
       const mImg = document.getElementById('brand-preview-mascot');
       if (mImg) {
-        if (mascot) { mImg.src = mascot; mImg.style.display = 'block'; }
-        else { mImg.style.display = 'none'; }
+        if (showMascot) {
+          mImg.src = mascot || '/assets/torobyte-mascot.png';
+          mImg.style.display = 'block';
+        } else {
+          mImg.style.display = 'none';
+        }
       }
       const winT = document.getElementById('brand-preview-win-title');
       if (winT) winT.textContent = name;
@@ -3502,6 +3507,9 @@
         document.getElementById('brand-logo-url').value = b.logo_url || '/assets/torobyte-logo.png';
         if (document.getElementById('brand-mascot-url')) {
           document.getElementById('brand-mascot-url').value = b.mascot_url || '';
+        }
+        if (document.getElementById('brand-show-mascot')) {
+          document.getElementById('brand-show-mascot').checked = (b.show_mascot !== false);
         }
         document.getElementById('brand-email').value = b.support_email || '';
         document.getElementById('brand-url').value = b.support_url || '';
@@ -3591,18 +3599,23 @@
       reader.readAsDataURL(file);
     });
 
+    document.getElementById('brand-show-mascot')?.addEventListener('change', updateBrandingPreview);
+    document.getElementById('brand-mascot-url')?.addEventListener('input', updateBrandingPreview);
     document.getElementById('brand-mascot-file')?.addEventListener('change', event => {
       const file = event.target.files?.[0];
       if (!file) return;
-      if (file.size > 2 * 1024 * 1024) {
-        setMessage('branding-error', 'La mascota debe pesar menos de 2 MB.');
+      if (file.size > 4 * 1024 * 1024) {
+        setMessage('branding-error', 'La mascota (PNG/GIF) debe pesar menos de 4 MB.');
         return;
       }
       const reader = new FileReader();
       reader.onload = () => {
         const el = document.getElementById('brand-mascot-url');
         if (el) el.value = String(reader.result || '');
+        const chk = document.getElementById('brand-show-mascot');
+        if (chk) chk.checked = true;
         setMessage('branding-error', '');
+        updateBrandingPreview();
       };
       reader.readAsDataURL(file);
     });
@@ -3623,6 +3636,7 @@
             accent_color: document.getElementById('brand-accent').value,
             logo_url: document.getElementById('brand-logo-url').value.trim(),
             mascot_url: document.getElementById('brand-mascot-url')?.value.trim() || '',
+            show_mascot: document.getElementById('brand-show-mascot') ? document.getElementById('brand-show-mascot').checked : true,
             support_email: document.getElementById('brand-email').value.trim(),
             support_url: document.getElementById('brand-url').value.trim(),
             download_win_url: document.getElementById('brand-win-url').value.trim(),

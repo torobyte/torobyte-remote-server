@@ -46,6 +46,7 @@ struct BrandingConfig {
   std::string accent_color = "#0b224b";
   std::string logo_url = "/assets/torobyte-logo.png";
   std::string mascot_url;
+  bool show_mascot = true;
   std::string support_email = "soporte@torobyte.com";
   std::string support_url = "https://remoto.torobyte.com";
   std::string download_win_url;

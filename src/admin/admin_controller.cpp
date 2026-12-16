@@ -1349,6 +1349,7 @@ AdminHttpResponse AdminController::HandleBranding(
                            {"accent_color", b.accent_color},
                            {"logo_url", b.logo_url},
                            {"mascot_url", b.mascot_url},
+                           {"show_mascot", b.show_mascot},
                            {"support_email", b.support_email},
                            {"support_url", b.support_url},
                            {"download_win_url", b.download_win_url},
@@ -1387,6 +1388,7 @@ AdminHttpResponse AdminController::HandleBranding(
   cfg.accent_color = body.value("accent_color", "#0b224b");
   cfg.logo_url = body.value("logo_url", "/assets/torobyte-logo.png");
   cfg.mascot_url = body.value("mascot_url", "");
+  cfg.show_mascot = body.value("show_mascot", true);
   cfg.support_email = body.value("support_email", "");
   cfg.support_url = body.value("support_url", "");
   cfg.download_win_url = body.value("download_win_url", "");

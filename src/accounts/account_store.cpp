@@ -360,6 +360,7 @@ void AccountStore::InitSchema() {
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN notes TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN guest_session_limit_seconds INTEGER NOT NULL DEFAULT 60;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN mascot_url TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN show_mascot INTEGER NOT NULL DEFAULT 1;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_profile TEXT NOT NULL DEFAULT 'ultra';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_codec TEXT NOT NULL DEFAULT 'h265';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN video_quality INTEGER NOT NULL DEFAULT 2;", nullptr, nullptr, nullptr);
@@ -2402,7 +2403,7 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
           "support_email, support_url, download_win_url, download_mac_url, footer_text, "
           "guest_session_limit_seconds, updated_at, custom_domain, mascot_url, "
           "video_profile, video_codec, video_quality, video_fps, video_degradation, "
-          "video_direct_start_mbps, video_relay_start_mbps, video_max_bitrate_mbps, video_encoding_mode "
+          "video_direct_start_mbps, video_relay_start_mbps, video_max_bitrate_mbps, video_encoding_mode, show_mascot "
           "FROM branding_settings WHERE id = 1;",
           -1, &g.stmt, nullptr) == SQLITE_OK &&
       sqlite3_step(g.stmt) == SQLITE_ROW) {
@@ -2434,6 +2435,7 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
     cfg.video_relay_start_mbps = std::clamp(sqlite3_column_int(g.stmt, 20), 1, 15);
     cfg.video_max_bitrate_mbps = std::clamp(sqlite3_column_int(g.stmt, 21), 0, 30);
     cfg.video_encoding_mode = sqlite3_column_int(g.stmt, 22) != 0 ? 1 : 0;
+    cfg.show_mascot = sqlite3_column_int(g.stmt, 23) != 0;
   }
   return cfg;
 }
@@ -2448,7 +2450,8 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   const std::string primary = SanitizeColor(in.primary_color, "#0284c7");
   const std::string accent = SanitizeColor(in.accent_color, "#0b224b");
   const std::string logo = Trim(in.logo_url).substr(0, 2800000);
-  const std::string mascot = Trim(in.mascot_url).substr(0, 2800000);
+  const std::string mascot = Trim(in.mascot_url).substr(0, 6000000);
+  const int show_mascot = in.show_mascot ? 1 : 0;
   const std::string email = Trim(in.support_email).substr(0, 120);
   const std::string surl = Trim(in.support_url).substr(0, 240);
   const std::string dwin = Trim(in.download_win_url).substr(0, 300);
@@ -2476,8 +2479,8 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
           "logo_url, mascot_url, support_email, support_url, download_win_url, download_mac_url, footer_text, "
           "custom_domain, guest_session_limit_seconds, video_profile, video_codec, video_quality, video_fps, "
           "video_degradation, video_direct_start_mbps, video_relay_start_mbps, video_max_bitrate_mbps, "
-          "video_encoding_mode, updated_at) "
-          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+          "video_encoding_mode, show_mascot, updated_at) "
+          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
           "ON CONFLICT(id) DO UPDATE SET "
           "brand_name=excluded.brand_name, tagline=excluded.tagline, "
           "primary_color=excluded.primary_color, accent_color=excluded.accent_color, "
@@ -2493,6 +2496,7 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
           "video_relay_start_mbps=excluded.video_relay_start_mbps, "
           "video_max_bitrate_mbps=excluded.video_max_bitrate_mbps, "
           "video_encoding_mode=excluded.video_encoding_mode, "
+          "show_mascot=excluded.show_mascot, "
           "updated_at=excluded.updated_at;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
@@ -2520,7 +2524,8 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   sqlite3_bind_int(g.stmt, 20, vrel);
   sqlite3_bind_int(g.stmt, 21, vmax);
   sqlite3_bind_int(g.stmt, 22, venc);
-  sqlite3_bind_int64(g.stmt, 23, NowSeconds());
+  sqlite3_bind_int(g.stmt, 23, show_mascot);
+  sqlite3_bind_int64(g.stmt, 24, NowSeconds());
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return false;
