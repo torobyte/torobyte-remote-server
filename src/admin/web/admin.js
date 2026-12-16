@@ -758,7 +758,10 @@
     function showDashboard() {
       document.getElementById('auth-loading').classList.add('hidden');
       loginView.classList.add('hidden');
+      document.body.classList.remove('auth-checking');
       loginView.replaceChildren();
+      adminTurnstileWidgetId = null;
+      adminTurnstileToken = '';
       dashboardView.classList.remove('hidden');
       logoutButton.classList.remove('hidden');
       dashboardNav.classList.remove('hidden');
@@ -820,6 +823,7 @@
         initAdminLoginInteractive();
       }
       loginView.classList.remove('hidden');
+      document.body.classList.remove('auth-checking');
       logoutButton.classList.add('hidden');
       dashboardNav.classList.add('hidden');
       stopRefreshTimers();
@@ -965,7 +969,9 @@
           if (wrap) {
             wrap.classList.remove('hidden');
             const renderTs = () => {
-              if (!window.turnstile || adminTurnstileWidgetId !== null) return;
+              if (!window.turnstile) return;
+              if (adminTurnstileWidgetId !== null && wrap.childElementCount > 0) return;
+              wrap.innerHTML = '';
               adminTurnstileWidgetId = window.turnstile.render(wrap, {
                 sitekey: b.turnstile_site_key,
                 theme: 'dark',

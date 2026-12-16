@@ -2409,3 +2409,13 @@ main#main-content,
 #brand-preview-card.hidden {
   display: none !important;
 }
+body.auth-checking {
+  background: #06122a !important;
+}
+body.auth-checking .app-header,
+body.auth-checking #dashboard-nav,
+body.auth-checking #dashboard-view {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

@@ -2503,8 +2503,14 @@ AdminHttpResponse AdminController::HtmlResponse(
   response.content_type = "text/html; charset=utf-8";
   response.headers.push_back({"Cache-Control", "no-store"});
   response.headers.push_back({"Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-      "img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
+      "default-src 'self'; "
+      "script-src 'self' https://challenges.cloudflare.com; "
+      "frame-src 'self' https://challenges.cloudflare.com; "
+      "connect-src 'self' https://challenges.cloudflare.com; "
+      "style-src 'self' 'unsafe-inline'; "
+      "img-src 'self' data: blob: https:; "
+      "media-src 'self' data: blob: https:; "
+      "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
   response.headers.push_back({"Referrer-Policy", "no-referrer"});
   response.body = body;
   return response;
