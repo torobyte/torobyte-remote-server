@@ -298,6 +298,7 @@
       if (!childrenMap.has(pid)) childrenMap.set(pid, []);
       childrenMap.get(pid).push(f);
     }
+    let draggingPortalDeviceId = 0;
     const flatOwnedOrder = [];
     const renderFolderTree = (parentId, depth, visited = new Set()) => {
       const listChildren = childrenMap.get(parentId) || [];
@@ -338,6 +339,32 @@
           selectedFolderId = f.id;
           showPortalPage("page-devices");
           render();
+        });
+        btn.addEventListener("dragover", (ev) => {
+          if (!draggingPortalDeviceId) return;
+          ev.preventDefault();
+          ev.dataTransfer.dropEffect = "move";
+          btn.classList.add("drop-target-active");
+        });
+        btn.addEventListener("dragleave", () => {
+          btn.classList.remove("drop-target-active");
+        });
+        btn.addEventListener("drop", async (ev) => {
+          ev.preventDefault();
+          btn.classList.remove("drop-target-active");
+          const rawId = ev.dataTransfer?.getData("text/plain") || String(draggingPortalDeviceId || "");
+          const devId = parseInt(rawId, 10);
+          draggingPortalDeviceId = 0;
+          if (!devId || !f.id) return;
+          try {
+            await api(`/api/account/devices/${devId}`, {
+              method: "PUT",
+              body: JSON.stringify({ folder_id: f.id }),
+            });
+            await refresh();
+          } catch (err) {
+            showPortalAlert(translateError(err.message));
+          }
         });
         ownedWrap.append(btn);
         renderFolderTree(f.id, depth + 1, visited);
@@ -644,6 +671,25 @@
       });
     }
 
+    function attachDeviceDrag(el, d) {
+      if (!d.canEdit) return;
+      el.draggable = true;
+      el.title = "Arrastra este equipo a una empresa/carpeta del menú izquierdo";
+      el.addEventListener("dragstart", (ev) => {
+        draggingPortalDeviceId = d.id;
+        el.classList.add("is-dragging");
+        if (ev.dataTransfer) {
+          ev.dataTransfer.effectAllowed = "move";
+          ev.dataTransfer.setData("text/plain", String(d.id));
+        }
+      });
+      el.addEventListener("dragend", () => {
+        draggingPortalDeviceId = 0;
+        el.classList.remove("is-dragging");
+        document.querySelectorAll(".drop-target-active").forEach((n) => n.classList.remove("drop-target-active"));
+      });
+    }
+
     if (!gridMode) {
       // EXACT LIST VIEW (Table matching user mockup)
       const wrap = document.createElement("div");
@@ -677,6 +723,7 @@
         const diskPct = tel && tel.disk_total_gb > 0 ? Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100) : null;
 
         const tr = document.createElement("tr");
+        attachDeviceDrag(tr, d);
         tr.innerHTML = `
           <td style="text-align:center;">
             <button type="button" class="fav-star-btn" title="${d.is_favorite ? "Quitar de favoritos" : "Agregar a favoritos"}" style="background:none;border:none;cursor:pointer;color:${d.is_favorite ? "#f59e0b" : "#cbd5e1"};">${d.is_favorite ? SVG.starFill : SVG.star}</button>
@@ -731,6 +778,7 @@
 
         const card = document.createElement("div");
         card.className = "tb-gcard" + (d.online ? " is-online-card" : "");
+        attachDeviceDrag(card, d);
         card.innerHTML = `
           <div class="tb-gcard-head">
             <div class="tb-gcard-idrow">

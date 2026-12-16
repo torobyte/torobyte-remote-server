@@ -2229,3 +2229,15 @@ html[data-theme="dark"] .tb-list-table tbody tr:hover {
   text-align: center;
 }
 .tb-back-link:hover { color: #ffffff; }
+
+/* Drag & Drop Visual Feedback in Portal */
+.is-dragging {
+  opacity: 0.45;
+  outline: 2px dashed #38bdf8;
+}
+.sidebar .folder-item.drop-target-active {
+  background: rgba(14, 165, 233, 0.35) !important;
+  outline: 2px solid #38bdf8 !important;
+  color: #ffffff !important;
+  transform: scale(1.015);
+}

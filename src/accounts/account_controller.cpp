@@ -2093,17 +2093,34 @@ AdminHttpResponse AccountController::HandleCallRoute(
       std::lock_guard<std::mutex> lock(call_mutex_);
       auto& room = call_rooms_[room_id];
       room.last_activity = std::chrono::steady_clock::now();
-      CallSignalEvent ev;
-      ev.seq = room.next_seq++;
-      ev.from_peer = peer_id;
-      ev.kind = kind;
-      ev.payload = body.contains("payload") ? body["payload"] : nlohmann::json::object();
-      seq_assigned = ev.seq;
-      room.events.push_back(std::move(ev));
-      while (room.events.size() > 240) room.events.pop_front();
-      if (kind == "hangup") {
-        auto& ps = room.peers;
-        ps.erase(std::remove(ps.begin(), ps.end(), peer_id), ps.end());
+      if (kind == "batch" && body.contains("payload") && body["payload"].is_object() &&
+          body["payload"].contains("items") && body["payload"]["items"].is_array()) {
+        for (const auto& it : body["payload"]["items"]) {
+          if (!it.is_object()) continue;
+          const std::string ik = it.value("kind", "");
+          if (ik.empty()) continue;
+          CallSignalEvent ev;
+          ev.seq = room.next_seq++;
+          ev.from_peer = peer_id;
+          ev.kind = ik;
+          ev.payload = it.contains("payload") ? it["payload"] : nlohmann::json::object();
+          seq_assigned = ev.seq;
+          room.events.push_back(std::move(ev));
+          while (room.events.size() > 320) room.events.pop_front();
+        }
+      } else {
+        CallSignalEvent ev;
+        ev.seq = room.next_seq++;
+        ev.from_peer = peer_id;
+        ev.kind = kind;
+        ev.payload = body.contains("payload") ? body["payload"] : nlohmann::json::object();
+        seq_assigned = ev.seq;
+        room.events.push_back(std::move(ev));
+        while (room.events.size() > 320) room.events.pop_front();
+        if (kind == "hangup") {
+          auto& ps = room.peers;
+          ps.erase(std::remove(ps.begin(), ps.end(), peer_id), ps.end());
+        }
       }
     }
     call_cv_.notify_all();
