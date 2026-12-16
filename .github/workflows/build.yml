@@ -135,6 +135,8 @@ jobs:
 
       - name: Configurar Docker Buildx
         uses: docker/setup-buildx-action@v4
+        with:
+          driver: docker
 
       - name: Iniciar sesión en GitHub Container Registry (GHCR)
         uses: docker/login-action@v3
@@ -148,19 +150,31 @@ jobs:
         with:
           context: .
           file: docker/dockerfile
-          platforms: ${{ matrix.platform }}
           push: true
           tags: |
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest-${{ matrix.arch }}
             ${{ startsWith(github.ref, 'refs/tags/') && format('{0}/{1}:{2}-{3}', env.REGISTRY, env.IMAGE_NAME, github.ref_name, matrix.arch) || '' }}
 
-  docker-manifest:
-    name: Crear manifiesto multi-arquitectura en GHCR
-    needs: docker-publish
-    runs-on: ubuntu-24.04
+  docker-web-publish:
+    name: Publicar portal web y cliente web en GHCR (${{ matrix.arch }})
+    needs: validate-deployment
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
       - name: Configurar Docker Buildx
         uses: docker/setup-buildx-action@v4
+        with:
+          driver: docker
 
       - name: Iniciar sesión en GHCR
         uses: docker/login-action@v3
@@ -169,49 +183,53 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publicar tag multi-arquitectura (amd64 + arm64)
+      - name: Construir y publicar torobyte-remote-web (${{ matrix.arch }})
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: web/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/torobyte/torobyte-remote-web:latest-${{ matrix.arch }}
+            ${{ startsWith(github.ref, 'refs/tags/') && format('{0}/torobyte/torobyte-remote-web:{1}-{2}', env.REGISTRY, github.ref_name, matrix.arch) || '' }}
+
+  docker-manifest:
+    name: Crear manifiesto multi-arquitectura en GHCR
+    needs: [docker-publish, docker-web-publish]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          driver: docker
+
+      - name: Iniciar sesión en GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publicar tags multi-arquitectura (amd64 + arm64)
         shell: bash
         run: |
           IMAGE="${REGISTRY}/${IMAGE_NAME}"
+          WEB_IMAGE="${REGISTRY}/torobyte/torobyte-remote-web"
           docker buildx imagetools create \
             -t "${IMAGE}:latest" \
             "${IMAGE}:latest-amd64" \
             "${IMAGE}:latest-arm64"
+          docker buildx imagetools create \
+            -t "${WEB_IMAGE}:latest" \
+            "${WEB_IMAGE}:latest-amd64" \
+            "${WEB_IMAGE}:latest-arm64"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             docker buildx imagetools create \
               -t "${IMAGE}:${GITHUB_REF_NAME}" \
               "${IMAGE}:${GITHUB_REF_NAME}-amd64" \
               "${IMAGE}:${GITHUB_REF_NAME}-arm64"
+            docker buildx imagetools create \
+              -t "${WEB_IMAGE}:${GITHUB_REF_NAME}" \
+              "${WEB_IMAGE}:${GITHUB_REF_NAME}-amd64" \
+              "${WEB_IMAGE}:${GITHUB_REF_NAME}-arm64"
           fi
-
-  docker-web-publish:
-    name: Publicar portal web y cliente web en GHCR
-    needs: validate-deployment
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Configurar QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Configurar Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Iniciar sesión en GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Construir y publicar torobyte-remote-web (amd64 + arm64)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: web/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.REGISTRY }}/torobyte/torobyte-remote-web:latest
-            ${{ startsWith(github.ref, 'refs/tags/') && format('{0}/torobyte/torobyte-remote-web:{1}', env.REGISTRY, github.ref_name) || '' }}
