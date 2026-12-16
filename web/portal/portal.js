@@ -484,118 +484,18 @@
       return;
     }
 
-    for (const d of visibleDevices) {
-      const card = document.createElement("div");
-      card.className = "device-card";
-
-      const left = document.createElement("div");
-      left.className = "dev-left";
-      const tel = d.telemetry || null;
-      const osRaw = String(tel?.os_name || "").toLowerCase();
-      const osCls = osRaw.includes("win") ? "win" : (osRaw.includes("mac") || osRaw.includes("darwin") ? "mac" : "lin");
-      const osAvatarSvg = osIconFor(tel?.os_name || "Windows");
-      left.innerHTML = `
-        <button type="button" class="fav-star-btn" title="${d.is_favorite ? "Quitar de favoritos" : "Agregar a favoritos"}" style="background:none;border:none;cursor:pointer;display:inline-flex;align-items:center;padding:2px 4px;color:${d.is_favorite ? "#f59e0b" : "#94a3b8"};">${d.is_favorite ? SVG.starFill : SVG.star}</button>
-        <span class="dev-os-avatar ${osCls}" title="${tel?.os_name || "Equipo"}">${osAvatarSvg}</span>
-        <div class="dev-info">
-          <div class="dev-title">
-            <strong class="d-name"></strong>
-            ${selectedFolderId <= 0 ? `<span class="tag d-folder"></span>` : ""}
-            ${d.is_critical ? `<span class="tag crit-tag" title="Alerta tras ${d.alert_offline_minutes || 5} min desconectado">🔔 Crítico (${d.alert_offline_minutes || 5}m)</span>` : ""}
-          </div>
-          <div class="dev-meta">
-            <span>ID: ${formatId(d.device_id)}</span>
-            <span class="meta-sep">·</span>
-            <span class="${d.online ? "is-online" : "is-offline"}">${d.online ? "● En línea" : "● Desconectado"}</span>
-            ${d.has_password ? `<span class="meta-sep">|</span><span class="has-pw">Clave guardada</span>` : ""}
-          </div>
-          ${d.notes ? `<div class="dev-notes"></div>` : ""}
-        </div>
-      `;
-      left.querySelector(".d-name").textContent = d.name;
-      if (selectedFolderId <= 0) left.querySelector(".d-folder").textContent = d.folder_name;
-      if (d.notes) left.querySelector(".dev-notes").textContent = d.notes;
-
-      const telCol = document.createElement("div");
-      telCol.className = "dev-tel-col";
-      if (tel) {
-        const ramPct = tel.ram_total_mb > 0 ? Math.round((tel.ram_used_mb / tel.ram_total_mb) * 100) : 0;
-        const diskPct = tel.disk_total_gb > 0 ? Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100) : 0;
-        const cleanVer = tel.app_version ? String(tel.app_version).replace(/^v+/i, "") : "";
-        telCol.innerHTML = `
-          <div class="dev-tel-row">
-            ${tel.os_name ? `<span class="tel-pill os-pill ${osCls}">${osIconFor(tel.os_name)}<span>${tel.os_name}</span></span>` : ""}
-            ${cleanVer ? `<span class="tel-pill ver-pill">v${cleanVer}</span>` : ""}
-          </div>
-          <div class="dev-tel-row">
-            <span class="tel-pill" title="Procesador (CPU)">${SVG.cpu}<span>CPU <b>${Math.round(tel.cpu_percent || 0)}%</b></span></span>
-            ${tel.ram_total_mb > 0 ? `<span class="tel-pill" title="Memoria RAM">${SVG.ram}<span>RAM <b>${ramPct}%</b></span></span>` : ""}
-            ${tel.disk_total_gb > 0 ? `<span class="tel-pill" title="Disco duro">${SVG.disk}<span>Disco <b>${diskPct}%</b></span></span>` : ""}
-          </div>`;
-      }
-      left.querySelector(".fav-star-btn").addEventListener("click", async () => {
-        const nextFav = !d.is_favorite;
-        for (const ff of folders) {
-          for (const dd of ff.devices || []) {
-            if (dd.id === d.id) dd.is_favorite = nextFav;
-          }
-        }
-        render();
-        try {
-          await api(`/api/account/devices/${d.id}/favorite`, {
-            method: "POST",
-            body: JSON.stringify({ is_favorite: nextFav }),
-          });
-        } catch (_) {}
-      });
-
+    // Build action buttons helper shared between exact List table and exact Grid cards
+    function buildDeviceActions(d, compactList) {
       const actions = document.createElement("div");
       actions.className = "dev-actions";
-
       const isViewer = session?.user?.role === "viewer";
-      const connBtn = document.createElement("button");
-      connBtn.type = "button";
-      connBtn.className = "btn primary sm";
-      connBtn.innerHTML = isViewer ? `${SVG.eye}<span>Solo ver</span>` : `${SVG.monitor}<span>Conectar</span>`;
-      connBtn.addEventListener("click", () =>
-        openWebConnection(d.device_id, d.password, d.name, { viewOnly: isViewer, folderName: d.folder_name })
-      );
-      actions.append(connBtn);
 
-      if (!isViewer) {
-        const viewBtn = document.createElement("button");
-        viewBtn.type = "button";
-        viewBtn.className = "btn sm icon-only";
-        viewBtn.innerHTML = SVG.eye;
-        viewBtn.title = "Conectar en modo Solo ver (sin mouse ni teclado)";
-        viewBtn.addEventListener("click", () =>
-          openWebConnection(d.device_id, d.password, d.name, { viewOnly: true, folderName: d.folder_name })
-        );
-        actions.append(viewBtn);
-      }
-
-      const diagBtn = document.createElement("button");
-      diagBtn.type = "button";
-      diagBtn.className = "btn sm icon-only";
-      diagBtn.innerHTML = SVG.terminal;
-      diagBtn.title = "Diagnóstico rápido, consola remota y biblioteca de scripts";
-      diagBtn.addEventListener("click", () => openDiagnosticsModal(d.device_id, d.name));
-      actions.append(diagBtn);
-
-      if (!isViewer && d.online) {
-        const filesBtn = document.createElement("button");
-        filesBtn.type = "button";
-        filesBtn.className = "btn sm icon-only";
-        filesBtn.innerHTML = SVG.folder;
-        filesBtn.title = "Explorador de archivos en segundo plano (sin abrir escritorio)";
-        filesBtn.addEventListener("click", () => openFilesModal(d.device_id, d.name));
-        actions.append(filesBtn);
-      }
-
-      if (showWol && !isViewer && !d.online && d.telemetry && d.telemetry.mac_address) {
+      // Primary action: Conectar (online) OR Encender WOL (offline with MAC & WOL enabled)
+      const canWol = showWol && !isViewer && !d.online && d.telemetry && d.telemetry.mac_address;
+      if (canWol) {
         const wolBtn = document.createElement("button");
         wolBtn.type = "button";
-        wolBtn.className = "btn sm";
+        wolBtn.className = "btn sm wol-primary-btn";
         wolBtn.innerHTML = `${SVG.zap}<span>Encender</span>`;
         wolBtn.title = `Despertar por Wake-on-LAN (MAC ${d.telemetry.mac_address})`;
         wolBtn.addEventListener("click", async () => {
@@ -617,6 +517,45 @@
           }
         });
         actions.append(wolBtn);
+      } else {
+        const connBtn = document.createElement("button");
+        connBtn.type = "button";
+        connBtn.className = "btn primary sm";
+        connBtn.innerHTML = isViewer ? `${SVG.eye}<span>Solo ver</span>` : `${SVG.monitor}<span>Conectar</span>`;
+        connBtn.addEventListener("click", () =>
+          openWebConnection(d.device_id, d.password, d.name, { viewOnly: isViewer, folderName: d.folder_name })
+        );
+        actions.append(connBtn);
+      }
+
+      if (!isViewer && !compactList) {
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "btn sm icon-only";
+        viewBtn.innerHTML = SVG.eye;
+        viewBtn.title = "Conectar en modo Solo ver (sin mouse ni teclado)";
+        viewBtn.addEventListener("click", () =>
+          openWebConnection(d.device_id, d.password, d.name, { viewOnly: true, folderName: d.folder_name })
+        );
+        actions.append(viewBtn);
+      }
+
+      const diagBtn = document.createElement("button");
+      diagBtn.type = "button";
+      diagBtn.className = "btn sm icon-only";
+      diagBtn.innerHTML = SVG.terminal;
+      diagBtn.title = "Diagnóstico rápido, consola remota y biblioteca de scripts";
+      diagBtn.addEventListener("click", () => openDiagnosticsModal(d.device_id, d.name));
+      actions.append(diagBtn);
+
+      if (!isViewer) {
+        const filesBtn = document.createElement("button");
+        filesBtn.type = "button";
+        filesBtn.className = "btn sm icon-only";
+        filesBtn.innerHTML = SVG.folder;
+        filesBtn.title = "Explorador de archivos en segundo plano";
+        filesBtn.addEventListener("click", () => openFilesModal(d.device_id, d.name));
+        actions.append(filesBtn);
       }
 
       const chatBtn = document.createElement("button");
@@ -627,26 +566,24 @@
       chatBtn.addEventListener("click", () => openPreChatModal(d.device_id, d.name));
       actions.append(chatBtn);
 
-      if (!isViewer) {
+      if (!isViewer && compactList) {
         const callBtn = document.createElement("button");
         callBtn.type = "button";
         callBtn.className = "btn sm icon-only";
         callBtn.innerHTML = SVG.video;
-        callBtn.title = "Iniciar llamada HD de audio/video WebRTC con este equipo";
+        callBtn.title = "Iniciar videollamada HD de soporte";
         callBtn.addEventListener("click", async () => {
           const room = `tb_${String(d.device_id).replace(/\D/g, "")}_${Date.now().toString(36)}`;
           const techName = session?.user?.display_name || session?.user?.username || "Técnico";
           const callUrl = `${location.origin}/call/?room=${encodeURIComponent(room)}&mode=video&name=${encodeURIComponent(techName)}`;
           const inviteUrl = `${location.origin}/call/?room=${encodeURIComponent(room)}&mode=video&name=${encodeURIComponent(d.name || "Cliente")}`;
           window.open(callUrl, `torobyte_call_${room}`, "width=1020,height=700,resizable=yes");
-          // 1. Trigger real-time call launch on the remote desktop agent (< 5ms via long-poll)
           try {
             await api(`/api/account/devices/${d.device_id}/command`, {
               method: "POST",
               body: JSON.stringify({ command_type: "open_call", command_arg: inviteUrl })
             });
           } catch (_) {}
-          // 2. Also send clickable invitation into the 15-day chat history with valid sender_id/recipient_id
           try {
             await api("/api/account/chat/send", {
               method: "POST",
@@ -660,33 +597,6 @@
           } catch (_) {}
         });
         actions.append(callBtn);
-      }
-
-      if (d.canEdit && !isViewer) {
-        const critBtn = document.createElement("button");
-        critBtn.type = "button";
-        critBtn.className = "btn sm icon-only";
-        critBtn.innerHTML = d.is_critical ? SVG.bell : SVG.bellOff;
-        critBtn.title = d.is_critical ? "Quitar monitoreo crítico / editar umbral" : "Marcar como equipo crítico con alerta por desconexión";
-        critBtn.addEventListener("click", async () => {
-          const nextCrit = !d.is_critical;
-          let mins = d.alert_offline_minutes || 5;
-          if (nextCrit) {
-            const ans = window.prompt("¿Tras cuántos minutos desconectado debe dispararse la alerta?", String(mins));
-            if (ans === null) return;
-            mins = Math.max(1, parseInt(ans, 10) || 5);
-          }
-          try {
-            await api(`/api/account/devices/${d.id}/critical`, {
-              method: "POST",
-              body: JSON.stringify({ is_critical: nextCrit, alert_offline_minutes: mins }),
-            });
-            await refresh();
-          } catch (e) {
-            showPortalAlert(translateError(e.message));
-          }
-        });
-        actions.append(critBtn);
       }
 
       if (d.canEdit && !isViewer) {
@@ -713,9 +623,167 @@
         });
         actions.append(editBtn, delBtn);
       }
+      return actions;
+    }
 
-      card.append(left, telCol, actions);
-      list.append(card);
+    function bindFavToggle(btn, d) {
+      btn.addEventListener("click", async () => {
+        const nextFav = !d.is_favorite;
+        for (const ff of folders) {
+          for (const dd of ff.devices || []) {
+            if (dd.id === d.id) dd.is_favorite = nextFav;
+          }
+        }
+        render();
+        try {
+          await api(`/api/account/devices/${d.id}/favorite`, {
+            method: "POST",
+            body: JSON.stringify({ is_favorite: nextFav }),
+          });
+        } catch (_) {}
+      });
+    }
+
+    if (!gridMode) {
+      // EXACT LIST VIEW (Table matching user mockup)
+      const wrap = document.createElement("div");
+      wrap.className = "tb-list-table-wrap";
+      const table = document.createElement("table");
+      table.className = "tb-list-table";
+      table.innerHTML = `
+        <thead>
+          <tr>
+            <th style="width:36px;text-align:center;">★</th>
+            <th>Equipo</th>
+            <th>Empresa</th>
+            <th>ID</th>
+            <th>Estado</th>
+            <th>Sistema / Versión</th>
+            <th>Recursos</th>
+            <th style="text-align:right;">Acciones</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      `;
+      const tbody = table.querySelector("tbody");
+      for (const d of visibleDevices) {
+        const tel = d.telemetry || null;
+        const osRaw = String(tel?.os_name || "").toLowerCase();
+        const osCls = osRaw.includes("win") ? "win" : (osRaw.includes("mac") || osRaw.includes("darwin") ? "mac" : "lin");
+        const osLabel = tel?.os_name || "Equipo";
+        const cleanVer = tel?.app_version ? `v${String(tel.app_version).replace(/^v+/i, "")}` : "—";
+        const cpuPct = tel ? Math.round(tel.cpu_percent || 0) : null;
+        const ramPct = tel && tel.ram_total_mb > 0 ? Math.round((tel.ram_used_mb / tel.ram_total_mb) * 100) : null;
+        const diskPct = tel && tel.disk_total_gb > 0 ? Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100) : null;
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td style="text-align:center;">
+            <button type="button" class="fav-star-btn" title="${d.is_favorite ? "Quitar de favoritos" : "Agregar a favoritos"}" style="background:none;border:none;cursor:pointer;color:${d.is_favorite ? "#f59e0b" : "#cbd5e1"};">${d.is_favorite ? SVG.starFill : SVG.star}</button>
+          </td>
+          <td>
+            <div class="tbl-dev-cell">
+              <span class="tbl-os-ic ${osCls}">${osIconFor(osLabel)}</span>
+              <strong class="d-name"></strong>
+            </div>
+          </td>
+          <td><span class="tbl-company-pill"></span></td>
+          <td class="tbl-id-cell">${formatId(d.device_id)}</td>
+          <td><span class="tbl-status ${d.online ? "online" : "offline"}"><span class="sdot"></span>${d.online ? "En línea" : "Desconectado"}</span></td>
+          <td>
+            <div class="tbl-sys-cell">
+              <span class="tbl-os-mini ${osCls}">${osIconFor(osLabel)}</span>
+              <strong>${osLabel}</strong>
+              <span class="tbl-ver">${cleanVer}</span>
+            </div>
+          </td>
+          <td>
+            <div class="tbl-res-pills">
+              ${cpuPct !== null ? `<span class="res-chip">${SVG.cpu}<span>CPU <b>${cpuPct}%</b></span></span>` : ""}
+              ${ramPct !== null ? `<span class="res-chip">${SVG.ram}<span>RAM <b>${ramPct}%</b></span></span>` : ""}
+              ${diskPct !== null ? `<span class="res-chip">${SVG.disk}<span>D <b>${diskPct}%</b></span></span>` : ""}
+              ${cpuPct === null && ramPct === null && diskPct === null ? `<span style="color:var(--muted);font-size:12px;">Sin telemetría</span>` : ""}
+            </div>
+          </td>
+          <td class="tbl-act-cell"></td>
+        `;
+        tr.querySelector(".d-name").textContent = d.name;
+        tr.querySelector(".tbl-company-pill").textContent = d.folder_name;
+        bindFavToggle(tr.querySelector(".fav-star-btn"), d);
+        tr.querySelector(".tbl-act-cell").append(buildDeviceActions(d, true));
+        tbody.append(tr);
+      }
+      wrap.append(table);
+      list.append(wrap);
+    } else {
+      // EXACT GRID VIEW (2-column rich cards with colored resource progress bars matching mockup)
+      const grid = document.createElement("div");
+      grid.className = "tb-grid-cards";
+      for (const d of visibleDevices) {
+        const tel = d.telemetry || null;
+        const osRaw = String(tel?.os_name || "").toLowerCase();
+        const osCls = osRaw.includes("win") ? "win" : (osRaw.includes("mac") || osRaw.includes("darwin") ? "mac" : "lin");
+        const osLabel = tel?.os_name || "Equipo";
+        const cleanVer = tel?.app_version ? `v${String(tel.app_version).replace(/^v+/i, "")}` : "—";
+        const cpuPct = tel ? Math.max(0, Math.min(100, Math.round(tel.cpu_percent || 0))) : 0;
+        const ramPct = tel && tel.ram_total_mb > 0 ? Math.max(0, Math.min(100, Math.round((tel.ram_used_mb / tel.ram_total_mb) * 100))) : 0;
+        const diskPct = tel && tel.disk_total_gb > 0 ? Math.max(0, Math.min(100, Math.round((tel.disk_used_gb / tel.disk_total_gb) * 100))) : 0;
+
+        const card = document.createElement("div");
+        card.className = "tb-gcard" + (d.online ? " is-online-card" : "");
+        card.innerHTML = `
+          <div class="tb-gcard-head">
+            <div class="tb-gcard-idrow">
+              <button type="button" class="fav-star-btn" style="background:none;border:none;cursor:pointer;color:${d.is_favorite ? "#f59e0b" : "#cbd5e1"};">${d.is_favorite ? SVG.starFill : SVG.star}</button>
+              <span class="tb-gcard-osbig ${osCls}">${osIconFor(osLabel)}</span>
+              <div style="min-width:0;">
+                <div class="tb-gcard-title-line">
+                  <strong class="d-name"></strong>
+                  <span class="tbl-company-pill"></span>
+                </div>
+                <div class="tb-gcard-sub">
+                  <span>ID: ${formatId(d.device_id)}</span>
+                  <button type="button" class="tb-copy-id-mini" title="Copiar ID">📋</button>
+                </div>
+              </div>
+            </div>
+            <span class="tb-gcard-status ${d.online ? "online" : "offline"}"><span class="sdot"></span>${d.online ? "En línea" : "Desconectado"}</span>
+          </div>
+
+          <div class="tb-gcard-metrics">
+            <div class="tb-metric-box">
+              <div class="tb-metric-top">${SVG.cpu}<span>CPU <b>${tel ? cpuPct + "%" : "—"}</b></span></div>
+              <div class="tb-bar-track"><div class="tb-bar-fill cpu" style="width:${tel ? cpuPct : 0}%;"></div></div>
+            </div>
+            <div class="tb-metric-box">
+              <div class="tb-metric-top">${SVG.ram}<span>RAM <b>${tel && tel.ram_total_mb > 0 ? ramPct + "%" : "—"}</b></span></div>
+              <div class="tb-bar-track"><div class="tb-bar-fill ram" style="width:${tel && tel.ram_total_mb > 0 ? ramPct : 0}%;"></div></div>
+            </div>
+            <div class="tb-metric-box">
+              <div class="tb-metric-top">${SVG.disk}<span>Disco <b>${tel && tel.disk_total_gb > 0 ? diskPct + "%" : "—"}</b></span></div>
+              <div class="tb-bar-track"><div class="tb-bar-fill disk" style="width:${tel && tel.disk_total_gb > 0 ? diskPct : 0}%;"></div></div>
+            </div>
+          </div>
+
+          <div class="tb-gcard-foot">
+            <div class="tb-gcard-sys">
+              <span class="tbl-os-mini ${osCls}">${osIconFor(osLabel)}</span>
+              <strong>${osLabel}</strong>
+              <span class="tbl-ver-pill">${cleanVer}</span>
+            </div>
+            <div class="tb-gcard-acts"></div>
+          </div>
+        `;
+        card.querySelector(".d-name").textContent = d.name;
+        card.querySelector(".tbl-company-pill").textContent = d.folder_name;
+        bindFavToggle(card.querySelector(".fav-star-btn"), d);
+        card.querySelector(".tb-copy-id-mini").addEventListener("click", () => {
+          navigator.clipboard?.writeText(String(d.device_id)).catch(() => {});
+        });
+        card.querySelector(".tb-gcard-acts").append(buildDeviceActions(d, false));
+        grid.append(card);
+      }
+      list.append(grid);
     }
 
     if (shareFolderId > 0 && !$("modal-share").classList.contains("hidden")) {
@@ -886,7 +954,7 @@
   let activePortalPage = "page-devices";
   function showPortalPage(pageId) {
     activePortalPage = pageId;
-    const pages = ["page-devices", "modal-sr", "modal-reports", "modal-portal-settings"];
+    const pages = ["page-devices", "modal-sr", "modal-reports", "modal-portal-settings", "page-profile"];
     for (const id of pages) {
       $(id)?.classList.toggle("hidden", id !== pageId);
     }
@@ -894,8 +962,9 @@
       "modal-sr": "nav-sr",
       "modal-reports": "nav-reports",
       "modal-portal-settings": "nav-settings",
+      "page-profile": "nav-profile",
     };
-    ["nav-sr", "nav-reports", "nav-settings"].forEach((nid) => {
+    ["nav-sr", "nav-reports", "nav-settings", "nav-profile"].forEach((nid) => {
       $(nid)?.classList.toggle("active", navMap[pageId] === nid);
     });
     if (pageId !== "page-devices") {
@@ -908,9 +977,81 @@
       "modal-sr": "Soporte Rápido — Diseñar y distribuir",
       "modal-reports": "Reportes de Horas y Sesiones",
       "modal-portal-settings": "Configuración sincronizada",
+      "page-profile": "Mi Perfil y Seguridad",
     };
     if ($("portal-brand-title")) $("portal-brand-title").textContent = titles[pageId] || "Equipos y favoritos";
   }
+
+  function openProfilePage() {
+    const u = session?.user || {};
+    if ($("prof-username")) $("prof-username").value = u.username || "";
+    if ($("prof-display-name")) $("prof-display-name").value = u.display_name || "";
+    if ($("prof-company-name")) $("prof-company-name").value = u.company_name || "";
+    if ($("prof-plan")) $("prof-plan").textContent = u.plan_name || "Pro";
+    if ($("prof-role")) $("prof-role").textContent = u.role || "Técnico";
+    if ($("prof-2fa-status")) {
+      $("prof-2fa-status").textContent = u.totp_enabled
+        ? "✓ Verificación en dos pasos (2FA) ACTIVA en tu cuenta."
+        : "Protege tu cuenta con Google Authenticator o Authy.";
+    }
+    if ($("prof-info-alert")) $("prof-info-alert").className = "alert hidden";
+    if ($("prof-pw-alert")) $("prof-pw-alert").className = "alert hidden";
+    showPortalPage("page-profile");
+  }
+
+  $("nav-profile")?.addEventListener("click", openProfilePage);
+  $("top-user-pill")?.addEventListener("click", openProfilePage);
+
+  $("form-profile-info")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const al = $("prof-info-alert");
+    al.className = "alert hidden";
+    try {
+      const disp = $("prof-display-name").value.trim();
+      const comp = $("prof-company-name").value.trim();
+      const res = await api("/api/account/profile", {
+        method: "POST",
+        body: JSON.stringify({ display_name: disp, company_name: comp }),
+      });
+      if (session && session.user) {
+        session.user.display_name = res.display_name || disp;
+        session.user.company_name = res.company_name || comp;
+        saveSession(session);
+        $("user-label").textContent = `${session.user.display_name || session.user.username} (@${session.user.username})`;
+      }
+      al.textContent = "✓ Perfil actualizado correctamente.";
+      al.className = "alert ok";
+    } catch (err) {
+      al.textContent = translateError(err.message);
+      al.className = "alert error";
+    }
+  });
+
+  $("form-profile-pw")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const al = $("prof-pw-alert");
+    al.className = "alert hidden";
+    const cur = $("prof-pw-current").value;
+    const nw = $("prof-pw-new").value;
+    const cf = $("prof-pw-confirm").value;
+    if (nw !== cf) {
+      al.textContent = "Las contraseñas nuevas no coinciden.";
+      al.className = "alert error";
+      return;
+    }
+    try {
+      await api("/api/account/change-password", {
+        method: "POST",
+        body: JSON.stringify({ current_password: cur, new_password: nw }),
+      });
+      $("form-profile-pw").reset();
+      al.textContent = "✓ Contraseña actualizada correctamente.";
+      al.className = "alert ok";
+    } catch (err) {
+      al.textContent = translateError(err.message);
+      al.className = "alert error";
+    }
+  });
 
   $("btn-refresh").addEventListener("click", refresh);
   $("folder-all").addEventListener("click", () => {

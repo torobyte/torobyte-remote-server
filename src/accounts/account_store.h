@@ -456,6 +456,8 @@ class AccountStore {
   bool ChangeOwnPassword(int64_t user_id, const std::string& current_token,
                          const std::string& current_password,
                          const std::string& new_password, std::string* error);
+  bool UpdateOwnProfile(int64_t user_id, const std::string& display_name,
+                        const std::string& company_name, std::string* error);
 
   // Two-Factor Authentication (TOTP RFC 6238)
   std::optional<TotpSetupInfo> GenerateTotpSetup(int64_t user_id, std::string* error);

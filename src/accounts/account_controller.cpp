@@ -1050,6 +1050,26 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     return ErrorResponse(405, "method_not_allowed");
   }
 
+  // POST /api/account/profile (technician updates own display_name & company_name)
+  if (parts.size() == 3 && parts[2] == "profile") {
+    if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");
+    nlohmann::json body;
+    if (!ParseJsonBody(request.body, &body)) {
+      return ErrorResponse(400, "invalid_json");
+    }
+    std::string err;
+    const std::string disp = GetStr(body, "display_name");
+    const std::string comp = GetStr(body, "company_name");
+    if (!store_->UpdateOwnProfile(user->id, disp, comp, &err)) {
+      return ErrorResponse(400, err.empty() ? "update_failed" : err);
+    }
+    store_->RecordAuditLog(user->username, "profile_update", user->username,
+                           "Actualizó su perfil técnico");
+    return JsonResponse(200, {{"ok", true},
+                              {"display_name", disp},
+                              {"company_name", comp}});
+  }
+
   // POST /api/account/change-password
   if (parts.size() == 3 && parts[2] == "change-password") {
     if (request.method != "POST") return ErrorResponse(405, "method_not_allowed");

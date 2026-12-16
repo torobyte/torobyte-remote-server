@@ -1122,6 +1122,37 @@ std::optional<AccountUser> AccountStore::Authenticate(const std::string& token) 
   return u;
 }
 
+bool AccountStore::UpdateOwnProfile(int64_t user_id,
+                                    const std::string& raw_display_name,
+                                    const std::string& raw_company_name,
+                                    std::string* error) {
+  const std::string display = Trim(raw_display_name).substr(0, 80);
+  const std::string company = Trim(raw_company_name).substr(0, 80);
+  if (display.size() < 2) {
+    if (error) *error = "invalid_display_name";
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "UPDATE users SET display_name = ?, company_name = ?, updated_at = ? "
+          "WHERE id = ? AND active = 1;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  sqlite3_bind_text(g.stmt, 1, display.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 2, company.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 3, NowSeconds());
+  sqlite3_bind_int64(g.stmt, 4, user_id);
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  return true;
+}
+
 bool AccountStore::ChangeOwnPassword(int64_t user_id,
                                      const std::string& current_token,
                                      const std::string& current_password,
