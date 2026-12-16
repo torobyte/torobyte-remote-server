@@ -614,9 +614,11 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       std::string owner_name;
       std::string folder_name;
       std::string err;
+      // QuickSupport devices must NEVER auto-authenticate without user consent:
+      // omit password so connecting always sends an interactive access_request ("Permitir / Rechazar").
       const bool ok = store_->CheckinSoporteRapidoDevice(
           GetStr(body, "token"), GetStr(body, "device_id"),
-          GetStr(body, "device_name"), GetStr(body, "password"),
+          GetStr(body, "device_name"), "",
           GetStr(body, "platform"), GetStr(body, "description"),
           &owner_name, &folder_name, &err);
       if (!ok) {
@@ -2030,10 +2032,11 @@ AdminHttpResponse AccountController::HandleCallRoute(
     return JsonResponse(200, {{"ok", true}, {"seq", seq_assigned}});
   }
 
-  if (action == "poll") {
+  if (action == "poll" || action == "events") {
     if (request.method != "GET") return ErrorResponse(405, "method_not_allowed");
     const auto q = ParseQuery(request.resource);
-    const std::string peer_id = q.count("peer") ? q.at("peer") : "";
+    const std::string peer_id = q.count("peer") ? q.at("peer")
+                                                : (q.count("peer_id") ? q.at("peer_id") : "");
     int64_t since = 0;
     if (q.count("since")) ParseInt64(q.at("since"), &since);
 

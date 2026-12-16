@@ -3443,19 +3443,33 @@
     // ==================== WHITE-LABEL BRANDING ====================
     function updateBrandingPreview() {
       const name = document.getElementById('brand-name')?.value.trim() || 'Torobyte Remoto';
-      const tagline = document.getElementById('brand-tagline')?.value.trim() || '';
+      const tagline = document.getElementById('brand-tagline')?.value.trim() || 'Control, asistencia y gestión de equipos a distancia';
       const primary = document.getElementById('brand-primary')?.value || '#0284c7';
       const accent = document.getElementById('brand-accent')?.value || '#0b224b';
       const logo = document.getElementById('brand-logo-url')?.value.trim() || '/admin/assets/crossdesk-logo.png';
-      const footer = document.getElementById('brand-footer')?.value.trim() || '';
+      const mascot = document.getElementById('brand-mascot-url')?.value.trim() || '';
+      const footer = document.getElementById('brand-footer')?.value.trim() || 'Torobyte Servicios Informáticos';
       const head = document.getElementById('brand-preview-head');
-      if (head) head.style.background = `linear-gradient(135deg, ${accent}, ${primary})`;
+      if (head) head.style.background = `linear-gradient(180deg, ${accent} 0%, #081832 100%)`;
+      const navAct = document.getElementById('brand-preview-nav-active');
+      if (navAct) navAct.style.background = primary;
       const btn = document.getElementById('brand-preview-btn');
       if (btn) btn.style.background = primary;
+      const accWord = document.getElementById('brand-preview-accent-word');
+      if (accWord) accWord.style.color = primary;
       const img = document.getElementById('brand-preview-logo');
       if (img) img.src = logo;
+      const mImg = document.getElementById('brand-preview-mascot');
+      if (mImg) {
+        if (mascot) { mImg.src = mascot; mImg.style.display = 'block'; }
+        else { mImg.style.display = 'none'; }
+      }
+      const winT = document.getElementById('brand-preview-win-title');
+      if (winT) winT.textContent = name;
+      const parts = name.split(/\s+/);
       const nEl = document.getElementById('brand-preview-name');
-      if (nEl) nEl.textContent = name;
+      if (nEl) nEl.textContent = parts[0] || name;
+      if (accWord) accWord.textContent = parts.length > 1 ? ' ' + parts.slice(1).join(' ') : '';
       const tEl = document.getElementById('brand-preview-tagline');
       if (tEl) tEl.textContent = tagline;
       const fEl = document.getElementById('brand-preview-footer');
