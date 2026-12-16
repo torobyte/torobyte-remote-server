@@ -1350,6 +1350,9 @@ AdminHttpResponse AdminController::HandleBranding(
                            {"logo_url", b.logo_url},
                            {"mascot_url", b.mascot_url},
                            {"show_mascot", b.show_mascot},
+                           {"mascot_sprite_url", b.mascot_sprite_url},
+                           {"mascot_sprite_frames", b.mascot_sprite_frames},
+                           {"mascot_sprite_fps", b.mascot_sprite_fps},
                            {"support_email", b.support_email},
                            {"support_url", b.support_url},
                            {"download_win_url", b.download_win_url},
@@ -1389,6 +1392,133 @@ AdminHttpResponse AdminController::HandleBranding(
   cfg.logo_url = body.value("logo_url", "/assets/torobyte-logo.png");
   cfg.mascot_url = body.value("mascot_url", "");
   cfg.show_mascot = body.value("show_mascot", true);
+  // Preserve existing sprite if mascot_url did not change; otherwise transcode WebM/MOV/APNG to RGBA sprite sheet
+  {
+    const auto prev_b = accounts_->GetBrandingConfig();
+    if (!cfg.mascot_url.empty() && cfg.mascot_url == prev_b.mascot_url &&
+        !prev_b.mascot_sprite_url.empty() && prev_b.mascot_sprite_frames > 1) {
+      cfg.mascot_sprite_url = prev_b.mascot_sprite_url;
+      cfg.mascot_sprite_frames = prev_b.mascot_sprite_frames;
+      cfg.mascot_sprite_fps = prev_b.mascot_sprite_fps;
+    } else if (!cfg.mascot_url.empty()) {
+      auto b64_decode = [](const std::string& s) -> std::string {
+        static constexpr int kDec[256] = {
+            -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+            -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,62,-1,-1,-1,63,52,53,54,55,56,57,58,59,60,61,-1,-1,-1,-1,-1,-1,
+            -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,-1,-1,-1,-1,-1,
+            -1,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,-1,-1,-1,-1,-1,
+            -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+            -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+            -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+            -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
+        std::string out;
+        out.reserve((s.size() * 3) / 4);
+        int val = 0, valb = -8;
+        for (unsigned char c : s) {
+          int d = kDec[c];
+          if (d == -1) continue;
+          val = (val << 6) + d;
+          valb += 6;
+          if (valb >= 0) {
+            out.push_back(static_cast<char>((val >> valb) & 0xFF));
+            valb -= 8;
+          }
+        }
+        return out;
+      };
+      auto b64_encode = [](const std::string& in) -> std::string {
+        static constexpr char kEnc[] =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        std::string out;
+        out.reserve(((in.size() + 2) / 3) * 4);
+        int val = 0, valb = -6;
+        for (unsigned char c : in) {
+          val = (val << 8) + c;
+          valb += 8;
+          while (valb >= 0) {
+            out.push_back(kEnc[(val >> valb) & 0x3F]);
+            valb -= 6;
+          }
+        }
+        if (valb > -6) out.push_back(kEnc[((val << 8) >> (valb + 8)) & 0x3F]);
+        while (out.size() % 4) out.push_back('=');
+        return out;
+      };
+      const bool is_webm = cfg.mascot_url.rfind("data:video/webm", 0) == 0;
+      const bool is_mov = cfg.mascot_url.rfind("data:video/quicktime", 0) == 0 ||
+                          cfg.mascot_url.rfind("data:video/mp4", 0) == 0;
+      const bool is_apng_mime = cfg.mascot_url.rfind("data:image/apng", 0) == 0;
+      const bool is_png_mime = cfg.mascot_url.rfind("data:image/png", 0) == 0;
+      const auto b64_pos = cfg.mascot_url.find(";base64,");
+      if ((is_webm || is_mov || is_apng_mime || is_png_mime) && b64_pos != std::string::npos) {
+        const std::string raw = b64_decode(cfg.mascot_url.substr(b64_pos + 8));
+        bool needs_ffmpeg = is_webm || is_mov || is_apng_mime;
+        // Detect APNG disguised as image/png by checking for the PNG 'acTL' chunk
+        if (!needs_ffmpeg && is_png_mime && raw.size() > 64) {
+          if (raw.find("acTL") != std::string::npos) needs_ffmpeg = true;
+        }
+        if (needs_ffmpeg && raw.size() > 64) {
+          const std::string ext = is_webm ? ".webm" : (is_mov ? ".mov" : ".png");
+          const auto ts = std::chrono::steady_clock::now().time_since_epoch().count();
+          const std::filesystem::path tmpdir =
+              std::filesystem::temp_directory_path() / ("tb_mascot_" + std::to_string(ts));
+          std::error_code ec;
+          std::filesystem::create_directories(tmpdir, ec);
+          const auto in_file = tmpdir / ("in" + ext);
+          {
+            std::ofstream fout(in_file, std::ios::binary | std::ios::trunc);
+            fout.write(raw.data(), static_cast<std::streamsize>(raw.size()));
+          }
+          std::string dec_flag;
+          if (is_webm) {
+            std::string probe_cmd = "ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=nw=1:nk=1 \"" +
+                                    in_file.string() + "\" 2>/dev/null";
+            FILE* pf = popen(probe_cmd.c_str(), "r");
+            if (pf) {
+              char cbuf[64]{};
+              if (fgets(cbuf, sizeof(cbuf), pf)) {
+                std::string cname(cbuf);
+                if (cname.find("vp9") != std::string::npos) dec_flag = "-c:v libvpx-vp9 ";
+                else if (cname.find("vp8") != std::string::npos) dec_flag = "-c:v libvpx ";
+              }
+              pclose(pf);
+            }
+          }
+          const std::string extract_cmd =
+              "ffmpeg -y -v error " + dec_flag + "-i \"" + in_file.string() +
+              "\" -vf \"fps=15,scale=220:220:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba\" "
+              "-frames:v 90 \"" + (tmpdir / "f_%03d.png").string() + "\" 2>/dev/null";
+          (void)std::system(extract_cmd.c_str());
+          int n_frames = 0;
+          for (int i = 1; i <= 90; ++i) {
+            char fname[32];
+            std::snprintf(fname, sizeof(fname), "f_%03d.png", i);
+            if (std::filesystem::exists(tmpdir / fname, ec)) n_frames = i;
+            else break;
+          }
+          if (n_frames > 1) {
+            const auto sheet_file = tmpdir / "sheet.png";
+            const std::string tile_cmd =
+                "ffmpeg -y -v error -framerate 15 -i \"" + (tmpdir / "f_%03d.png").string() +
+                "\" -filter_complex \"tile=1x" + std::to_string(n_frames) +
+                "\" -frames:v 1 -pix_fmt rgba \"" + sheet_file.string() + "\" 2>/dev/null";
+            (void)std::system(tile_cmd.c_str());
+            std::ifstream sin(sheet_file, std::ios::binary);
+            if (sin) {
+              std::string sbytes((std::istreambuf_iterator<char>(sin)),
+                                 std::istreambuf_iterator<char>());
+              if (sbytes.size() > 64) {
+                cfg.mascot_sprite_url = "data:image/png;base64," + b64_encode(sbytes);
+                cfg.mascot_sprite_frames = n_frames;
+                cfg.mascot_sprite_fps = 15;
+              }
+            }
+          }
+          std::filesystem::remove_all(tmpdir, ec);
+        }
+      }
+    }
+  }
   cfg.support_email = body.value("support_email", "");
   cfg.support_url = body.value("support_url", "");
   cfg.download_win_url = body.value("download_win_url", "");

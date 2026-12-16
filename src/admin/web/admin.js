@@ -3461,12 +3461,23 @@
       const img = document.getElementById('brand-preview-logo');
       if (img) img.src = logo;
       const mImg = document.getElementById('brand-preview-mascot');
-      if (mImg) {
-        if (showMascot) {
+      const mVid = document.getElementById('brand-preview-mascot-video');
+      const isVid = /^data:video\//i.test(mascot) || /\.(webm|mov)(\?|$)/i.test(mascot);
+      if (mImg && mVid) {
+        if (!showMascot) {
+          mImg.style.display = 'none';
+          mVid.style.display = 'none';
+          mVid.pause();
+        } else if (isVid) {
+          mImg.style.display = 'none';
+          if (mVid.src !== mascot) { mVid.src = mascot; mVid.load(); }
+          mVid.style.display = 'block';
+          mVid.play().catch(() => {});
+        } else {
+          mVid.style.display = 'none';
+          mVid.pause();
           mImg.src = mascot || '/assets/torobyte-mascot.png';
           mImg.style.display = 'block';
-        } else {
-          mImg.style.display = 'none';
         }
       }
       const winT = document.getElementById('brand-preview-win-title');
@@ -3604,14 +3615,23 @@
     document.getElementById('brand-mascot-file')?.addEventListener('change', event => {
       const file = event.target.files?.[0];
       if (!file) return;
-      if (file.size > 4 * 1024 * 1024) {
-        setMessage('branding-error', 'La mascota (PNG/GIF) debe pesar menos de 4 MB.');
+      if (file.size > 15 * 1024 * 1024) {
+        setMessage('branding-error', 'La mascota (PNG/GIF/APNG/WebM/MOV) debe pesar menos de 15 MB.');
         return;
       }
       const reader = new FileReader();
       reader.onload = () => {
+        let dataUri = String(reader.result || '');
+        const lower = (file.name || '').toLowerCase();
+        if (lower.endsWith('.mov') && dataUri.startsWith('data:application/octet-stream')) {
+          dataUri = dataUri.replace('data:application/octet-stream', 'data:video/quicktime');
+        } else if (lower.endsWith('.webm') && dataUri.startsWith('data:application/octet-stream')) {
+          dataUri = dataUri.replace('data:application/octet-stream', 'data:video/webm');
+        } else if (lower.endsWith('.apng') && dataUri.startsWith('data:application/octet-stream')) {
+          dataUri = dataUri.replace('data:application/octet-stream', 'data:image/apng');
+        }
         const el = document.getElementById('brand-mascot-url');
-        if (el) el.value = String(reader.result || '');
+        if (el) el.value = dataUri;
         const chk = document.getElementById('brand-show-mascot');
         if (chk) chk.checked = true;
         setMessage('branding-error', '');
