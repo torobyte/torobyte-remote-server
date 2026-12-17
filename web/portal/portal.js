@@ -3697,6 +3697,8 @@
     if ($("ps-notify-status")) $("ps-notify-status").checked = !!portalPrefs.notify_device_status;
     if ($("ps-show-wol")) $("ps-show-wol").checked = portalPrefs.show_wol !== false;
     if ($("ps-save-previews")) $("ps-save-previews").checked = portalPrefs.save_remote_previews !== false;
+    if ($("ps-show-recent")) $("ps-show-recent").checked = portalPrefs.show_recent_connections !== false;
+    if ($("ps-ip-direct")) $("ps-ip-direct").checked = !!portalPrefs.ip_direct_enabled;
     if ($("ps-deskhub")) $("ps-deskhub").checked = !!portalPrefs.deskhub_enabled;
     if ($("ps-video-codec")) $("ps-video-codec").value = String([0, 1, 2].includes(Number(portalPrefs.video_codec)) ? Number(portalPrefs.video_codec) : 1);
     if ($("ps-realtime-rc")) $("ps-realtime-rc").checked = !!portalPrefs.desktop_realtime_rate_control;
@@ -3762,6 +3764,8 @@
       portalPrefs.language = Number(p.language || 0);
       portalPrefs.notify_device_status = !!p.notify_device_status;
       portalPrefs.save_remote_previews = p.save_remote_previews !== undefined ? !!p.save_remote_previews : true;
+      portalPrefs.show_recent_connections = p.show_recent_connections !== undefined ? !!p.show_recent_connections : true;
+      portalPrefs.ip_direct_enabled = !!p.ip_direct_enabled;
       portalPrefs.deskhub_enabled = !!p.deskhub_enabled;
       portalPrefs.video_codec = p.video_codec !== undefined ? Number(p.video_codec) : 1;
       portalPrefs.desktop_realtime_rate_control = !!p.desktop_realtime_rate_control;
@@ -3838,6 +3842,8 @@
     render();
   });
   $("ps-save-previews")?.addEventListener("change", (e) => savePortalPrefs({ save_remote_previews: !!e.target.checked }));
+  $("ps-show-recent")?.addEventListener("change", (e) => savePortalPrefs({ show_recent_connections: !!e.target.checked }));
+  $("ps-ip-direct")?.addEventListener("change", (e) => savePortalPrefs({ ip_direct_enabled: !!e.target.checked }));
   $("ps-deskhub")?.addEventListener("change", (e) => savePortalPrefs({ deskhub_enabled: !!e.target.checked }));
   $("ps-video-codec")?.addEventListener("change", (e) => savePortalPrefs({ video_codec: Number(e.target.value) }));
   $("ps-realtime-rc")?.addEventListener("change", (e) => savePortalPrefs({ desktop_realtime_rate_control: !!e.target.checked }));

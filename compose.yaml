@@ -108,7 +108,7 @@ services:
       - --denied-peer-ip=100.100.100.200
       - --proc-user=nobody
       - --proc-group=nogroup
-    mem_limit: "${COTURN_MEMORY_LIMIT:-512m}"
+    mem_limit: "${COTURN_MEMORY_LIMIT:-1024m}"
     pids_limit: 256
     ulimits:
       nofile:

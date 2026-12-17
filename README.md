@@ -308,6 +308,12 @@ sudo certbot renew --dry-run
 sudo cat /opt/torobyte-server/CREDENCIALES.txt
 ```
 
+### Optimizar red del VPS para máxima estabilidad de video (UDP 25 MB + TCP BBR)
+Aplica buffers UDP de 25 MB para Coturn y control de congestión **TCP BBR** (reduce el pixelado y pérdida de paquetes en conexiones por relay):
+```bash
+curl -fsSL https://raw.githubusercontent.com/torobyte/torobyte-remote-server/main/deploy/tune-network.sh | sudo bash
+```
+
 ### Problemas frecuentes
 - **Los clientes no conectan tras migrar de servidor:** verifica que `EXTERNAL_IP`, `INTERNAL_IP` y `COTURN_PUBLIC_HOST` en `/opt/torobyte-server/.env` correspondan a la IP del **nuevo** VPS, que el puerto `9099/tcp` esté abierto y que el certificado SSL en `/var/lib/crossdesk/certs/` coincida con tu dominio.
 - **Error `git pull` con cambios locales en `/opt/torobyte-server`:** si solo usas imágenes de GHCR, ejecuta directamente `sudo /opt/torobyte-server/actualizar.sh` (no requiere `git pull`). Si necesitas sincronizar el repo git descartando cambios locales: `cd /opt/torobyte-server && git fetch origin && git reset --hard origin/main` (tu archivo `.env` no se borra porque está en `.gitignore`).
