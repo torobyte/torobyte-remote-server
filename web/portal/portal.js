@@ -2392,6 +2392,94 @@
     await queueDiagCommand(item.cmdType, item.cmdArg || "", item);
   });
 
+  function parseMaintReport(output) {
+    const raw = String(output || "");
+    const m = raw.match(/TOROBYTE_MAINT_JSON:(\{[\s\S]*?\})(?:\r?\n|$)/);
+    if (!m) return null;
+    try {
+      const obj = JSON.parse(m[1]);
+      return obj && typeof obj === "object" ? obj : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function downloadMaintHtmlReport(rep) {
+    const freedTxt = rep.freed_mb >= 1024 ? `${(rep.freed_mb / 1024).toFixed(2)} GB` : `${rep.freed_mb || 0} MB`;
+    const stepsHtml = (rep.steps || []).map((s) =>
+      `<tr><td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${s.ok ? "✅" : "⚠️"} ${String(s.name || "").replace(/</g, "&lt;")}</td><td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;color:#0284c7;">${String(s.detail || "OK").replace(/</g, "&lt;")}</td></tr>`
+    ).join("");
+    const startupHtml = (rep.startup || []).length
+      ? (rep.startup || []).map((x) => `<span style="display:inline-block;padding:4px 10px;margin:3px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;font-size:12px;">${String(x).replace(/</g, "&lt;")}</span>`).join("")
+      : "<span style='color:#64748b;font-size:12px;'>Sin programas adicionales detectados en el inicio.</span>";
+    const nowStr = new Date().toLocaleString();
+    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte de Mantención — ${diagDeviceName}</title></head>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;color:#0f172a;padding:28px;">
+  <div style="max-width:740px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;box-shadow:0 12px 32px rgba(15,23,42,.08);">
+    <div style="background:linear-gradient(135deg,#071734,#0284c7);color:#fff;padding:22px 26px;">
+      <div style="font-size:12px;opacity:.85;text-transform:uppercase;letter-spacing:.08em;">Torobyte Remoto · Reporte Ejecutivo de Mantención</div>
+      <h1 style="margin:6px 0 4px;font-size:22px;">${String(diagDeviceName || "").replace(/</g, "&lt;")} (${String(rep.os || "").replace(/</g, "&lt;")})</h1>
+      <div style="font-size:12.5px;opacity:.9;">ID ${formatId(diagDeviceId)} · Fecha: ${nowStr}</div>
+    </div>
+    <div style="padding:22px 26px;">
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px;">
+        <div style="padding:14px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;"><div style="font-size:11px;color:#047857;font-weight:700;">ESPACIO LIBERADO</div><div style="font-size:22px;font-weight:800;color:#059669;margin-top:4px;">+${freedTxt}</div></div>
+        <div style="padding:14px;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd;"><div style="font-size:11px;color:#0369a1;font-weight:700;">DISCO LIBRE ACTUAL</div><div style="font-size:22px;font-weight:800;color:#0284c7;margin-top:4px;">${rep.free_gb || 0} GB</div><div style="font-size:11px;color:#64748b;">Uso total: ${rep.disk_pct || 0}%</div></div>
+        <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;"><div style="font-size:11px;color:#475569;font-weight:700;">TAREAS COMPLETADAS</div><div style="font-size:22px;font-weight:800;color:#0f172a;margin-top:4px;">${(rep.steps || []).filter((s) => s.ok).length} / ${(rep.steps || []).length}</div></div>
+      </div>
+      <h3 style="margin:0 0 8px;font-size:14px;">Detalle de optimizaciones ejecutadas</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:18px;">${stepsHtml}</table>
+      <h3 style="margin:0 0 8px;font-size:14px;">Programas detectados al inicio del sistema</h3>
+      <div>${startupHtml}</div>
+    </div>
+  </div>
+</body></html>`;
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `reporte-mantencion-${String(diagDeviceName || "equipo").replace(/[^a-zA-Z0-9_-]+/g, "_")}.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function renderMaintVisualCard(container, rep) {
+    if (!container || !rep) return;
+    const freedTxt = rep.freed_mb >= 1024 ? `${(rep.freed_mb / 1024).toFixed(2)} GB` : `${rep.freed_mb || 0} MB`;
+    const okCount = (rep.steps || []).filter((s) => s.ok).length;
+    const totalCount = (rep.steps || []).length;
+    const diskCls = (rep.disk_pct || 0) >= 85 ? "amber" : "blue";
+    const stepsHtml = (rep.steps || []).map((s) => `
+      <div class="maint-step-row">
+        <div class="maint-step-left">
+          <span class="maint-step-check">${s.ok ? "✓" : "!"}</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${String(s.name || "").replace(/</g, "&lt;")}</span>
+        </div>
+        <span class="maint-step-detail">${String(s.detail || "OK").replace(/</g, "&lt;")}</span>
+      </div>
+    `).join("");
+    const startupHtml = (rep.startup || []).length
+      ? `<div style="font-size:11px;font-weight:700;color:var(--muted);margin-top:2px;">Programas en el inicio del sistema (${rep.startup.length}):</div>
+         <div class="maint-startup-wrap">${rep.startup.map((x) => `<span class="maint-chip">${String(x).replace(/</g, "&lt;")}</span>`).join("")}</div>`
+      : "";
+    container.innerHTML = `
+      <div class="maint-report-card">
+        <div class="maint-kpi-grid">
+          <div class="maint-kpi green"><small>Espacio liberado</small><strong>+${freedTxt}</strong></div>
+          <div class="maint-kpi ${diskCls}"><small>Disco libre actual</small><strong>${rep.free_gb || 0} GB (${rep.disk_pct || 0}%)</strong></div>
+          <div class="maint-kpi"><small>Tareas completadas</small><strong>${okCount} / ${totalCount} OK</strong></div>
+        </div>
+        <div class="maint-steps-grid">${stepsHtml}</div>
+        ${startupHtml}
+        <div class="maint-rep-footer">
+          <span style="font-size:11.5px;color:var(--muted);">Mantención profunda completada en ${String(rep.os || "equipo").replace(/</g, "&lt;")}</span>
+          <button type="button" class="btn primary sm js-dl-maint-report">📄 Descargar reporte visual</button>
+        </div>
+      </div>
+    `;
+    container.querySelector(".js-dl-maint-report")?.addEventListener("click", () => downloadMaintHtmlReport(rep));
+  }
+
   function updateDiagProgressPanel(cmds) {
     const panel = $("diag-exec-progress");
     if (!panel || !activeDiagCmdId) return;
@@ -2402,6 +2490,7 @@
     const badge = $("diag-prog-badge");
     const sub = $("diag-prog-sub");
     const prev = $("diag-prog-preview");
+    const vis = $("diag-prog-visual");
     const copyBtn = $("diag-prog-copy");
     panel.classList.remove("hidden", "done", "fail");
     if (match.status === "pending") {
@@ -2417,8 +2506,14 @@
       if (fill) fill.style.width = "100%";
       if (badge) { badge.className = "diag-status-badge ok"; badge.textContent = `✓ Completado (${elapsed}s)`; }
       if (sub) sub.textContent = "Finalizado correctamente en el equipo remoto.";
-      if (prev) {
-        prev.textContent = (match.output || "(Sin salida de texto)").trim();
+      const rep = parseMaintReport(match.output);
+      if (rep && vis) {
+        renderMaintVisualCard(vis, rep);
+        vis.classList.remove("hidden");
+        if (prev) prev.classList.add("hidden");
+      } else if (prev) {
+        if (vis) vis.classList.add("hidden");
+        prev.textContent = (match.output || "(Sin salida de texto)").replace(/TOROBYTE_MAINT_JSON:[^\r\n]*/g, "").trim();
         prev.classList.remove("hidden");
       }
       copyBtn?.classList.remove("hidden");
@@ -2428,6 +2523,7 @@
       if (fill) fill.style.width = "100%";
       if (badge) { badge.className = "diag-status-badge err"; badge.textContent = `✕ Error (${elapsed}s)`; }
       if (sub) sub.textContent = "El comando devolvió un error en el equipo remoto.";
+      if (vis) vis.classList.add("hidden");
       if (prev) {
         prev.textContent = (match.output || "(Sin detalle del error)").trim();
         prev.classList.remove("hidden");
@@ -2459,6 +2555,11 @@
       const cmds = data.commands || [];
       updateDiagProgressPanel(cmds);
       // Populate visual process / ping cards from latest completed command outputs
+      const lastMaint = cmds.find((c) => c.command_type === "maint_full" && c.status === "completed" && c.output);
+      if (lastMaint && $("diag-v-storage")) {
+        const rep = parseMaintReport(lastMaint.output);
+        if (rep) renderMaintVisualCard($("diag-v-storage"), rep);
+      }
       const lastProc = cmds.find((c) => c.command_type === "diag_processes" && c.status === "completed" && c.output);
       if (lastProc && $("diag-v-processes")) {
         const lines = String(lastProc.output).split(/\r?\n/).filter((l) => l.trim()).slice(0, 8);
@@ -2562,6 +2663,7 @@
       if ($("diag-prog-sub")) $("diag-prog-sub").textContent = "Enviando orden al servidor...";
       if ($("diag-prog-fill")) $("diag-prog-fill").style.width = "18%";
       if ($("diag-prog-badge")) { $("diag-prog-badge").className = "diag-status-badge run"; $("diag-prog-badge").textContent = "⟳ Enviando…"; }
+      $("diag-prog-visual")?.classList.add("hidden");
       $("diag-prog-preview")?.classList.add("hidden");
       $("diag-prog-copy")?.classList.add("hidden");
     }
