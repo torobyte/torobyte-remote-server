@@ -159,6 +159,7 @@ class SignalNegotiation {
   };
   using DeliveryKey = std::pair<std::string, std::string>;  // transmission, guest ID
   std::map<DeliveryKey, Delivery> deliveries_;  // Application worker only.
+  std::unordered_map<std::string, std::string> ephemeral_call_pins_;
   uint64_t delivery_sequence_ = 0, receipts_ = 0, delivery_timeouts_ = 0, first_frames_ = 0;
   std::vector<int64_t> frame_times_ms_, receipt_times_ms_;
   std::set<websocketpp::connection_hdl, std::owner_less<websocketpp::connection_hdl>> receipt_hosts_;

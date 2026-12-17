@@ -341,6 +341,23 @@ bool SignalNegotiation::login_user(websocketpp::connection_hdl hdl,
     return false;
   }
 
+  // Ephemeral native WebRTC audio/video call room (CALLH-<room>@<pin>): no SQLite registration needed.
+  if (host_id.rfind("CALLH-", 0) == 0 && !password.empty()) {
+    if (!transmission_manager_->BindUserToWsHandle(host_id, hdl, "")) {
+      send_msg_(hdl, failure);
+      return false;
+    }
+    ephemeral_call_pins_[host_id] = password;
+    transmission_manager_->BindHostToTransmission(host_id, host_id);
+    LOG_INFO("Ephemeral WebRTC call host logged in: [{}]", host_id);
+    json message = {{"type", "login"}, {"user_id", host_id}, {"status", "success"}};
+    AddLoginCapabilities(hdl, j, message);
+    AddLoginIceConfig(message, j, host_id);
+    send_msg_(hdl, message);
+    if (on_login) on_login();
+    return true;
+  }
+
   const auto login_key = device_db_manager_->ReadLoginPublicKey(
       host_id.rfind("C-", 0) == 0 ? host_id.substr(2) : host_id);
   if (login_key && !login_key->empty()) {
@@ -634,6 +651,7 @@ bool SignalNegotiation::leave_transmission(websocketpp::connection_hdl hdl,
   }
 
   if (transmission_manager_->IsHostOfTransmission(user_id, transmission_id)) {
+    ephemeral_call_pins_.erase(transmission_id);
     transmission_manager_->ReleaseTransmission(transmission_id);
     LOG_INFO("Release transmission [{}] due to host leaves", transmission_id);
   } else if (!transmission_manager_->ReleaseGuestFromTransmission(
@@ -802,6 +820,36 @@ bool SignalNegotiation::join_transmission(websocketpp::connection_hdl hdl,
     // worker slot, or consume a failure budget for it.
     SetFailure(failure, "PASSWORD_REQUIRED", "Password required");
     send_msg_(hdl, failure);
+    return true;
+  }
+  if (transmission_id.rfind("CALLH-", 0) == 0) {
+    auto pit = ephemeral_call_pins_.find(transmission_id);
+    if (pit == ephemeral_call_pins_.end() || pit->second != password) {
+      SetFailure(failure, "AUTHENTICATION_FAILED", "Incorrect password");
+      send_msg_(hdl, failure);
+      return true;
+    }
+    std::string host_id =
+        transmission_manager_->GetHostIdOfTransmission(transmission_id);
+    websocketpp::connection_hdl host_hdl =
+        transmission_manager_->GetWsHandle(host_id);
+    if (host_id.empty() || host_hdl.expired()) {
+      SetFailure(failure, "REMOTE_UNAVAILABLE", "Remote unavailable");
+      send_msg_(hdl, failure);
+      return true;
+    }
+    if (!transmission_manager_->BindGuestToTransmission(user_id, transmission_id, hdl)) {
+      SetFailure(failure, "REMOTE_UNAVAILABLE", "Remote unavailable");
+      send_msg_(hdl, failure);
+      return true;
+    }
+    json message = {{"type", "user_join_transmission"},
+                    {"transmission_id", transmission_id},
+                    {"user_id", user_id},
+                    {"status", "success"}};
+    send_msg_(hdl, message);
+    send_msg_(host_hdl, message);
+    LOG_INFO("Ephemeral WebRTC call guest [{}] joined [{}]", user_id, transmission_id);
     return true;
   }
   AuthenticateDevice(
