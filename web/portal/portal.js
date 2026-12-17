@@ -2059,15 +2059,28 @@
     const indEl = $("diag-status-indicators");
     if (indEl) {
       const perfTxt = (cpuPct >= 85 || ramPct >= 88) ? "Alto" : "Normal";
-      const perfCol = (cpuPct >= 85 || ramPct >= 88) ? "#fbbf24" : "#34d399";
-      const diskCol = diskPct >= 90 ? "#f87171" : (diskPct >= 75 ? "#fbbf24" : "#38bdf8");
+      const perfCol = (cpuPct >= 85 || ramPct >= 88) ? "#f59e0b" : "#10b981";
+      const diskCol = diskPct >= 90 ? "#ef4444" : (diskPct >= 75 ? "#f59e0b" : "#0ea5e9");
       const healthTxt = diskPct >= 90 ? "Crítica" : ((ramPct >= 85 || diskPct >= 80) ? "Atención" : "Óptima");
-      const healthCol = diskPct >= 90 ? "#f87171" : ((ramPct >= 85 || diskPct >= 80) ? "#fbbf24" : "#34d399");
+      const healthCol = diskPct >= 90 ? "#ef4444" : ((ramPct >= 85 || diskPct >= 80) ? "#f59e0b" : "#10b981");
+      const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       indEl.innerHTML = `
-        <div class="dm-ind-tile"><small>Rendimiento</small><strong style="color:${perfCol};">${perfTxt}</strong></div>
-        <div class="dm-ind-tile"><small>Espacio en disco</small><strong style="color:${diskCol};">${diskPct}% usado</strong></div>
-        <div class="dm-ind-tile"><small>Salud del sistema</small><strong style="color:${healthCol};">${healthTxt}</strong></div>
-        <div class="dm-ind-tile"><small>Conexión</small><strong style="color:${online ? "#38bdf8" : "#f87171"};">${online ? "En línea" : "Offline"}</strong></div>
+        <div class="dm-ind-tile">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="${perfCol}" stroke-width="2" stroke-linecap="round"><path d="M22 12a10 10 0 1 0-17.32 6.84"/><path d="M12 12l4-3"/></svg>
+          <div><small>Rendimiento</small><strong style="color:${perfCol};">${perfTxt}</strong></div>
+        </div>
+        <div class="dm-ind-tile">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="${diskCol}" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+          <div><small>Espacio en disco</small><strong style="color:${diskCol};">${diskPct}% usado</strong></div>
+        </div>
+        <div class="dm-ind-tile">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="${healthCol}" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+          <div><small>Salud del sistema</small><strong style="color:${healthCol};">${healthTxt}</strong></div>
+        </div>
+        <div class="dm-ind-tile">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="${online ? "#38bdf8" : "#ef4444"}" stroke-width="2" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+          <div><small>Última conexión</small><strong style="color:${online ? "var(--dm-text)" : "#ef4444"};">${online ? ("Hoy, " + nowTime) : "Desconectado"}</strong></div>
+        </div>
       `;
     }
     const vStor = $("diag-v-storage");
@@ -2437,8 +2450,41 @@
   $("diag-expand-btn")?.addEventListener("click", () => {
     $("diag-modal-shell")?.classList.toggle("expanded");
   });
+  $("diag-quick-btn")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    $("diag-quick-menu")?.classList.toggle("hidden");
+  });
+  document.addEventListener("click", () => {
+    $("diag-quick-menu")?.classList.add("hidden");
+  });
+  $("diag-quick-maint")?.addEventListener("click", () => {
+    const item = (DIAG_NATIVE_CATALOG[diagDetectedOs] || DIAG_NATIVE_CATALOG.windows)[0].items[0];
+    confirmAndRunDiagAction(item);
+  });
+  $("diag-quick-update")?.addEventListener("click", () => {
+    confirmAndRunDiagAction({
+      icon: "⬆️", title: "Actualizar agente Torobyte", warn: true, engine: "Agente",
+      desc: "Descarga e instala silenciosamente la última versión disponible en este equipo.",
+      cmdType: "remote_update", cmdArg: "",
+    });
+  });
+  $("diag-quick-expand")?.addEventListener("click", () => {
+    $("diag-modal-shell")?.classList.toggle("expanded");
+  });
   $("diag-dl-report-btn")?.addEventListener("click", () => {
-    if (lastParsedMaintReport) downloadMaintHtmlReport(lastParsedMaintReport);
+    if (lastParsedMaintReport) {
+      downloadMaintHtmlReport(lastParsedMaintReport);
+      return;
+    }
+    const txt = $("diag-prog-preview")?.textContent || "";
+    if (!txt) return;
+    const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `diagnostico-${String(diagDeviceName || "equipo").replace(/[^a-zA-Z0-9_-]+/g, "_")}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   });
   document.querySelectorAll("[data-dm-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2447,7 +2493,13 @@
       $("form-diag-shell")?.classList.toggle("hidden", tab !== "shell");
       if (tab === "sysinfo") queueDiagCommand("diag_sysinfo", "", { icon: "💻", title: "Información del equipo" });
       if (tab === "processes") queueDiagCommand("diag_processes", "", { icon: "📊", title: "Top procesos (CPU / RAM)" });
-      if (tab === "net") queueDiagCommand("diag_net", "", { icon: "📡", title: "Diagnóstico Red / IPs" });
+      if (tab === "services") {
+        if (diagDetectedOs === "macos") {
+          queueDiagCommand("bash", "launchctl list | head -n 25", { icon: "⚙️", title: "Servicios activos (macOS)" });
+        } else {
+          queueDiagCommand("powershell", "Get-Service | Where-Object {$_.StartType -eq 'Automatic'} | Select-Object -First 20 Name,Status,DisplayName | Format-Table -AutoSize", { icon: "⚙️", title: "Servicios de Windows" });
+        }
+      }
     });
   });
 
@@ -2688,8 +2740,19 @@
             const hrow = document.createElement("div");
             hrow.className = "diag-hist-row";
             const badgeCls = c.status === "completed" ? "ok" : (c.status === "failed" ? "err" : "run");
-            const badgeTxt = c.status === "completed" ? "✓ Éxito" : (c.status === "failed" ? "✕ Error" : "⟳ En curso");
-            hrow.innerHTML = `<div><strong>${c.command_type}</strong><div style="font-size:11.5px;color:var(--muted);">por ${c.requested_by}${c.command_arg ? " · " + String(c.command_arg).slice(0, 60) : ""}</div></div><span class="diag-status-badge ${badgeCls}">${badgeTxt}</span>`;
+            const badgeTxt = c.status === "completed" ? "Completado" : (c.status === "failed" ? "Error" : "En curso");
+            const dotIco = c.status === "completed" ? "✓" : (c.status === "failed" ? "✕" : "⟳");
+            const niceNames = {
+              maint_full: "Mantención completa",
+              diag_sysinfo: "Información del equipo",
+              diag_processes: "Top procesos (CPU / RAM)",
+              diag_net: "Diagnóstico Red / IPs",
+              diag_ping: "Ping 8.8.8.8",
+              remote_update: "Actualizar agente",
+            };
+            const label = niceNames[c.command_type] || (c.command_arg ? String(c.command_arg).slice(0, 38) : c.command_type);
+            const tStr = c.created_at ? new Date(Number(c.created_at) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+            hrow.innerHTML = `<span class="diag-hist-dot ${badgeCls}">${dotIco}</span><strong>${String(label).replace(/</g, "&lt;")}</strong><span class="diag-status-badge ${badgeCls}">${badgeTxt}</span><span style="font-size:10.5px;color:var(--dm-muted);white-space:nowrap;">${tStr}</span>`;
             histEl.append(hrow);
           }
         }
