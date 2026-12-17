@@ -2220,6 +2220,20 @@
         category: "Sistema y Salud",
         items: [
           {
+            id: "mac_frozen", icon: "🧊", color: "#f43f5e",
+            title: "Programas en ejecución / congelados",
+            desc: "Detecta aplicaciones abiertas y congeladas en macOS (permite forzar cierre o reiniciar cada una).",
+            engine: "Zsh / Bash", cmdType: "bash",
+            cmdArg: "echo '=== PROGRAMAS EN EJECUCION (macOS) ==='; ps -axo pid,stat,pcpu,pmem,comm | awk 'NR==1{printf \"%-7s %-9s %-6s %-6s %s\\n\",\"PID\",\"ESTADO\",\"CPU%\",\"RAM%\",\"PROGRAMA\"; next} $5 ~ /\\.app\\/Contents\\/MacOS\\// || $2 ~ /[TUZ]/ || $3+0 >= 25.0 { n=$5; sub(/^.*\\//,\"\",n); st=($2 ~ /[TUZ]/ || $3+0 >= 95.0)?\"CONGELADO\":\"OK\"; printf \"%-7s %-9s %-6s %-6s %s\\n\",$1,st,$3,$4,n }' | head -n 22; python3 -c 'import subprocess,json; out=subprocess.check_output([\"ps\",\"-axo\",\"pid,stat,pcpu,pmem,comm\"],text=True).splitlines()[1:]; rows=[]; \nfor l in out:\n p=l.split(None,4)\n if len(p)<5: continue\n pid,st,cpu,mem,cmd=p\n is_app=(\".app/Contents/MacOS/\" in cmd)\n frozen=(\"T\" in st or \"U\" in st or \"Z\" in st or float(cpu)>=95.0)\n if not (is_app or frozen or float(cpu)>=20.0): continue\n name=cmd.rsplit(\"/\",1)[-1]\n app_path=cmd.split(\".app/\")[0]+\".app\" if \".app/\" in cmd else \"\"\n rows.append({\"pid\":int(pid),\"name\":name,\"title\":st,\"ram_mb\":round(float(mem),1),\"cpu\":round(float(cpu),1),\"responding\":not frozen,\"path\":app_path})\nrows.sort(key=lambda r:(r[\"responding\"],-r[\"cpu\"],-r[\"ram_mb\"]))\nprint(\"TOROBYTE_PROCS_JSON:\"+json.dumps(rows[:20],separators=(\",\",\":\")))' 2>/dev/null || true",
+          },
+          {
+            id: "mac_unfreeze", icon: "🔁", color: "#ef4444", warn: true,
+            title: "Destrabar programas congelados",
+            desc: "Fuerza el cierre y reinicia automáticamente cualquier aplicación congelada en macOS.",
+            engine: "Zsh / Bash", cmdType: "bash",
+            cmdArg: "HUNG=$(ps -axo pid,stat,comm | awk '$2 ~ /[TU]/ && $3 ~ /\\.app\\/Contents\\/MacOS\\// {print $1 \"|\" $3}'); if [ -z \"$HUNG\" ]; then echo '[OK] No se detectaron aplicaciones congeladas en macOS.'; else echo \"$HUNG\" | while IFS='|' read -r PID CMD; do NAME=$(basename \"$CMD\"); APP=$(echo \"$CMD\" | sed 's/\\.app\\/.*/.app/'); echo \"[!] Forzando cierre de $NAME (PID $PID)...\"; kill -9 \"$PID\" 2>/dev/null || true; sleep 1; if [ -d \"$APP\" ]; then open \"$APP\" 2>/dev/null && echo \"[OK] $NAME reiniciado correctamente.\"; else echo \"[OK] $NAME cerrado correctamente.\"; fi; done; fi",
+          },
+          {
             id: "mac_proc", icon: "📊", color: "#ec4899",
             title: "Top procesos (CPU / RAM)",
             desc: "Muestra los 15 procesos que más CPU y memoria están consumiendo en este momento.",
@@ -2313,6 +2327,20 @@
       {
         category: "Sistema y Salud",
         items: [
+          {
+            id: "win_frozen", icon: "🧊", color: "#f43f5e",
+            title: "Programas en ejecución / congelados",
+            desc: "Detecta aplicaciones abiertas y marca cuáles están congeladas (sin responder) para forzar cierre o reiniciarlas.",
+            engine: "PowerShell", cmdType: "powershell",
+            cmdArg: "$ps=Get-Process | Where-Object {$_.MainWindowHandle -ne 0 -or $_.WS -gt 80MB} | Sort-Object @{E={$_.Responding}},@{E={$_.WS};Descending=$true} | Select-Object -First 20; $rows=@(foreach($p in $ps){$ep='';try{$ep=$p.Path}catch{}; $t=if($p.MainWindowTitle){$p.MainWindowTitle.Substring(0,[Math]::Min(45,$p.MainWindowTitle.Length))}else{''}; [PSCustomObject]@{pid=$p.Id;name=$p.ProcessName;title=$t;ram_mb=[math]::Round($p.WS/1MB,1);responding=[bool]$p.Responding;path=$ep}}); $f=@($rows | Where-Object {-not $_.responding}).Count; Write-Output \"=== PROGRAMAS EN EJECUCION ($($rows.Count) listados | $f congelados) ===\"; $rows | Select-Object @{N='PID';E={$_.pid}},@{N='Programa';E={$_.name}},@{N='Estado';E={if($_.responding){'OK'}else{'CONGELADO'}}},@{N='RAM_MB';E={$_.ram_mb}},@{N='Ventana';E={$_.title}} | Format-Table -AutoSize; Write-Output ('TOROBYTE_PROCS_JSON:' + ($rows | ConvertTo-Json -Compress))",
+          },
+          {
+            id: "win_unfreeze", icon: "🔁", color: "#ef4444", warn: true,
+            title: "Destrabar programas congelados",
+            desc: "Encuentra todos los programas sin responder en Windows, fuerza su cierre y los vuelve a abrir automáticamente.",
+            engine: "PowerShell", cmdType: "powershell",
+            cmdArg: "$hung=@(Get-Process | Where-Object {$_.MainWindowHandle -ne 0 -and -not $_.Responding}); if($hung.Count -eq 0){Write-Output '[OK] No se detectaron programas congelados o sin responder.'}else{foreach($p in $hung){$exe='';try{$exe=$p.Path}catch{}; Write-Output \"[!] Forzando cierre de $($p.ProcessName) (PID $($p.Id))...\"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; if($exe -and (Test-Path $exe)){Start-Process -FilePath $exe -ErrorAction SilentlyContinue; Write-Output \"[OK] $($p.ProcessName) reiniciado correctamente.\"}else{Write-Output \"[OK] $($p.ProcessName) cerrado correctamente.\"}}}",
+          },
           {
             id: "win_proc", icon: "📊", color: "#ec4899",
             title: "Top procesos (CPU / RAM)",
@@ -2492,7 +2520,16 @@
       document.querySelectorAll("[data-dm-tab]").forEach((b) => b.classList.toggle("active", b === btn));
       $("form-diag-shell")?.classList.toggle("hidden", tab !== "shell");
       if (tab === "sysinfo") queueDiagCommand("diag_sysinfo", "", { icon: "💻", title: "Información del equipo" });
-      if (tab === "processes") queueDiagCommand("diag_processes", "", { icon: "📊", title: "Top procesos (CPU / RAM)" });
+      if (tab === "processes") {
+        const osKey = diagDetectedOs || "windows";
+        const cat = (DIAG_NATIVE_CATALOG[osKey] || DIAG_NATIVE_CATALOG.windows).find((c) => /Sistema/i.test(c.category));
+        const frozenCmd = cat?.items?.find((it) => it.id === "win_frozen" || it.id === "mac_frozen");
+        if (frozenCmd) {
+          queueDiagCommand(frozenCmd.cmdType, frozenCmd.cmdArg, { icon: frozenCmd.icon, title: frozenCmd.title });
+        } else {
+          queueDiagCommand("diag_processes", "", { icon: "📊", title: "Top procesos (CPU / RAM)" });
+        }
+      }
       if (tab === "services") {
         if (diagDetectedOs === "macos") {
           queueDiagCommand("bash", "launchctl list | head -n 25", { icon: "⚙️", title: "Servicios activos (macOS)" });
@@ -2707,10 +2744,84 @@
         const rep = parseMaintReport(lastMaint.output);
         if (rep) renderMaintVisualCard($("diag-v-storage"), rep);
       }
+      const lastProcJsonCmd = cmds.find((c) => c.status === "completed" && c.output && String(c.output).includes("TOROBYTE_PROCS_JSON:"));
       const lastProc = cmds.find((c) => c.command_type === "diag_processes" && c.status === "completed" && c.output);
-      if (lastProc && $("diag-v-processes")) {
-        const lines = String(lastProc.output).split(/\r?\n/).filter((l) => l.trim()).slice(0, 8);
-        $("diag-v-processes").innerHTML = `<pre style="margin:0;font-size:11px;white-space:pre-wrap;color:var(--text);">${lines.join("\n").replace(/</g, "&lt;")}</pre>`;
+      if ($("diag-v-processes")) {
+        let renderedProcs = false;
+        if (lastProcJsonCmd) {
+          const m = String(lastProcJsonCmd.output).match(/TOROBYTE_PROCS_JSON:(\[.*\]|\{.*\})/);
+          if (m) {
+            try {
+              const parsed = JSON.parse(m[1]);
+              const rows = Array.isArray(parsed) ? parsed : [parsed];
+              if (rows.length) {
+                const osKey = diagDetectedOs || "windows";
+                const frozenCnt = rows.filter((r) => r && r.responding === false).length;
+                const headHtml = `<div class="diag-proc-summary"><span>${rows.length} programas detectados</span><span class="diag-proc-badge ${frozenCnt ? "frozen" : "ok"}">${frozenCnt ? `⚠ ${frozenCnt} congelado(s)` : "✓ Todos respondiendo"}</span></div>`;
+                const listHtml = rows.map((r) => {
+                  const pid = Number(r.pid || 0);
+                  const name = String(r.name || "proceso").replace(/</g, "&lt;");
+                  const title = String(r.title || "").replace(/</g, "&lt;");
+                  const ram = r.ram_mb != null ? `${r.ram_mb} ${osKey === "macos" ? "% RAM" : "MB"}` : "";
+                  const frozen = r.responding === false;
+                  const pathEnc = encodeURIComponent(String(r.path || ""));
+                  const nameEnc = encodeURIComponent(String(r.name || ""));
+                  return `<div class="diag-proc-row ${frozen ? "is-frozen" : ""}">
+                    <div class="diag-proc-main">
+                      <div class="diag-proc-name"><span class="diag-proc-badge ${frozen ? "frozen" : "ok"}">${frozen ? "⚠ CONGELADO" : "OK"}</span><strong>${name}</strong><span class="diag-proc-pid">PID ${pid}${ram ? ` · ${ram}` : ""}</span></div>
+                      ${title ? `<div class="diag-proc-title">${title}</div>` : ""}
+                    </div>
+                    <div class="diag-proc-actions">
+                      <button type="button" class="diag-proc-btn restart" data-proc-action="restart" data-pid="${pid}" data-name="${nameEnc}" data-path="${pathEnc}" title="Forzar cierre y volver a abrir">↻ Reiniciar</button>
+                      <button type="button" class="diag-proc-btn kill" data-proc-action="kill" data-pid="${pid}" data-name="${nameEnc}" title="Forzar cierre del proceso">✕ Cerrar</button>
+                    </div>
+                  </div>`;
+                }).join("");
+                $("diag-v-processes").innerHTML = `${headHtml}<div class="diag-proc-list">${listHtml}</div>`;
+                $("diag-v-processes").querySelectorAll("button[data-proc-action]").forEach((btn) => {
+                  btn.addEventListener("click", () => {
+                    const act = btn.getAttribute("data-proc-action");
+                    const pid = Number(btn.getAttribute("data-pid") || 0);
+                    const pName = decodeURIComponent(btn.getAttribute("data-name") || "proceso");
+                    const pPath = decodeURIComponent(btn.getAttribute("data-path") || "");
+                    if (!pid) return;
+                    const isWin = (diagDetectedOs || "windows") === "windows";
+                    const escWin = pPath.replace(/'/g, "''");
+                    const escSh = pPath.replace(/'/g, "'\\''");
+                    if (act === "kill") {
+                      openDiagConfirm({
+                        icon: "✕", color: "#ef4444", warn: true,
+                        title: `Forzar cierre: ${pName} (PID ${pid})`,
+                        desc: `Se terminará inmediatamente el proceso ${pName} (PID ${pid}) en el equipo remoto.`,
+                        engine: isWin ? "PowerShell" : "Zsh / Bash",
+                        cmdType: isWin ? "powershell" : "bash",
+                        cmdArg: isWin
+                          ? `Stop-Process -Id ${pid} -Force; Write-Output '[OK] Proceso ${pName.replace(/'/g, "")} (PID ${pid}) cerrado.'`
+                          : `kill -9 ${pid} && echo '[OK] Proceso ${pName.replace(/'/g, "")} (PID ${pid}) cerrado.'`,
+                      });
+                    } else {
+                      openDiagConfirm({
+                        icon: "↻", color: "#0ea5e9", warn: true,
+                        title: `Reiniciar programa: ${pName}`,
+                        desc: `Se forzará el cierre de ${pName} (PID ${pid}) y se volverá a abrir automáticamente.`,
+                        engine: isWin ? "PowerShell" : "Zsh / Bash",
+                        cmdType: isWin ? "powershell" : "bash",
+                        cmdArg: isWin
+                          ? `Stop-Process -Id ${pid} -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; ${escWin ? `Start-Process -FilePath '${escWin}';` : ""} Write-Output '[OK] ${pName.replace(/'/g, "")} reiniciado correctamente.'`
+                          : `kill -9 ${pid} 2>/dev/null || true; sleep 1; ${escSh ? `open '${escSh}' && ` : ""}echo '[OK] ${pName.replace(/'/g, "")} reiniciado correctamente.'`,
+                      });
+                    }
+                  });
+                });
+                renderedProcs = true;
+              }
+            } catch (_) {}
+          }
+        }
+        if (!renderedProcs && lastProc) {
+          const lines = String(lastProc.output).split(/\r?\n/).filter((l) => l.trim()).slice(0, 12);
+          $("diag-v-processes").innerHTML = `<pre style="margin:0;font-size:11px;white-space:pre-wrap;color:var(--text);">${lines.join("\n").replace(/</g, "&lt;")}</pre>`;
+        }
       }
       const lastPing = cmds.find((c) => c.command_type === "diag_ping" && c.status === "completed" && c.output);
       if (lastPing && $("diag-v-network")) {

@@ -2870,3 +2870,111 @@ html[data-theme="dark"] .tb-list-table tbody tr:hover {
   .dm-workspace, .dm-bottom-row { grid-template-columns: 1fr; }
   .dm-ind-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* === Interactive Running & Frozen Programs Inspector === */
+.diag-proc-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 8px;
+  border-bottom: 1px solid var(--dm-border, var(--border));
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--dm-muted, var(--muted));
+}
+.diag-proc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  max-height: 310px;
+  overflow-y: auto;
+  min-width: 0;
+}
+.diag-proc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--dm-card-alt, var(--surface-soft));
+  border: 1px solid var(--dm-border, var(--border));
+  min-width: 0;
+  box-sizing: border-box;
+}
+.diag-proc-row.is-frozen {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.08);
+}
+.diag-proc-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.diag-proc-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--dm-text, var(--text));
+}
+.diag-proc-pid {
+  font-size: 10.5px;
+  color: var(--dm-muted, var(--muted));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.diag-proc-title {
+  font-size: 10.5px;
+  color: var(--dm-muted, var(--muted));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.diag-proc-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.diag-proc-badge.ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
+.diag-proc-badge.frozen {
+  background: rgba(239, 68, 68, 0.18);
+  color: #ef4444;
+}
+.diag-proc-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.diag-proc-btn {
+  border: 1px solid var(--dm-border, var(--border));
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  background: var(--dm-card, var(--surface));
+  color: var(--dm-text, var(--text));
+  transition: background 0.15s, border-color 0.15s;
+}
+.diag-proc-btn.restart:hover {
+  border-color: #0ea5e9;
+  color: #0ea5e9;
+  background: rgba(14, 165, 233, 0.12);
+}
+.diag-proc-btn.kill:hover {
+  border-color: #ef4444;
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+}
