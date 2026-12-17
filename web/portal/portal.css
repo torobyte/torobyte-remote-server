@@ -2241,3 +2241,266 @@ html[data-theme="dark"] .tb-list-table tbody tr:hover {
   color: #ffffff !important;
   transform: scale(1.015);
 }
+
+/* === Pro Visual Diagnostics Center (OS-Aware Cards, Progress Bar & Confirm Modal) === */
+.diag-os-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(14, 165, 233, 0.14);
+  color: #0284c7;
+  border: 1px solid rgba(14, 165, 233, 0.35);
+}
+.diag-os-pill.macos {
+  background: rgba(139, 92, 246, 0.14);
+  color: #7c3aed;
+  border-color: rgba(139, 92, 246, 0.35);
+}
+.diag-os-pill.linux {
+  background: rgba(245, 158, 11, 0.14);
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.diag-health-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.12), rgba(245, 158, 11, 0.10));
+  border: 1px solid rgba(220, 38, 38, 0.38);
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.diag-health-banner strong { font-size: 12.5px; color: #dc2626; }
+.diag-health-banner span { font-size: 12px; color: var(--text); }
+.diag-progress-panel {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(59, 130, 246, 0.04));
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.diag-progress-panel.done {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(16, 185, 129, 0.02));
+}
+.diag-progress-panel.fail {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.08), rgba(239, 68, 68, 0.02));
+}
+.diag-prog-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.diag-prog-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.diag-prog-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  background: rgba(14, 165, 233, 0.16);
+  flex-shrink: 0;
+}
+.diag-prog-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.diag-prog-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.diag-prog-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+.diag-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0284c7, #38bdf8, #0ea5e9);
+  transition: width 0.35s ease;
+}
+.diag-progress-panel.done .diag-prog-fill {
+  background: linear-gradient(90deg, #059669, #10b981);
+}
+.diag-progress-panel.fail .diag-prog-fill {
+  background: linear-gradient(90deg, #dc2626, #ef4444);
+}
+.diag-prog-preview {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  max-height: 150px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.diag-native-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.diag-cat-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.diag-cat-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.diag-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 10px;
+}
+.diag-action-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft, var(--surface));
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  cursor: pointer;
+}
+.diag-action-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(14, 165, 233, 0.55);
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.10);
+}
+.diag-action-card.featured {
+  border-color: rgba(14, 165, 233, 0.45);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.10), rgba(59, 130, 246, 0.04));
+}
+.diag-ac-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.diag-ac-body {
+  flex: 1;
+  min-width: 0;
+}
+.diag-ac-body strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.diag-ac-body small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.3;
+  margin-top: 2px;
+}
+.diag-engine-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(14, 165, 233, 0.14);
+  color: #0284c7;
+}
+.diag-confirm-modal {
+  max-width: 440px;
+  width: 92vw;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.diag-confirm-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.diag-confirm-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  background: rgba(14, 165, 233, 0.14);
+  flex-shrink: 0;
+}
+.diag-confirm-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--surface-soft, rgba(148, 163, 184, 0.08));
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.diag-confirm-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.diag-safety-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+.diag-safety-pill.warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #d97706;
+}
+.diag-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -955,28 +955,50 @@
 
       <div id="diag-metrics" class="diag-kpi-row"></div>
 
-      <div id="diag-actions-bar" class="diag-action-strip">
-        <button type="button" class="btn diag-btn-navy sm" data-diag-cmd="remote_update">⬆ Actualizar agente</button>
-        <button type="button" class="btn sm" data-diag-cmd="diag_sysinfo">ⓘ Info sistema</button>
-        <button type="button" class="btn sm" data-diag-cmd="diag_net">🌐 Red / IPs</button>
-        <button type="button" class="btn primary sm" data-diag-cmd="maint_full" title="Limpieza de temporales, DNS, cachés y chequeo de disco (Windows y macOS)">🔧 Mantención completa (1 clic)</button>
-        <button type="button" class="btn sm" data-diag-cmd="diag_processes">📊 Top procesos</button>
-        <button type="button" class="btn sm" data-diag-cmd="diag_ping" data-diag-arg="8.8.8.8">📶 Ping 8.8.8.8</button>
+      <!-- Smart Health Alert Banner (auto-shown when Disk/RAM/CPU >= 85%) -->
+      <div id="diag-health-banner" class="diag-health-banner hidden"></div>
+
+      <!-- Live Execution Progress Bar -->
+      <div id="diag-exec-progress" class="diag-progress-panel hidden">
+        <div class="diag-prog-top">
+          <div class="diag-prog-title-wrap">
+            <span id="diag-prog-icon" class="diag-prog-ico">⚡</span>
+            <div>
+              <strong id="diag-prog-label">Ejecutando acción remota...</strong>
+              <div id="diag-prog-sub" class="diag-prog-sub">Enviando orden al equipo...</div>
+            </div>
+          </div>
+          <div class="diag-prog-right">
+            <span id="diag-prog-badge" class="diag-status-badge run">⟳ En curso</span>
+            <button id="diag-prog-copy" type="button" class="btn sm hidden">Copiar salida</button>
+          </div>
+        </div>
+        <div class="diag-prog-track"><div id="diag-prog-fill" class="diag-prog-fill" style="width:25%"></div></div>
+        <pre id="diag-prog-preview" class="diag-prog-preview hidden"></pre>
       </div>
 
       <div class="diag-tabs-bar">
-        <strong class="diag-center-label">Centro de diagnóstico</strong>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong class="diag-center-label">Centro de diagnóstico</strong>
+          <span id="diag-os-pill" class="diag-os-pill">Detectando SO…</span>
+        </div>
         <div class="diag-tab-pills">
-          <button type="button" class="diag-tab active" data-diag-tab="visual">Resultados visuales</button>
-          <button type="button" class="diag-tab" data-diag-tab="scripts">Scripts</button>
-          <button type="button" class="diag-tab" data-diag-tab="history">Historial de acciones</button>
+          <button type="button" class="diag-tab active" data-diag-tab="actions">Acciones rápidas</button>
+          <button type="button" class="diag-tab" data-diag-tab="visual">Resumen visual</button>
+          <button type="button" class="diag-tab" data-diag-tab="scripts">Mis scripts</button>
+          <button type="button" class="diag-tab" data-diag-tab="history">Historial</button>
         </div>
       </div>
 
       <div id="diag-alert" class="alert hidden"></div>
 
+      <!-- Tab 0 (Default): OS-Aware Categorized Action Cards -->
+      <div id="diag-tab-actions" class="diag-tab-pane">
+        <div id="diag-native-grid" class="diag-native-categories"></div>
+      </div>
+
       <!-- Tab 1: Visual Executive Summary -->
-      <div id="diag-tab-visual" class="diag-tab-pane">
+      <div id="diag-tab-visual" class="diag-tab-pane hidden">
         <div class="diag-visual-grid">
           <div class="diag-vcard">
             <h4>Almacenamiento y limpieza</h4>
@@ -993,11 +1015,11 @@
         </div>
       </div>
 
-      <!-- Tab 2: 1-Click Script Library -->
+      <!-- Tab 2: Custom Saved Script Library -->
       <div id="diag-tab-scripts" class="diag-tab-pane hidden">
         <div class="diag-vcard">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
-            <strong style="font-size:13px;">Biblioteca de scripts en 1 clic</strong>
+            <strong style="font-size:13px;">Biblioteca de scripts personalizados</strong>
             <button id="btn-toggle-new-script" type="button" class="btn sm">+ Nuevo script</button>
           </div>
           <div id="diag-scripts-grid" class="diag-scripts-cards"></div>
@@ -1005,9 +1027,9 @@
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <input id="ns-name" required maxlength="100" placeholder="Nombre (ej: Reiniciar SQL Server)" style="flex:2;min-width:160px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
               <select id="ns-type" style="flex:1;min-width:110px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
-                <option value="powershell">PowerShell</option>
+                <option value="powershell">PowerShell (Windows)</option>
                 <option value="shell">CMD / Shell</option>
-                <option value="bash">Bash (macOS/Linux)</option>
+                <option value="bash">Zsh / Bash (macOS/Linux)</option>
               </select>
             </div>
             <input id="ns-cmd" required maxlength="3000" placeholder="Comando a ejecutar..." style="padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px;font-family:monospace;font-size:12px;">
@@ -1041,6 +1063,28 @@
           </form>
           <div id="diag-cmd-list" class="diag-cmd-list"></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Pro Confirmation Popup before executing remote diagnostic action -->
+  <div id="modal-diag-confirm" class="modal-backdrop hidden" style="z-index:1200;">
+    <div class="modal diag-confirm-modal">
+      <div class="diag-confirm-head">
+        <div id="dc-icon" class="diag-confirm-icon">⚡</div>
+        <div style="flex:1;min-width:0;">
+          <h3 id="dc-title" style="margin:0;font-size:16px;">Confirmar ejecución remota</h3>
+          <div id="dc-target" style="font-size:12px;color:var(--muted);margin-top:2px;">Equipo remoto</div>
+        </div>
+      </div>
+      <p id="dc-desc" class="diag-confirm-desc"></p>
+      <div class="diag-confirm-meta">
+        <span id="dc-engine" class="diag-engine-pill">bash</span>
+        <span id="dc-safety" class="diag-safety-pill safe">Ejecución en segundo plano</span>
+      </div>
+      <div class="diag-confirm-actions">
+        <button id="dc-cancel" type="button" class="btn sm">Cancelar</button>
+        <button id="dc-ok" type="button" class="btn primary sm">✓ Sí, ejecutar ahora</button>
       </div>
     </div>
   </div>
