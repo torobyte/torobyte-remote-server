@@ -2716,7 +2716,10 @@
     if (cachedDev) renderDiagKpisAndVisuals(cachedDev.telemetry || null, Boolean(cachedDev.online));
     const isViewer = session?.user?.role === "viewer";
     $("diag-actions-bar")?.classList.toggle("hidden", isViewer);
-    $("form-diag-shell")?.classList.toggle("hidden", isViewer);
+    $("form-diag-shell")?.classList.add("hidden");
+    document.querySelectorAll("[data-dm-tab]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-dm-tab") === "console");
+    });
     activeDiagCmdId = 0;
     $("diag-exec-progress")?.classList.add("hidden");
     diagDetectedOs = "";
