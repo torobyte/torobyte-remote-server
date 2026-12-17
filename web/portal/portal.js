@@ -2024,12 +2024,52 @@
     const upH = Math.floor((tel.uptime_seconds || 0) / 3600);
     const upM = Math.floor(((tel.uptime_seconds || 0) % 3600) / 60);
     metricsEl.innerHTML = `
-      <div class="dmet"><div class="dmet-head">${SVG.cpu}<small>CPU</small></div><strong>${cpuPct}%</strong><div class="dbar"><span style="width:${cpuPct}%"></span></div></div>
-      <div class="dmet"><div class="dmet-head">${SVG.ram}<small>RAM</small></div><strong>${(tel.ram_used_mb / 1024).toFixed(1)} / ${(tel.ram_total_mb / 1024).toFixed(1)} GB (${ramPct}%)</strong><div class="dbar"><span style="width:${ramPct}%"></span></div></div>
-      <div class="dmet"><div class="dmet-head">${SVG.disk}<small>Disco</small></div><strong>${Number(tel.disk_used_gb || 0).toFixed(0)} / ${Number(tel.disk_total_gb || 0).toFixed(0)} GB (${diskPct}%)</strong><div class="dbar"><span style="width:${diskPct}%"></span></div></div>
-      <div class="dmet"><div class="dmet-head">${osIconFor(tel.os_name)}<small>Sistema / Agente</small></div><strong>${tel.os_name || "—"} ${tel.os_version || ""}</strong><div class="dmet-sub">App v${String(tel.app_version || "—").replace(/^v+/i, "")} · Uptime ${upH}h ${upM}m</div></div>
-      <div class="dmet"><div class="dmet-head"><small>Usuario / Host</small></div><strong>${tel.hostname || "—"}</strong><div class="dmet-sub">${tel.logged_user || "—"} · IP ${tel.ip_local || "—"}</div></div>
+      <div class="dm-kpi-box">
+        <small>${SVG.cpu}<span>CPU</span></small>
+        <strong>${cpuPct}%</strong>
+        <div class="dm-kpi-bar"><span style="width:${Math.max(3, cpuPct)}%;background:${cpuPct >= 85 ? "#ef4444" : "#0ea5e9"};"></span></div>
+      </div>
+      <div class="dm-kpi-box">
+        <small>${SVG.ram}<span>RAM</span></small>
+        <strong>${(tel.ram_used_mb / 1024).toFixed(1)} / ${(tel.ram_total_mb / 1024).toFixed(1)} GB (${ramPct}%)</strong>
+        <div class="dm-kpi-bar"><span style="width:${Math.max(3, ramPct)}%;background:${ramPct >= 85 ? "#f59e0b" : "#8b5cf6"};"></span></div>
+      </div>
+      <div class="dm-kpi-box">
+        <small>${SVG.disk}<span>Disco</span></small>
+        <strong>${Number(tel.disk_used_gb || 0).toFixed(0)} / ${Number(tel.disk_total_gb || 0).toFixed(0)} GB (${diskPct}%)</strong>
+        <div class="dm-kpi-bar"><span style="width:${Math.max(3, diskPct)}%;background:${diskPct >= 90 ? "#ef4444" : (diskPct >= 75 ? "#f59e0b" : "#0ea5e9")};"></span></div>
+      </div>
     `;
+    const osLine = $("diag-os-line");
+    if (osLine) osLine.textContent = `${tel.os_name || "Sistema"} ${tel.os_version || ""} · App v${String(tel.app_version || "—").replace(/^v+/i, "")}`;
+    const onlinePill = $("diag-online-pill");
+    if (onlinePill) {
+      onlinePill.className = "dm-online-pill" + (online ? "" : " off");
+      onlinePill.textContent = online ? "● En línea" : "● Desconectado";
+    }
+    const userMeta = $("diag-user-meta");
+    if (userMeta) {
+      const osKindLbl = detectDiagOsKind(tel.os_name) === "macos" ? "macOS" : (detectDiagOsKind(tel.os_name) === "linux" ? "Linux" : "Windows");
+      userMeta.innerHTML = `
+        <div>IP: <strong>${tel.ip_local || "—"}</strong></div>
+        <div>Usuario: <strong>${tel.logged_user || "—"}</strong></div>
+        <div style="color:#38bdf8;font-weight:700;">Agente: ${osKindLbl}</div>
+      `;
+    }
+    const indEl = $("diag-status-indicators");
+    if (indEl) {
+      const perfTxt = (cpuPct >= 85 || ramPct >= 88) ? "Alto" : "Normal";
+      const perfCol = (cpuPct >= 85 || ramPct >= 88) ? "#fbbf24" : "#34d399";
+      const diskCol = diskPct >= 90 ? "#f87171" : (diskPct >= 75 ? "#fbbf24" : "#38bdf8");
+      const healthTxt = diskPct >= 90 ? "Crítica" : ((ramPct >= 85 || diskPct >= 80) ? "Atención" : "Óptima");
+      const healthCol = diskPct >= 90 ? "#f87171" : ((ramPct >= 85 || diskPct >= 80) ? "#fbbf24" : "#34d399");
+      indEl.innerHTML = `
+        <div class="dm-ind-tile"><small>Rendimiento</small><strong style="color:${perfCol};">${perfTxt}</strong></div>
+        <div class="dm-ind-tile"><small>Espacio en disco</small><strong style="color:${diskCol};">${diskPct}% usado</strong></div>
+        <div class="dm-ind-tile"><small>Salud del sistema</small><strong style="color:${healthCol};">${healthTxt}</strong></div>
+        <div class="dm-ind-tile"><small>Conexión</small><strong style="color:${online ? "#38bdf8" : "#f87171"};">${online ? "En línea" : "Offline"}</strong></div>
+      `;
+    }
     const vStor = $("diag-v-storage");
     if (vStor) {
       vStor.innerHTML = `
@@ -2328,38 +2368,88 @@
     ],
   };
 
+  let diagActiveCategory = "Mantenimiento";
+  let diagSearchText = "";
+  let lastParsedMaintReport = null;
+
   function renderDiagNativeActions(osKind) {
     const host = $("diag-native-grid");
+    const customWrap = $("diag-custom-scripts-wrap");
     if (!host) return;
     host.replaceChildren();
+    if (customWrap) {
+      customWrap.classList.toggle("hidden", diagActiveCategory !== "Personalizado" && !diagSearchText);
+    }
     const groups = DIAG_NATIVE_CATALOG[osKind] || DIAG_NATIVE_CATALOG.windows;
+    const allItems = [];
     for (const g of groups) {
-      const block = document.createElement("div");
-      block.className = "diag-cat-block";
-      const heading = document.createElement("div");
-      heading.className = "diag-cat-title";
-      heading.textContent = g.category;
-      const grid = document.createElement("div");
-      grid.className = "diag-cards-grid";
       for (const item of g.items) {
-        const card = document.createElement("div");
-        card.className = "diag-action-card" + (item.featured ? " featured" : "");
-        card.innerHTML = `
-          <div class="diag-ac-ico" style="background:${item.color}1f;color:${item.color};">${item.icon}</div>
-          <div class="diag-ac-body">
-            <strong>${item.title}</strong>
-            <small>${item.desc}</small>
-            <div style="margin-top:5px;"><span class="diag-engine-pill">${item.engine}</span></div>
-          </div>
-          <button type="button" class="btn ${item.featured ? "primary" : ""} sm">Ejecutar</button>
-        `;
-        card.addEventListener("click", () => confirmAndRunDiagAction(item));
-        grid.append(card);
+        allItems.push({ ...item, catGroup: g.category });
       }
-      block.append(heading, grid);
-      host.append(block);
+    }
+    const q = diagSearchText.trim().toLowerCase();
+    const matchCategory = (item) => {
+      if (q) {
+        return `${item.title} ${item.desc} ${item.catGroup} ${item.engine}`.toLowerCase().includes(q);
+      }
+      if (diagActiveCategory === "Mantenimiento") return true;
+      if (diagActiveCategory === "Personalizado") return false;
+      const g = `${item.catGroup} ${item.title} ${item.desc}`.toLowerCase();
+      if (diagActiveCategory === "Sistema") return g.includes("sistema") || g.includes("procesos") || g.includes("hardware") || g.includes("finder") || g.includes("explorador") || g.includes("servicios");
+      if (diagActiveCategory === "Red") return g.includes("red") || g.includes("dns") || g.includes("ping") || g.includes("wi-fi") || g.includes("ip");
+      if (diagActiveCategory === "Impresión") return g.includes("impres") || g.includes("spooler") || g.includes("cups");
+      if (diagActiveCategory === "Disco") return g.includes("disco") || g.includes("carpeta") || g.includes("espacio") || g.includes("smart");
+      if (diagActiveCategory === "Seguridad") return g.includes("salud") || g.includes("dism") || g.includes("errores") || g.includes("actualizar");
+      return true;
+    };
+    const filtered = allItems.filter(matchCategory);
+    if (!filtered.length && diagActiveCategory !== "Personalizado") {
+      host.innerHTML = `<div style="font-size:11.5px;color:#64748b;padding:8px;">No se encontraron comandos para este filtro.</div>`;
+      return;
+    }
+    for (const item of filtered) {
+      const card = document.createElement("div");
+      card.className = "dm-cmd-card";
+      card.innerHTML = `
+        <div class="dm-cmd-ico" style="background:${item.color}24;color:${item.color};">${item.icon}</div>
+        <div class="dm-cmd-body">
+          <strong>${item.title}</strong>
+          <small>${item.desc}</small>
+        </div>
+        <button type="button" class="btn primary sm">▶ Ejecutar</button>
+      `;
+      card.addEventListener("click", () => confirmAndRunDiagAction(item));
+      host.append(card);
     }
   }
+
+  document.querySelectorAll("[data-diag-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      diagActiveCategory = btn.getAttribute("data-diag-cat") || "Mantenimiento";
+      document.querySelectorAll("[data-diag-cat]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderDiagNativeActions(diagDetectedOs || "windows");
+    });
+  });
+  $("diag-cmd-search")?.addEventListener("input", (e) => {
+    diagSearchText = String(e.target.value || "");
+    renderDiagNativeActions(diagDetectedOs || "windows");
+  });
+  $("diag-expand-btn")?.addEventListener("click", () => {
+    $("diag-modal-shell")?.classList.toggle("expanded");
+  });
+  $("diag-dl-report-btn")?.addEventListener("click", () => {
+    if (lastParsedMaintReport) downloadMaintHtmlReport(lastParsedMaintReport);
+  });
+  document.querySelectorAll("[data-dm-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.getAttribute("data-dm-tab");
+      document.querySelectorAll("[data-dm-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+      $("form-diag-shell")?.classList.toggle("hidden", tab !== "shell");
+      if (tab === "sysinfo") queueDiagCommand("diag_sysinfo", "", { icon: "💻", title: "Información del equipo" });
+      if (tab === "processes") queueDiagCommand("diag_processes", "", { icon: "📊", title: "Top procesos (CPU / RAM)" });
+      if (tab === "net") queueDiagCommand("diag_net", "", { icon: "📡", title: "Diagnóstico Red / IPs" });
+    });
+  });
 
   function confirmAndRunDiagAction(item) {
     if (!item || !diagDeviceId) return;
@@ -2508,9 +2598,14 @@
       if (sub) sub.textContent = "Finalizado correctamente en el equipo remoto.";
       const rep = parseMaintReport(match.output);
       if (rep && vis) {
+        lastParsedMaintReport = rep;
+        $("diag-dl-report-btn")?.classList.remove("hidden");
         renderMaintVisualCard(vis, rep);
         vis.classList.remove("hidden");
-        if (prev) prev.classList.add("hidden");
+        if (prev) {
+          prev.textContent = (match.output || "").replace(/TOROBYTE_MAINT_JSON:[^\r\n]*/g, "").trim();
+          prev.classList.remove("hidden");
+        }
       } else if (prev) {
         if (vis) vis.classList.add("hidden");
         prev.textContent = (match.output || "(Sin salida de texto)").replace(/TOROBYTE_MAINT_JSON:[^\r\n]*/g, "").trim();
