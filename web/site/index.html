@@ -525,7 +525,57 @@
       margin-bottom: 12px;
       flex-wrap: wrap;
     }
-    .dp-title { font-size: 13.5px; font-weight: 800; color: #f8fafc; }
+    .theme-btn svg {
+      width: 18px;
+      height: 18px;
+      display: block;
+    }
+    .trust-ico svg {
+      width: 20px;
+      height: 20px;
+      display: block;
+    }
+    .feat-ico svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+    .dp-ico {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: rgba(14, 165, 233, 0.14);
+      color: #38bdf8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .dp-ico svg {
+      width: 15px;
+      height: 15px;
+      display: block;
+    }
+    .dp-cmd-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .dp-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .dp-title svg {
+      width: 16px;
+      height: 16px;
+      color: #38bdf8;
+      flex-shrink: 0;
+    }
     .dp-online {
       font-size: 11px;
       font-weight: 700;
@@ -857,10 +907,11 @@
         <a href="#diagnostico">Diagnóstico</a>
         <a href="#seguridad">Seguridad</a>
         <a href="#descargas">Descargas</a>
-        <a href="/sr">Soporte Rápido</a>
       </div>
       <div class="nav-actions">
-        <button id="theme-toggle" class="theme-btn" type="button" title="Cambiar tema claro / oscuro" aria-label="Cambiar tema">🌙</button>
+        <button id="theme-toggle" class="theme-btn" type="button" title="Cambiar tema claro / oscuro" aria-label="Cambiar tema">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
         <a class="btn primary" href="/portal">Portal Técnicos</a>
       </div>
     </nav>
@@ -885,7 +936,6 @@
               <span id="auto-download-label">Detectando tu sistema…</span>
             </a>
             <a class="btn lg" href="/portal">Abrir Portal Técnicos</a>
-            <a class="btn lg" href="/sr">Soporte Rápido</a>
           </div>
           <div id="detected-note" class="detected-note"></div>
         </div>
@@ -901,28 +951,36 @@
 
       <div class="trust-strip">
         <div class="trust-card">
-          <div class="trust-ico">🔒</div>
+          <div class="trust-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
           <div>
             <strong>Cifrado E2EE (DTLS-SRTP)</strong>
             <span>Sesiones, audio y archivos cifrados</span>
           </div>
         </div>
         <div class="trust-card">
-          <div class="trust-ico">🩺</div>
+          <div class="trust-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
           <div>
             <strong>Diagnóstico silencioso</strong>
             <span>Mantención sin interrumpir al usuario</span>
           </div>
         </div>
         <div class="trust-card">
-          <div class="trust-ico">🖥️</div>
+          <div class="trust-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
           <div>
             <strong>Multi-monitor y Alta Calidad</strong>
             <span>Windows, macOS Silicon/Intel y Android</span>
           </div>
         </div>
         <div class="trust-card">
-          <div class="trust-ico">🏢</div>
+          <div class="trust-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          </div>
           <div>
             <strong>Marca Blanca y 100% Propio</strong>
             <span>Tu dominio, tu logo y tus datos</span>
@@ -942,7 +1000,9 @@
 
         <div class="features-grid">
           <article class="feat-card">
-            <div class="feat-ico blue">🖥️</div>
+            <div class="feat-ico blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </div>
             <h3>Control Remoto Multi-Monitor</h3>
             <p>Conexión fluida con adaptación automática de resolución en pantalla completa, cambio instantáneo entre monitores extendidos, portapapeles sincronizado, grabación de sesiones y explorador de archivos en segundo plano.</p>
             <div class="feat-tags">
@@ -953,7 +1013,9 @@
           </article>
 
           <article class="feat-card">
-            <div class="feat-ico green">🩺</div>
+            <div class="feat-ico green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </div>
             <h3>Centro de Diagnóstico y Mantención</h3>
             <p>Consulta CPU, RAM y disco en tiempo real, ejecuta mantención profunda 1-clic (temporales, Prefetch, Papelera, DNS/ARP, snapshots macOS), genera reportes ejecutivos visuales y destraba programas congelados.</p>
             <div class="feat-tags">
@@ -964,7 +1026,9 @@
           </article>
 
           <article class="feat-card">
-            <div class="feat-ico purple">🛡️</div>
+            <div class="feat-ico purple">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
             <h3>Modo Privacidad y Fondo de Soporte</h3>
             <p>Oculta la pantalla del equipo remoto en Windows y macOS (Apple Silicon e Intel) con 3 diseños seleccionables, contador de tiempo, nombre del técnico en vivo, imagen corporativa con opacidad y fondo personalizado durante el soporte.</p>
             <div class="feat-tags">
@@ -975,7 +1039,9 @@
           </article>
 
           <article class="feat-card">
-            <div class="feat-ico amber">🎥</div>
+            <div class="feat-ico amber">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            </div>
             <h3>Llamadas HD y Chat Persistente</h3>
             <p>Realiza llamadas de voz (24 kHz) y videollamadas HD independientes directamente con el cliente —sin abrir el escritorio remoto— con desenfoque o fondo corporativo y chat con historial sincronizado de 15 días.</p>
             <div class="feat-tags">
@@ -986,7 +1052,9 @@
           </article>
 
           <article class="feat-card">
-            <div class="feat-ico blue">☁️</div>
+            <div class="feat-ico blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+            </div>
             <h3>Portal Web y Nube del Técnico</h3>
             <p>Organiza empresas en carpetas con <em>Drag &amp; Drop</em>, comparte carpetas entre técnicos, guarda contraseñas en bóveda cifrada, consulta reportes de horas/sesiones y sincroniza automáticamente toda tu configuración al iniciar sesión.</p>
             <div class="feat-tags">
@@ -997,12 +1065,14 @@
           </article>
 
           <article class="feat-card">
-            <div class="feat-ico rose">🎨</div>
-            <h3>Marca Blanca y Soporte Rápido</h3>
-            <p>Personaliza logos, colores, mascota animada (GIF/WebM/APNG) y pantallas de login desde el panel Admin. Entrega enlaces de Soporte Rápido con código de 6 caracteres e instala el agente Host o Full remotamente.</p>
+            <div class="feat-ico rose">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </div>
+            <h3>Marca Blanca y Personalización</h3>
+            <p>Personaliza logos, colores, mascota animada (GIF/WebM/APNG) y pantallas de login desde el panel Admin. Genera enlaces personalizados por técnico e instala el agente Host o Full remotamente desde la sesión.</p>
             <div class="feat-tags">
               <span class="feat-tag">White-Label</span>
-              <span class="feat-tag">Código 6 chars</span>
+              <span class="feat-tag">Branding en vivo</span>
               <span class="feat-tag">Instalación remota</span>
             </div>
           </article>
@@ -1031,7 +1101,10 @@
 
           <div class="diag-preview" aria-hidden="true">
             <div class="dp-top">
-              <div class="dp-title">🩺 Centro de Diagnóstico · Equipo Corporativo (Windows 11)</div>
+              <div class="dp-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                <span>Centro de Diagnóstico · Equipo Corporativo (Windows 11)</span>
+              </div>
               <span class="dp-online">● En línea · Telemetría en vivo</span>
             </div>
             <div class="dp-kpis">
@@ -1053,19 +1126,31 @@
             </div>
             <div class="dp-cmds">
               <div class="dp-cmd">
-                <div><strong>🧹 Mantención completa Windows</strong><br><span>Temporales, Prefetch, Papelera, DNS y reporte visual</span></div>
+                <div class="dp-cmd-left">
+                  <span class="dp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span>
+                  <div><strong>Mantención completa Windows</strong><br><span>Temporales, Prefetch, Papelera, DNS y reporte visual</span></div>
+                </div>
                 <span class="dp-run">▶ Ejecutar</span>
               </div>
               <div class="dp-cmd">
-                <div><strong>🧊 Programas en ejecución / congelados</strong><br><span>Detecta apps sin responder y permite reiniciar en 1 clic</span></div>
+                <div class="dp-cmd-left">
+                  <span class="dp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg></span>
+                  <div><strong>Programas en ejecución / congelados</strong><br><span>Detecta apps sin responder y permite reiniciar en 1 clic</span></div>
+                </div>
                 <span class="dp-run">▶ Revisar</span>
               </div>
               <div class="dp-cmd">
-                <div><strong>🔁 Destrabar programas congelados</strong><br><span>Cierra forzadamente apps pegadas y las vuelve a abrir</span></div>
+                <div class="dp-cmd-left">
+                  <span class="dp-ico" style="background:rgba(239,68,68,0.16);color:#f87171;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></span>
+                  <div><strong>Destrabar programas congelados</strong><br><span>Cierra forzadamente apps pegadas y las vuelve a abrir</span></div>
+                </div>
                 <span class="dp-run warn">▶ Destrabar</span>
               </div>
               <div class="dp-cmd">
-                <div><strong>🖨️ Reiniciar Spooler de impresión</strong><br><span>Libera trabajos atascados en la cola sin reiniciar el PC</span></div>
+                <div class="dp-cmd-left">
+                  <span class="dp-ico" style="background:rgba(167,139,250,0.16);color:#c4b5fd;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span>
+                  <div><strong>Reiniciar Spooler de impresión</strong><br><span>Libera trabajos atascados en la cola sin reiniciar el PC</span></div>
+                </div>
                 <span class="dp-run">▶ Ejecutar</span>
               </div>
             </div>
@@ -1213,15 +1298,6 @@
             </div>
           </div>
         </div>
-
-        <!-- QuickSupport CTA -->
-        <div class="qs-banner">
-          <div>
-            <h3>¿Solo necesitas recibir soporte puntual sin instalar nada?</h3>
-            <p>Descarga <strong>Soporte Rápido (QuickSupport)</strong>, ingresa el código de 6 caracteres que te entregará tu técnico y autoriza la conexión en segundos.</p>
-          </div>
-          <a class="btn lg" href="/sr">Ir a Soporte Rápido →</a>
-        </div>
       </div>
     </section>
   </main>
@@ -1231,7 +1307,6 @@
       <div><strong>Torobyte Remoto</strong> · Plataforma corporativa de soporte remoto y gestión TI.</div>
       <div class="footer-links">
         <a href="/portal">Portal Técnicos</a>
-        <a href="/sr">Soporte Rápido</a>
         <a href="/admin">Administración</a>
         <a href="https://github.com/torobyte/torobyte-remote/releases" target="_blank" rel="noopener noreferrer">Versiones</a>
       </div>
@@ -1244,13 +1319,15 @@
       const THEME_KEY = "torobyte_site_theme";
       const rootEl = document.documentElement;
       const themeBtn = document.getElementById("theme-toggle");
+      const ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      const ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
       function applyTheme(t) {
         if (t === "dark") {
           rootEl.setAttribute("data-theme", "dark");
-          if (themeBtn) themeBtn.textContent = "☀️";
+          if (themeBtn) themeBtn.innerHTML = ICON_SUN;
         } else {
           rootEl.removeAttribute("data-theme");
-          if (themeBtn) themeBtn.textContent = "🌙";
+          if (themeBtn) themeBtn.innerHTML = ICON_MOON;
         }
       }
       const savedTheme = localStorage.getItem(THEME_KEY);
