@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Portal Técnico — Torobyte Remoto</title>
   <link rel="icon" type="image/png" href="/assets/torobyte-icon.png">
-  <link rel="stylesheet" href="/portal/portal.css?v=11">
+  <link rel="stylesheet" href="/portal/portal.css?v=12">
 </head>
 <body>
   <!-- Login View (Glassmorphism + Custom BG/Opacity + Turnstile + 2FA Slider) -->
@@ -70,18 +70,7 @@
             <span>REMOTO</span>
           </div>
         </a>
-        <div class="sidebar-nav-main">
-          <button id="folder-all" type="button" class="folder-item active">
-            <div class="fmain"><span class="fic"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span><span class="fname">Todos los equipos</span></div>
-            <span id="all-count" class="fcount">0/0</span>
-          </button>
-          <button id="folder-favorites" type="button" class="folder-item">
-            <div class="fmain"><span class="fic" style="color:#f59e0b;"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span><span class="fname">Favoritos</span></div>
-            <span id="fav-count" class="fcount">0</span>
-          </button>
-        </div>
-
-        <div class="sidebar-section">
+        <div class="sidebar-section" style="margin-top:8px;">
           <span class="sidebar-label">HERRAMIENTAS</span>
         </div>
         <div class="sidebar-nav-main" style="margin-top:0;">
@@ -96,6 +85,20 @@
           </button>
           <button id="nav-profile" type="button" class="folder-item">
             <div class="fmain"><span class="fic" style="color:#34d399;"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span class="fname">Mi Perfil y Seguridad</span></div>
+          </button>
+        </div>
+
+        <div class="sidebar-section">
+          <span class="sidebar-label">EQUIPOS</span>
+        </div>
+        <div class="sidebar-nav-main" style="margin-top:0;">
+          <button id="folder-all" type="button" class="folder-item active">
+            <div class="fmain"><span class="fic" style="color:#38bdf8;"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span><span class="fname">Todos los equipos</span></div>
+            <span id="all-count" class="fcount">0/0</span>
+          </button>
+          <button id="folder-favorites" type="button" class="folder-item">
+            <div class="fmain"><span class="fic" style="color:#f59e0b;"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span><span class="fname">Favoritos</span></div>
+            <span id="fav-count" class="fcount">0</span>
           </button>
         </div>
 
@@ -390,37 +393,85 @@
   </section>
 
           <section id="modal-reports" class="portal-page hidden">
-    <div class="portal-page-card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div>
-          <h3>📊 Reportes de Horas y Sesiones</h3>
-          <small style="color:#64748b;">Historial auditable de atenciones remotas · exportable a CSV y PDF</small>
+    <div class="portal-page-card rep-pro-shell">
+      <div class="rep-pro-header">
+        <div class="rep-pro-title-group">
+          <div class="rep-pro-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          </div>
+          <div>
+            <h3 style="margin:0;font-size:18px;font-weight:800;">Reportes de Horas y Sesiones</h3>
+            <small style="color:var(--muted);">Auditoría ejecutiva de soporte remoto, tiempos facturables por empresa y satisfacción CSAT</small>
+          </div>
         </div>
-        <div style="display:flex;gap:6px;">
+        <div class="rep-pro-actions">
           <button id="prep-export-csv" type="button" class="btn sm">Exportar CSV</button>
           <button id="prep-print-pdf" type="button" class="btn primary sm">Imprimir / PDF</button>
-          <button type="button" class="btn sm" data-close="modal-reports">✕</button>
         </div>
       </div>
-      <div class="portal-kpis" style="margin:8px 0;">
-        <div class="pkpi"><span class="pkpi-lbl">Sesiones</span><strong id="prep-kpi-count">0</strong></div>
-        <div class="pkpi"><span class="pkpi-lbl">Tiempo total</span><strong id="prep-kpi-hours">0h 00m</strong></div>
-        <div class="pkpi"><span class="pkpi-lbl">Promedio</span><strong id="prep-kpi-avg">0m</strong></div>
+
+      <div class="rep-kpi-grid">
+        <div class="rep-kpi-card rep-kpi-blue">
+          <span class="rep-kpi-lbl">Sesiones realizadas</span>
+          <strong id="prep-kpi-count" class="rep-kpi-val">0</strong>
+          <span class="rep-kpi-sub">Atenciones en el periodo</span>
+        </div>
+        <div class="rep-kpi-card rep-kpi-green">
+          <span class="rep-kpi-lbl">Tiempo total facturable</span>
+          <strong id="prep-kpi-hours" class="rep-kpi-val">0h 00m</strong>
+          <span class="rep-kpi-sub">Suma acumulada de soporte</span>
+        </div>
+        <div class="rep-kpi-card rep-kpi-purple">
+          <span class="rep-kpi-lbl">Duración promedio</span>
+          <strong id="prep-kpi-avg" class="rep-kpi-val">0m</strong>
+          <span class="rep-kpi-sub">Tiempo medio por ticket</span>
+        </div>
+        <div class="rep-kpi-card rep-kpi-amber">
+          <span class="rep-kpi-lbl">Empresas atendidas</span>
+          <strong id="prep-kpi-companies" class="rep-kpi-val">0</strong>
+          <span class="rep-kpi-sub">Clientes con actividad</span>
+        </div>
       </div>
-      <form id="form-prep-filter" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
-        <div class="field" style="flex:1;min-width:130px;"><label>Desde</label><input id="prep-from" type="date"></div>
-        <div class="field" style="flex:1;min-width:130px;"><label>Hasta</label><input id="prep-to" type="date"></div>
-        <div class="field" style="flex:1;min-width:140px;"><label>Empresa/Carpeta</label><input id="prep-company" placeholder="Todas"></div>
-        <div class="field" style="flex:1;min-width:120px;"><label>ID Equipo</label><input id="prep-device" placeholder="9 dígitos"></div>
-        <button type="submit" class="btn primary sm">Filtrar</button>
-      </form>
-      <div style="overflow:auto;margin-top:8px;">
-        <table class="rep-table">
-          <thead>
-            <tr><th>Inicio</th><th>Empresa / Carpeta</th><th>Equipo</th><th>Duración</th><th>Modo</th><th>CSAT</th><th>Notas de cierre</th><th></th></tr>
-          </thead>
-          <tbody id="prep-rows"></tbody>
-        </table>
+
+      <div class="rep-filter-card">
+        <div class="rep-presets">
+          <span style="font-size:11.5px;font-weight:700;color:var(--muted);">Periodo rápido:</span>
+          <button type="button" class="btn sm rep-preset-btn" data-rep-preset="today">Hoy</button>
+          <button type="button" class="btn sm rep-preset-btn" data-rep-preset="7d">Últimos 7 días</button>
+          <button type="button" class="btn sm rep-preset-btn" data-rep-preset="30d">Últimos 30 días</button>
+          <button type="button" class="btn sm rep-preset-btn" data-rep-preset="month">Este mes</button>
+          <button type="button" class="btn sm rep-preset-btn" data-rep-preset="all">Todo</button>
+        </div>
+        <form id="form-prep-filter" class="rep-filter-form">
+          <div class="field"><label>Desde</label><input id="prep-from" type="date"></div>
+          <div class="field"><label>Hasta</label><input id="prep-to" type="date"></div>
+          <div class="field"><label>Empresa / Carpeta</label><input id="prep-company" placeholder="Todas las empresas"></div>
+          <div class="field"><label>ID Equipo</label><input id="prep-device" placeholder="9 dígitos"></div>
+          <button type="submit" class="btn primary sm" style="height:36px;">Aplicar filtros</button>
+        </form>
+      </div>
+
+      <div id="prep-breakdown-card" class="rep-breakdown-card hidden">
+        <div class="rep-section-head">
+          <strong>Distribución de horas por empresa</strong>
+          <span id="prep-breakdown-summary" style="font-size:11.5px;color:var(--muted);"></span>
+        </div>
+        <div id="prep-company-breakdown" class="rep-breakdown-list"></div>
+      </div>
+
+      <div class="rep-table-card">
+        <div class="rep-section-head">
+          <strong>Detalle cronológico de sesiones</strong>
+          <span id="prep-table-count" style="font-size:11.5px;color:var(--muted);">0 registros</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="rep-table rep-pro-table">
+            <thead>
+              <tr><th>Fecha / Inicio</th><th>Empresa / Carpeta</th><th>Equipo</th><th>Duración</th><th>Modalidad</th><th>CSAT</th><th>Notas de cierre</th><th>Acciones</th></tr>
+            </thead>
+            <tbody id="prep-rows"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </section>
@@ -621,22 +672,17 @@
           </div>
 
           <div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2,rgba(148,163,184,0.06));display:flex;flex-direction:column;gap:8px;">
-            <strong style="font-size:13px;">Imagen de fondo en línea</strong>
-            <div style="font-size:11.5px;color:var(--muted);">Archivo actual: <strong id="ps-image-name">Ninguna</strong></div>
-            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+            <strong style="font-size:13px;">Galería de fondos de privacidad (hasta 3 opciones)</strong>
+            <div style="font-size:11.5px;color:var(--muted);">Sube hasta 3 fondos distintos y haz clic en cualquiera para activarlo al instante en tus sesiones. Activo: <strong id="ps-image-name">Ninguna</strong></div>
+            <div id="ps-priv-slots-grid" class="bg-slots-grid"></div>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;margin-top:4px;">
               <div style="display:flex;justify-content:space-between;align-items:center;">
                 <span>Opacidad de la imagen de fondo</span>
                 <strong id="ps-image-opacity-val">100%</strong>
               </div>
               <input id="ps-image-opacity" type="range" min="10" max="100" step="5" value="100" style="width:100%;accent-color:#0284c7;cursor:pointer;">
             </label>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <label class="btn primary sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
-                Subir imagen de fondo
-                <input id="ps-image-file" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;">
-              </label>
-              <button id="ps-clear-image-btn" type="button" class="btn danger-outline sm">Quitar imagen</button>
-            </div>
+            <input id="ps-image-file" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;">
           </div>
         </div>
 
@@ -670,15 +716,9 @@
               <option value="2">Mostrar fondo personalizado de soporte</option>
             </select>
             <div id="ps-wp-custom-wrap" style="display:flex;flex-direction:column;gap:8px;">
-              <div style="font-size:11.5px;color:var(--muted);">Imagen actual: <strong id="ps-wp-name">Ninguna</strong></div>
-              <img id="ps-wp-preview" alt="" style="width:100%;max-height:160px;object-fit:cover;border-radius:8px;border:1px solid var(--border);display:none;">
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <label class="btn primary sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
-                  Subir fondo personalizado
-                  <input id="ps-wp-file" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;">
-                </label>
-                <button id="ps-wp-clear" type="button" class="btn danger-outline sm">Quitar fondo</button>
-              </div>
+              <div style="font-size:11.5px;color:var(--muted);">Fondo activo: <strong id="ps-wp-name">Ninguna</strong> · Sube hasta 3 opciones y selecciona la que quieras usar</div>
+              <div id="ps-wp-slots-grid" class="bg-slots-grid"></div>
+              <input id="ps-wp-file" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;">
             </div>
           </div>
 
@@ -691,15 +731,9 @@
               <option value="2">Imagen personalizada</option>
             </select>
             <div id="ps-call-bg-wrap" style="display:flex;flex-direction:column;gap:8px;">
-              <div style="font-size:11.5px;color:var(--muted);">Imagen actual: <strong id="ps-call-bg-name">Ninguna</strong></div>
-              <img id="ps-call-bg-preview" alt="" style="width:100%;max-height:160px;object-fit:cover;border-radius:8px;border:1px solid var(--border);display:none;">
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <label class="btn primary sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
-                  Subir fondo de videollamada
-                  <input id="ps-call-bg-file" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;">
-                </label>
-                <button id="ps-call-bg-clear" type="button" class="btn danger-outline sm">Quitar imagen</button>
-              </div>
+              <div style="font-size:11.5px;color:var(--muted);">Fondo activo: <strong id="ps-call-bg-name">Ninguna</strong> · Sube hasta 3 opciones y selecciona la que quieras usar</div>
+              <div id="ps-call-bg-slots-grid" class="bg-slots-grid"></div>
+              <input id="ps-call-bg-file" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;">
             </div>
           </div>
         </div>
@@ -1304,6 +1338,17 @@
   <!-- Modal: Synced Technician Settings & Live Privacy Screen -->
   
 
-  <script src="/portal/portal.js?v=15"></script>
+  <!-- Right-Click Context Menu for Company Folders -->
+  <div id="folder-ctx-menu" class="folder-ctx-menu hidden" role="menu">
+    <div id="folder-ctx-title" class="folder-ctx-head">Empresa</div>
+    <button type="button" class="folder-ctx-item" data-fctx="add-device">+ Agregar equipo aquí</button>
+    <button type="button" class="folder-ctx-item" data-fctx="subfolder">↳ Nueva subcarpeta</button>
+    <button type="button" class="folder-ctx-item" data-fctx="edit">✎ Renombrar / Cambiar color</button>
+    <button type="button" class="folder-ctx-item" data-fctx="share">👥 Compartir con técnicos</button>
+    <div class="folder-ctx-sep"></div>
+    <button type="button" class="folder-ctx-item danger" data-fctx="delete">🗑 Eliminar empresa</button>
+  </div>
+
+  <script src="/portal/portal.js?v=16"></script>
 </body>
 </html>

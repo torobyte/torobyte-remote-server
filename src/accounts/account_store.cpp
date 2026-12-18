@@ -1753,12 +1753,18 @@ bool AccountStore::SaveUserPreferences(int64_t user_id,
       "privacy_custom_text",
       "privacy_custom_image_name",
       "privacy_custom_image_b64",
+      "privacy_slots",
+      "privacy_active_slot",
       "call_bg_mode",
       "call_bg_image_name",
       "call_bg_image_b64",
+      "call_bg_slots",
+      "call_bg_active_slot",
       "wallpaper_mode",
       "wallpaper_custom_image_name",
       "wallpaper_custom_image_b64",
+      "wallpaper_slots",
+      "wallpaper_active_slot",
   };
   for (const char* k : kKeys) {
     if (patch.contains(k)) {

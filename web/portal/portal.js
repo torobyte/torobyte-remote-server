@@ -312,9 +312,15 @@
         btn.className = "folder-item" + (isSr ? " sr-folder" : "") + (selectedFolderId === f.id ? " active" : "");
         if (depth > 0) btn.style.paddingLeft = `${10 + Math.min(depth, 4) * 16}px`;
         const shareCount = (f.shares || []).length;
+        const fColor = f.color || (isSr ? "#0ea5e9" : "#38bdf8");
+        const vividFolderSvg = isSr
+          ? `<svg class="ico-svg" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`
+          : (depth > 0
+            ? `<svg class="ico-svg" viewBox="0 0 24 24" fill="currentColor" opacity="0.92"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`
+            : `<svg class="ico-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`);
         btn.innerHTML = `
           <div class="fmain" style="min-width:0;">
-            <span class="fic" ${f.color ? `style="color:${f.color};"` : ""}>${depth > 0 ? SVG.subfolder : (isSr ? SVG.zap : SVG.building)}</span>
+            <span class="fic-folder-badge" style="color:${fColor};background:${fColor}26;border:1px solid ${fColor}55;box-shadow:0 0 10px ${fColor}22;">${vividFolderSvg}</span>
             <div style="min-width:0;">
               <span class="fname"></span>
               ${shareCount ? `<span class="fsub">Compartida (${shareCount})</span>` : ""}
@@ -326,6 +332,11 @@
           </div>
         `;
         btn.querySelector(".fname").textContent = f.name;
+        btn.addEventListener("contextmenu", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          openFolderContextMenu(f, ev.clientX, ev.clientY);
+        });
         btn.querySelector(".fshare-trigger")?.addEventListener("click", (ev) => {
           ev.stopPropagation();
           selectedFolderId = f.id;
@@ -1950,12 +1961,47 @@
       $("prep-kpi-count").textContent = String(lastPortalReports.length);
       $("prep-kpi-hours").textContent = fmtDur(totalSecs);
       $("prep-kpi-avg").textContent = lastPortalReports.length ? fmtDur(Math.round(totalSecs / lastPortalReports.length)) : "0s";
+      // Aggregate hours by company/folder for executive KPI + breakdown bars
+      const compMap = new Map();
+      for (const r of lastPortalReports) {
+        const key = (r.company_name || r.folder_name || "Sin empresa").trim();
+        const prev = compMap.get(key) || { secs: 0, count: 0 };
+        prev.secs += Number(r.duration_seconds || 0);
+        prev.count += 1;
+        compMap.set(key, prev);
+      }
+      if ($("prep-kpi-companies")) $("prep-kpi-companies").textContent = String(compMap.size);
+      if ($("prep-table-count")) $("prep-table-count").textContent = `${lastPortalReports.length} ${lastPortalReports.length === 1 ? "registro" : "registros"}`;
+      const bdCard = $("prep-breakdown-card");
+      const bdList = $("prep-company-breakdown");
+      if (bdCard && bdList) {
+        if (compMap.size > 0) {
+          const sorted = Array.from(compMap.entries()).sort((a, b) => b[1].secs - a[1].secs).slice(0, 8);
+          const maxSecs = Math.max(1, sorted[0][1].secs);
+          if ($("prep-breakdown-summary")) {
+            $("prep-breakdown-summary").textContent = `${compMap.size} ${compMap.size === 1 ? "empresa" : "empresas"} · ${fmtDur(totalSecs)} acumulados`;
+          }
+          bdList.replaceChildren();
+          for (const [cname, info] of sorted) {
+            const pct = Math.max(4, Math.round((info.secs / maxSecs) * 100));
+            const row = document.createElement("div");
+            row.className = "rep-bar-row";
+            row.innerHTML = `<span class="rep-bar-name"></span><div class="rep-bar-track"><div class="rep-bar-fill" style="width:${pct}%"></div></div><span class="rep-bar-meta"></span>`;
+            row.querySelector(".rep-bar-name").textContent = cname;
+            row.querySelector(".rep-bar-meta").textContent = `${fmtDur(info.secs)} (${info.count})`;
+            bdList.append(row);
+          }
+          bdCard.classList.remove("hidden");
+        } else {
+          bdCard.classList.add("hidden");
+        }
+      }
       const tbody = $("prep-rows");
       tbody.replaceChildren();
       if (!lastPortalReports.length) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
-        td.colSpan = 8; td.style.cssText = "text-align:center;color:#94a3b8;padding:18px;";
+        td.colSpan = 8; td.style.cssText = "text-align:center;color:var(--muted);padding:24px;";
         td.textContent = "Aún no hay sesiones registradas en este periodo.";
         tr.append(td); tbody.append(tr);
         return;
@@ -1965,16 +2011,25 @@
         const csatStr = r.csat_rating > 0
           ? ("★".repeat(r.csat_rating) + "☆".repeat(5 - r.csat_rating) + (r.csat_comment ? ` · ${r.csat_comment}` : ""))
           : "—";
-        const cols = [
-          r.started_at ? new Date(r.started_at * 1000).toLocaleString("es-CL") : "—",
-          `${r.company_name || "—"} / ${r.folder_name || "—"}`,
-          `${r.device_name || r.device_id} (${formatId(r.device_id)})`,
-          fmtDur(r.duration_seconds),
-          `${r.source} · ${r.view_only ? "Solo ver" : "Control"}`,
-          csatStr,
-          r.notes || "—",
-        ];
-        for (const c of cols) { const td = document.createElement("td"); td.textContent = c; tr.append(td); }
+        const tdStart = document.createElement("td");
+        tdStart.textContent = r.started_at ? new Date(r.started_at * 1000).toLocaleString("es-CL") : "—";
+        const tdComp = document.createElement("td");
+        tdComp.innerHTML = `<strong></strong>`;
+        tdComp.querySelector("strong").textContent = r.folder_name || r.company_name || "—";
+        const tdDev = document.createElement("td");
+        tdDev.textContent = `${r.device_name || r.device_id} (${formatId(r.device_id)})`;
+        const tdDur = document.createElement("td");
+        tdDur.innerHTML = `<span class="rep-dur-chip"></span>`;
+        tdDur.querySelector("span").textContent = fmtDur(r.duration_seconds);
+        const tdMode = document.createElement("td");
+        tdMode.innerHTML = `<span class="rep-mode-chip"></span>`;
+        tdMode.querySelector("span").textContent = `${r.source || "app"} · ${r.view_only ? "Solo ver" : "Control"}`;
+        const tdCsat = document.createElement("td");
+        tdCsat.style.color = r.csat_rating > 0 ? "#f59e0b" : "var(--muted)";
+        tdCsat.textContent = csatStr;
+        const tdNotes = document.createElement("td");
+        tdNotes.textContent = r.notes || "—";
+        tr.append(tdStart, tdComp, tdDev, tdDur, tdMode, tdCsat, tdNotes);
         const tdAct = document.createElement("td");
         tdAct.style.cssText = "display:flex;gap:4px;";
         const nb = document.createElement("button");
@@ -2006,6 +2061,30 @@
     loadPortalReports();
   });
   $("form-prep-filter")?.addEventListener("submit", (e) => { e.preventDefault(); loadPortalReports(); });
+  document.querySelectorAll(".rep-preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const preset = btn.dataset.repPreset;
+      const now = new Date();
+      const fmtYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      let fromStr = "";
+      let toStr = fmtYmd(now);
+      if (preset === "today") {
+        fromStr = toStr;
+      } else if (preset === "7d") {
+        const d = new Date(now); d.setDate(d.getDate() - 6); fromStr = fmtYmd(d);
+      } else if (preset === "30d") {
+        const d = new Date(now); d.setDate(d.getDate() - 29); fromStr = fmtYmd(d);
+      } else if (preset === "month") {
+        fromStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+      } else {
+        fromStr = ""; toStr = "";
+      }
+      if ($("prep-from")) $("prep-from").value = fromStr;
+      if ($("prep-to")) $("prep-to").value = toStr;
+      document.querySelectorAll(".rep-preset-btn").forEach((b) => b.classList.toggle("primary", b === btn));
+      loadPortalReports();
+    });
+  });
   $("prep-export-csv")?.addEventListener("click", async () => {
     try {
       const qs = buildPortalRepQs();
@@ -3747,30 +3826,11 @@
     if ($("ps-wp-mode")) $("ps-wp-mode").value = String([0, 1, 2].includes(wpMode) ? wpMode : 0);
     if ($("ps-wp-custom-wrap")) $("ps-wp-custom-wrap").style.display = wpMode === 2 ? "flex" : "none";
     if ($("ps-wp-name")) $("ps-wp-name").textContent = portalPrefs.wallpaper_custom_image_name || "Ninguna";
-    if ($("ps-wp-preview")) {
-      if (portalPrefs.wallpaper_custom_image_b64) {
-        $("ps-wp-preview").src = portalPrefs.wallpaper_custom_image_b64.startsWith("data:")
-          ? portalPrefs.wallpaper_custom_image_b64
-          : `data:image/jpeg;base64,${portalPrefs.wallpaper_custom_image_b64}`;
-        $("ps-wp-preview").style.display = "block";
-      } else {
-        $("ps-wp-preview").style.display = "none";
-      }
-    }
     const callBgMode = Number(portalPrefs.call_bg_mode || 0);
     if ($("ps-call-bg-mode")) $("ps-call-bg-mode").value = String([0, 1, 2].includes(callBgMode) ? callBgMode : 0);
     if ($("ps-call-bg-wrap")) $("ps-call-bg-wrap").style.display = callBgMode === 2 ? "flex" : "none";
     if ($("ps-call-bg-name")) $("ps-call-bg-name").textContent = portalPrefs.call_bg_image_name || "Ninguna";
-    if ($("ps-call-bg-preview")) {
-      if (portalPrefs.call_bg_image_b64) {
-        $("ps-call-bg-preview").src = portalPrefs.call_bg_image_b64.startsWith("data:")
-          ? portalPrefs.call_bg_image_b64
-          : `data:image/jpeg;base64,${portalPrefs.call_bg_image_b64}`;
-        $("ps-call-bg-preview").style.display = "block";
-      } else {
-        $("ps-call-bg-preview").style.display = "none";
-      }
-    }
+    renderAllBgSlotGrids();
     renderPrivacyPreview();
   }
 
@@ -3812,12 +3872,18 @@
       portalPrefs.privacy_custom_text = String(p.privacy_custom_text || "");
       portalPrefs.privacy_custom_image_name = String(p.privacy_custom_image_name || "");
       portalPrefs.privacy_custom_image_b64 = String(p.privacy_custom_image_b64 || "");
+      portalPrefs.privacy_slots = normalizeBgSlots(p.privacy_slots, portalPrefs.privacy_custom_image_name, portalPrefs.privacy_custom_image_b64);
+      portalPrefs.privacy_active_slot = Number.isInteger(p.privacy_active_slot) ? p.privacy_active_slot : (portalPrefs.privacy_custom_image_b64 ? 0 : -1);
       portalPrefs.wallpaper_mode = Number(p.wallpaper_mode || 0);
       portalPrefs.wallpaper_custom_image_name = String(p.wallpaper_custom_image_name || "");
       portalPrefs.wallpaper_custom_image_b64 = String(p.wallpaper_custom_image_b64 || "");
+      portalPrefs.wallpaper_slots = normalizeBgSlots(p.wallpaper_slots, portalPrefs.wallpaper_custom_image_name, portalPrefs.wallpaper_custom_image_b64);
+      portalPrefs.wallpaper_active_slot = Number.isInteger(p.wallpaper_active_slot) ? p.wallpaper_active_slot : (portalPrefs.wallpaper_custom_image_b64 ? 0 : -1);
       portalPrefs.call_bg_mode = Number(p.call_bg_mode || 0);
       portalPrefs.call_bg_image_name = String(p.call_bg_image_name || "");
       portalPrefs.call_bg_image_b64 = String(p.call_bg_image_b64 || "");
+      portalPrefs.call_bg_slots = normalizeBgSlots(p.call_bg_slots, portalPrefs.call_bg_image_name, portalPrefs.call_bg_image_b64);
+      portalPrefs.call_bg_active_slot = Number.isInteger(p.call_bg_active_slot) ? p.call_bg_active_slot : (portalPrefs.call_bg_image_b64 ? 0 : -1);
       applyPrefsToModal();
     } catch (err) {
       showPsAlert("No se pudieron cargar las configuraciones: " + translateError(err.message), "error");
@@ -3882,54 +3948,6 @@
     if ($("ps-call-bg-wrap")) $("ps-call-bg-wrap").style.display = mode === 2 ? "flex" : "none";
     savePortalPrefs({ call_bg_mode: mode }, "✓ Fondo virtual de videollamada sincronizado.");
   });
-  $("ps-call-bg-clear")?.addEventListener("click", () => {
-    portalPrefs.call_bg_image_name = "";
-    portalPrefs.call_bg_image_b64 = "";
-    applyPrefsToModal();
-    savePortalPrefs({ call_bg_image_name: "", call_bg_image_b64: "" }, "✓ Imagen de videollamada eliminada.");
-  });
-  $("ps-call-bg-file")?.addEventListener("change", async (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    e.target.value = "";
-    if (file.size > 5 * 1024 * 1024) {
-      showPsAlert("La imagen supera 5 MB. Elige una imagen más ligera.", "error");
-      return;
-    }
-    showPsAlert("Subiendo fondo virtual de videollamada...", "ok");
-    try {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("read_failed"));
-        reader.readAsDataURL(file);
-      });
-      const img = await new Promise((resolve, reject) => {
-        const el = new Image();
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error("img_decode_failed"));
-        el.src = dataUrl;
-      });
-      const scale = Math.min(1, 1280 / img.width, 720 / img.height);
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-      const jpegUrl = canvas.toDataURL("image/jpeg", 0.85);
-      const b64 = jpegUrl.split(",")[1] || "";
-      const fname = (file.name || "call_bg.jpg").replace(/\.[^.]+$/, "") + ".jpg";
-      portalPrefs.call_bg_image_name = fname;
-      portalPrefs.call_bg_image_b64 = b64;
-      portalPrefs.call_bg_mode = 2;
-      applyPrefsToModal();
-      await savePortalPrefs(
-        { call_bg_mode: 2, call_bg_image_name: fname, call_bg_image_b64: b64 },
-        "✓ Fondo virtual de videollamada guardado y sincronizado."
-      );
-    } catch (err) {
-      showPsAlert("No se pudo procesar la imagen: " + err.message, "error");
-    }
-  });
   $("ps-on-connect")?.addEventListener("change", (e) => savePortalPrefs({ privacy_on_connect: !!e.target.checked }));
   $("ps-mode")?.addEventListener("change", (e) => savePortalPrefs({ privacy_mode: Number(e.target.value) }));
   $("ps-theme")?.addEventListener("change", (e) => savePortalPrefs({ privacy_theme: Number(e.target.value) }));
@@ -3956,21 +3974,243 @@
     if ($("ps-wp-custom-wrap")) $("ps-wp-custom-wrap").style.display = mode === 2 ? "flex" : "none";
     savePortalPrefs({ wallpaper_mode: mode }, "✓ Modo de fondo de escritorio sincronizado.");
   });
-  $("ps-wp-clear")?.addEventListener("click", () => {
-    portalPrefs.wallpaper_custom_image_name = "";
-    portalPrefs.wallpaper_custom_image_b64 = "";
-    applyPrefsToModal();
-    savePortalPrefs({ wallpaper_custom_image_name: "", wallpaper_custom_image_b64: "" }, "✓ Fondo personalizado de soporte eliminado.");
+
+  // ==================== RIGHT-CLICK CONTEXT MENU FOR COMPANY FOLDERS ====================
+  let ctxFolderTarget = null;
+  function closeFolderContextMenu() {
+    $("folder-ctx-menu")?.classList.add("hidden");
+    ctxFolderTarget = null;
+  }
+  function openFolderContextMenu(folder, x, y) {
+    const menu = $("folder-ctx-menu");
+    if (!menu || !folder) return;
+    ctxFolderTarget = folder;
+    if ($("folder-ctx-title")) $("folder-ctx-title").textContent = folder.name || "Empresa";
+    const owned = !!folder.owned;
+    menu.querySelector('[data-fctx="subfolder"]')?.classList.toggle("hidden", !owned);
+    menu.querySelector('[data-fctx="edit"]')?.classList.toggle("hidden", !owned);
+    menu.querySelector('[data-fctx="share"]')?.classList.toggle("hidden", !owned);
+    menu.querySelector('[data-fctx="delete"]')?.classList.toggle("hidden", !owned);
+    menu.classList.remove("hidden");
+    const rect = menu.getBoundingClientRect();
+    const left = Math.min(x, window.innerWidth - rect.width - 10);
+    const top = Math.min(y, window.innerHeight - rect.height - 10);
+    menu.style.left = `${Math.max(8, left)}px`;
+    menu.style.top = `${Math.max(8, top)}px`;
+  }
+  document.addEventListener("click", (e) => {
+    if (!$("folder-ctx-menu")?.contains(e.target)) closeFolderContextMenu();
   });
-  $("ps-wp-file")?.addEventListener("change", async (e) => {
-    const file = e.target.files && e.target.files[0];
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeFolderContextMenu();
+  });
+  document.querySelectorAll("#folder-ctx-menu .folder-ctx-item").forEach((item) => {
+    item.addEventListener("click", () => {
+      const f = ctxFolderTarget;
+      const act = item.dataset.fctx;
+      closeFolderContextMenu();
+      if (!f) return;
+      selectedFolderId = f.id;
+      showPortalPage("page-devices");
+      render();
+      if (act === "add-device") $("btn-add-device")?.click();
+      else if (act === "subfolder") $("btn-new-subfolder")?.click();
+      else if (act === "edit") $("btn-rename-folder")?.click();
+      else if (act === "share") $("btn-share-folder")?.click();
+      else if (act === "delete") $("btn-delete-folder")?.click();
+    });
+  });
+
+  // ==================== 3-SLOT BACKGROUND PICKER (WALLPAPER, CALL, PRIVACY) ====================
+  function normalizeBgSlots(raw, legacyName, legacyB64) {
+    const out = [null, null, null];
+    if (Array.isArray(raw)) {
+      for (let i = 0; i < 3; i++) {
+        const s = raw[i];
+        if (s && typeof s === "object" && s.b64) {
+          out[i] = { name: String(s.name || `Fondo ${i + 1}.jpg`), b64: String(s.b64) };
+        }
+      }
+    }
+    if (!out[0] && !out[1] && !out[2] && legacyB64) {
+      out[0] = { name: String(legacyName || "Fondo 1.jpg"), b64: String(legacyB64) };
+    }
+    return out;
+  }
+
+  let pendingBgUpload = { kind: null, slot: 0 };
+  const BG_SLOT_CONFIGS = {
+    privacy: {
+      gridId: "ps-priv-slots-grid",
+      fileId: "ps-image-file",
+      slotsKey: "privacy_slots",
+      activeKey: "privacy_active_slot",
+      nameKey: "privacy_custom_image_name",
+      b64Key: "privacy_custom_image_b64",
+      maxW: 1600, maxH: 900,
+      extraOnSelect: { privacy_show_image: true },
+      label: "Fondo de privacidad",
+    },
+    wallpaper: {
+      gridId: "ps-wp-slots-grid",
+      fileId: "ps-wp-file",
+      slotsKey: "wallpaper_slots",
+      activeKey: "wallpaper_active_slot",
+      nameKey: "wallpaper_custom_image_name",
+      b64Key: "wallpaper_custom_image_b64",
+      maxW: 1600, maxH: 900,
+      extraOnSelect: { wallpaper_mode: 2 },
+      label: "Fondo de escritorio",
+    },
+    call_bg: {
+      gridId: "ps-call-bg-slots-grid",
+      fileId: "ps-call-bg-file",
+      slotsKey: "call_bg_slots",
+      activeKey: "call_bg_active_slot",
+      nameKey: "call_bg_image_name",
+      b64Key: "call_bg_image_b64",
+      maxW: 1280, maxH: 720,
+      extraOnSelect: { call_bg_mode: 2 },
+      label: "Fondo de videollamada",
+    },
+  };
+
+  function renderBgSlotGrid(kind) {
+    const cfg = BG_SLOT_CONFIGS[kind];
+    const grid = $(cfg.gridId);
+    if (!grid) return;
+    const slots = normalizeBgSlots(portalPrefs[cfg.slotsKey], portalPrefs[cfg.nameKey], portalPrefs[cfg.b64Key]);
+    portalPrefs[cfg.slotsKey] = slots;
+    const activeIdx = Number.isInteger(portalPrefs[cfg.activeKey]) ? portalPrefs[cfg.activeKey] : -1;
+    grid.replaceChildren();
+    for (let i = 0; i < 3; i++) {
+      const slot = slots[i];
+      const isActive = Boolean(slot && i === activeIdx);
+      const card = document.createElement("div");
+      card.className = "bg-slot-card" + (isActive ? " active" : "");
+      const thumb = document.createElement("div");
+      thumb.className = "bg-slot-thumb";
+      if (slot && slot.b64) {
+        const img = document.createElement("img");
+        img.src = slot.b64.startsWith("data:") ? slot.b64 : `data:image/jpeg;base64,${slot.b64}`;
+        img.alt = slot.name || `Opción ${i + 1}`;
+        thumb.append(img);
+        if (isActive) {
+          const badge = document.createElement("span");
+          badge.className = "bg-slot-badge";
+          badge.textContent = "✓ Activo";
+          thumb.append(badge);
+        }
+        thumb.title = "Clic para activar este fondo";
+        thumb.addEventListener("click", () => selectBgSlot(kind, i));
+      } else {
+        const empty = document.createElement("span");
+        empty.className = "bg-slot-empty";
+        empty.textContent = `Espacio ${i + 1} vacío`;
+        thumb.append(empty);
+        thumb.title = "Clic para subir una imagen";
+        thumb.addEventListener("click", () => {
+          pendingBgUpload = { kind, slot: i };
+          $(cfg.fileId)?.click();
+        });
+      }
+      const foot = document.createElement("div");
+      foot.className = "bg-slot-foot";
+      const title = document.createElement("div");
+      title.className = "bg-slot-title";
+      title.textContent = slot ? slot.name : `Opción ${i + 1}`;
+      const acts = document.createElement("div");
+      acts.className = "bg-slot-actions";
+      const btnUp = document.createElement("button");
+      btnUp.type = "button";
+      btnUp.className = "btn sm " + (slot ? "" : "primary");
+      btnUp.textContent = slot ? "Cambiar" : "Subir";
+      btnUp.addEventListener("click", () => {
+        pendingBgUpload = { kind, slot: i };
+        $(cfg.fileId)?.click();
+      });
+      acts.append(btnUp);
+      if (slot) {
+        const btnUse = document.createElement("button");
+        btnUse.type = "button";
+        btnUse.className = "btn sm " + (isActive ? "primary" : "");
+        btnUse.textContent = isActive ? "Activo" : "Usar";
+        btnUse.disabled = isActive;
+        btnUse.addEventListener("click", () => selectBgSlot(kind, i));
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.className = "btn sm danger-outline";
+        btnDel.textContent = "✕";
+        btnDel.title = "Eliminar este fondo";
+        btnDel.style.flex = "0 0 auto";
+        btnDel.addEventListener("click", () => clearBgSlot(kind, i));
+        acts.append(btnUse, btnDel);
+      }
+      foot.append(title, acts);
+      card.append(thumb, foot);
+      grid.append(card);
+    }
+  }
+
+  function renderAllBgSlotGrids() {
+    renderBgSlotGrid("privacy");
+    renderBgSlotGrid("wallpaper");
+    renderBgSlotGrid("call_bg");
+  }
+
+  async function selectBgSlot(kind, idx) {
+    const cfg = BG_SLOT_CONFIGS[kind];
+    const slots = portalPrefs[cfg.slotsKey] || [null, null, null];
+    const chosen = slots[idx];
+    if (!chosen || !chosen.b64) return;
+    portalPrefs[cfg.activeKey] = idx;
+    portalPrefs[cfg.nameKey] = chosen.name;
+    portalPrefs[cfg.b64Key] = chosen.b64;
+    const patch = {
+      [cfg.activeKey]: idx,
+      [cfg.nameKey]: chosen.name,
+      [cfg.b64Key]: chosen.b64,
+      ...(cfg.extraOnSelect || {}),
+    };
+    if (kind === "wallpaper") portalPrefs.wallpaper_mode = 2;
+    if (kind === "call_bg") portalPrefs.call_bg_mode = 2;
+    if (kind === "privacy") portalPrefs.privacy_show_image = true;
+    applyPrefsToModal();
+    await savePortalPrefs(patch, `✓ ${cfg.label} #${idx + 1} activado y sincronizado.`);
+  }
+
+  async function clearBgSlot(kind, idx) {
+    const cfg = BG_SLOT_CONFIGS[kind];
+    const slots = (portalPrefs[cfg.slotsKey] || [null, null, null]).slice(0, 3);
+    slots[idx] = null;
+    portalPrefs[cfg.slotsKey] = slots;
+    let activeIdx = Number.isInteger(portalPrefs[cfg.activeKey]) ? portalPrefs[cfg.activeKey] : -1;
+    if (activeIdx === idx) {
+      activeIdx = slots.findIndex((s) => s && s.b64);
+    }
+    const activeSlot = activeIdx >= 0 ? slots[activeIdx] : null;
+    portalPrefs[cfg.activeKey] = activeIdx;
+    portalPrefs[cfg.nameKey] = activeSlot ? activeSlot.name : "";
+    portalPrefs[cfg.b64Key] = activeSlot ? activeSlot.b64 : "";
+    applyPrefsToModal();
+    await savePortalPrefs({
+      [cfg.slotsKey]: slots,
+      [cfg.activeKey]: activeIdx,
+      [cfg.nameKey]: portalPrefs[cfg.nameKey],
+      [cfg.b64Key]: portalPrefs[cfg.b64Key],
+    }, `✓ ${cfg.label} #${idx + 1} eliminado.`);
+  }
+
+  async function handleBgSlotUpload(kind, file) {
+    const cfg = BG_SLOT_CONFIGS[kind];
     if (!file) return;
-    e.target.value = "";
     if (file.size > 5 * 1024 * 1024) {
       showPsAlert("La imagen supera 5 MB. Elige una imagen más ligera.", "error");
       return;
     }
-    showPsAlert("Subiendo fondo personalizado de soporte...", "ok");
+    const idx = (pendingBgUpload.kind === kind && pendingBgUpload.slot >= 0 && pendingBgUpload.slot < 3)
+      ? pendingBgUpload.slot : 0;
+    showPsAlert(`Procesando y guardando ${cfg.label} #${idx + 1}...`, "ok");
     try {
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -3984,69 +4224,50 @@
         el.onerror = () => reject(new Error("img_decode_failed"));
         el.src = dataUrl;
       });
-      const scale = Math.min(1, 1600 / img.width, 900 / img.height);
+      const scale = Math.min(1, cfg.maxW / img.width, cfg.maxH / img.height);
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(img.width * scale));
       canvas.height = Math.max(1, Math.round(img.height * scale));
       canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-      const jpegUrl = canvas.toDataURL("image/jpeg", 0.85);
+      const jpegUrl = canvas.toDataURL("image/jpeg", 0.84);
       const b64 = jpegUrl.split(",")[1] || "";
-      const fname = (file.name || "support_wallpaper.jpg").replace(/\.[^.]+$/, "") + ".jpg";
-      portalPrefs.wallpaper_custom_image_name = fname;
-      portalPrefs.wallpaper_custom_image_b64 = b64;
-      portalPrefs.wallpaper_mode = 2;
+      const fname = (file.name || `${kind}_${idx + 1}.jpg`).replace(/\.[^.]+$/, "") + ".jpg";
+      const slots = normalizeBgSlots(portalPrefs[cfg.slotsKey], portalPrefs[cfg.nameKey], portalPrefs[cfg.b64Key]);
+      slots[idx] = { name: fname, b64 };
+      portalPrefs[cfg.slotsKey] = slots;
+      portalPrefs[cfg.activeKey] = idx;
+      portalPrefs[cfg.nameKey] = fname;
+      portalPrefs[cfg.b64Key] = b64;
+      if (kind === "wallpaper") portalPrefs.wallpaper_mode = 2;
+      if (kind === "call_bg") portalPrefs.call_bg_mode = 2;
+      if (kind === "privacy") portalPrefs.privacy_show_image = true;
       applyPrefsToModal();
-      await savePortalPrefs(
-        { wallpaper_mode: 2, wallpaper_custom_image_name: fname, wallpaper_custom_image_b64: b64 },
-        "✓ Fondo personalizado de soporte guardado y sincronizado."
-      );
-    } catch (err) {
-      showPsAlert("No se pudo procesar la imagen: " + err.message, "error");
-    }
-  });
-  $("ps-image-file")?.addEventListener("change", async (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    e.target.value = "";
-    if (file.size > 5 * 1024 * 1024) {
-      showPsAlert("La imagen supera 5 MB. Elige una imagen más ligera.", "error");
-      return;
-    }
-    showPsAlert("Procesando y subiendo imagen en línea...", "ok");
-    try {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("read_failed"));
-        reader.readAsDataURL(file);
-      });
-      let b64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
-      let fname = file.name || "privacy_bg.png";
-      // Auto-scale large images down to max 1920x1080 JPEG so real-time sync is ultra-fast
-      if (b64.length > 1400000) {
-        const img = await new Promise((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error("img_decode_failed"));
-          el.src = dataUrl;
-        });
-        const scale = Math.min(1, 1920 / img.width, 1080 / img.height);
-        const c = document.createElement("canvas");
-        c.width = Math.max(1, Math.round(img.width * scale));
-        c.height = Math.max(1, Math.round(img.height * scale));
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        const compressed = c.toDataURL("image/jpeg", 0.86);
-        b64 = compressed.split(",")[1];
-        fname = fname.replace(/\.[^.]+$/, "") + ".jpg";
-      }
-      await savePortalPrefs(
-        { privacy_custom_image_name: fname, privacy_custom_image_b64: b64, privacy_show_image: true },
-        "✓ Imagen de fondo guardada en línea y sincronizada en tiempo real."
-      );
-      if ($("ps-show-image")) $("ps-show-image").checked = true;
+      await savePortalPrefs({
+        [cfg.slotsKey]: slots,
+        [cfg.activeKey]: idx,
+        [cfg.nameKey]: fname,
+        [cfg.b64Key]: b64,
+        ...(cfg.extraOnSelect || {}),
+      }, `✓ ${cfg.label} #${idx + 1} guardado y activado.`);
     } catch (err) {
       showPsAlert("No se pudo procesar la imagen: " + (err.message || "error"), "error");
     }
+  }
+
+  $("ps-wp-file")?.addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    handleBgSlotUpload("wallpaper", file);
+  });
+  $("ps-call-bg-file")?.addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    handleBgSlotUpload("call_bg", file);
+  });
+  $("ps-image-file")?.addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    handleBgSlotUpload("privacy", file);
   });
 
   // AdminLTE v4 Theme & Sidebar Controls
