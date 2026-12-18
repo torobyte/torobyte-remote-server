@@ -1476,6 +1476,7 @@ AdminHttpResponse AdminController::HandleBranding(
                            {"primary_color", b.primary_color},
                            {"accent_color", b.accent_color},
                            {"logo_url", b.logo_url},
+                           {"app_icon_url", b.app_icon_url},
                            {"mascot_url", b.mascot_url},
                            {"show_mascot", b.show_mascot},
                            {"mascot_sprite_url", b.mascot_sprite_url},
@@ -1536,6 +1537,7 @@ AdminHttpResponse AdminController::HandleBranding(
   cfg.primary_color = body.value("primary_color", "#0284c7");
   cfg.accent_color = body.value("accent_color", "#0b224b");
   cfg.logo_url = body.value("logo_url", "/assets/torobyte-logo.png");
+  cfg.app_icon_url = body.value("app_icon_url", "");
   cfg.mascot_url = body.value("mascot_url", "");
   cfg.show_mascot = body.value("show_mascot", true);
   // Preserve existing sprite if mascot_url did not change; otherwise transcode WebM/MOV/APNG to RGBA sprite sheet

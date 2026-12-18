@@ -545,6 +545,7 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                          {"primary_color", b.primary_color},
                          {"accent_color", b.accent_color},
                          {"logo_url", b.logo_url},
+                         {"app_icon_url", b.app_icon_url},
                          {"mascot_url", b.mascot_url},
                          {"show_mascot", b.show_mascot},
                          {"mascot_sprite_url", b.mascot_sprite_url},
@@ -583,6 +584,45 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                          {"video_max_bitrate_mbps", b.video_max_bitrate_mbps},
                          {"video_encoding_mode", b.video_encoding_mode},
                          {"updated_at", b.updated_at}});
+  }
+
+  // GET /api/account/branding/app-icon.png (raw PNG for desktop apps & GitHub Actions CI)
+  if (parts.size() == 4 && parts[2] == "branding" && parts[3] == "app-icon.png" &&
+      request.method == "GET") {
+    const auto b = store_->GetBrandingConfig();
+    const auto pos = b.app_icon_url.find(";base64,");
+    if (b.app_icon_url.empty() || pos == std::string::npos) {
+      return ErrorResponse(404, "no_custom_app_icon");
+    }
+    static constexpr int kDec[256] = {
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,62,-1,-1,-1,63,52,53,54,55,56,57,58,59,60,61,-1,-1,-1,-1,-1,-1,
+        -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,-1,-1,-1,-1,-1,
+        -1,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
+    const std::string b64 = b.app_icon_url.substr(pos + 8);
+    std::string raw;
+    raw.reserve((b64.size() * 3) / 4);
+    int val = 0, valb = -8;
+    for (unsigned char c : b64) {
+      int d = kDec[c];
+      if (d == -1) continue;
+      val = (val << 6) + d;
+      valb += 6;
+      if (valb >= 0) {
+        raw.push_back(static_cast<char>((val >> valb) & 0xFF));
+        valb -= 8;
+      }
+    }
+    if (raw.size() < 8) return ErrorResponse(404, "invalid_app_icon");
+    AdminHttpResponse res;
+    res.status = 200;
+    res.content_type = "image/png";
+    res.body = std::move(raw);
+    return res;
   }
 
   // POST /api/account/sr/public/<slug>/queue (public Soporte Rápido waiting queue)
@@ -1210,6 +1250,10 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
                              {"device_id", dev.device_id},
                              {"password", dev.password},
                              {"has_password", !dev.password.empty()},
+                             {"win_username", dev.win_username},
+                             {"win_password", dev.win_password},
+                             {"has_win_password", !dev.win_password.empty()},
+                             {"win_auto_unlock", dev.win_auto_unlock},
                              {"notes", dev.notes},
                              {"is_favorite", dev.is_favorite},
                              {"is_critical", dev.is_critical},
@@ -1587,7 +1631,9 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       auto id = store_->CreateDevice(
           user->id, GetInt64(body, "folder_id"), GetStr(body, "name"),
           GetStr(body, "device_id"), GetStr(body, "password"),
-          GetStr(body, "notes"), &err);
+          GetStr(body, "notes"), &err,
+          GetStr(body, "win_username"), GetStr(body, "win_password"),
+          GetBool(body, "win_auto_unlock", false));
       if (!id) return ErrorResponse(ErrorStatus(err), err);
       return JsonResponse(201, {{"id", *id}, {"ok", true}});
     }
@@ -1605,11 +1651,18 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
         return ErrorResponse(400, "invalid_json");
       }
       std::string err;
+      const bool has_win_fields = body.contains("win_username") ||
+                                  body.contains("win_password") ||
+                                  body.contains("win_auto_unlock");
       if (!store_->UpdateDevice(
               user->id, dev_row_id, GetInt64(body, "folder_id"),
               GetStr(body, "name"), GetStr(body, "device_id"),
               GetStr(body, "password"), GetBool(body, "keep_password", false),
-              GetStr(body, "notes"), &err)) {
+              GetStr(body, "notes"), &err,
+              GetStr(body, "win_username"), GetStr(body, "win_password"),
+              GetBool(body, "keep_win_password", false),
+              GetBool(body, "win_auto_unlock", false),
+              has_win_fields)) {
         return ErrorResponse(ErrorStatus(err), err);
       }
       return JsonResponse(200, {{"ok", true}});

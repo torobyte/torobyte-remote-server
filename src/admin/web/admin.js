@@ -3742,6 +3742,16 @@
         document.getElementById('brand-primary').value = b.primary_color || '#0284c7';
         document.getElementById('brand-accent').value = b.accent_color || '#0b224b';
         document.getElementById('brand-logo-url').value = b.logo_url || '/assets/torobyte-logo.png';
+        if (document.getElementById('brand-app-icon-url')) {
+          const iconUrl = b.app_icon_url || '';
+          document.getElementById('brand-app-icon-url').value = iconUrl;
+          const prevImg = document.getElementById('brand-app-icon-preview');
+          const prevPh = document.getElementById('brand-app-icon-placeholder');
+          if (prevImg && prevPh) {
+            if (iconUrl) { prevImg.src = iconUrl; prevImg.style.display = 'block'; prevPh.style.display = 'none'; }
+            else { prevImg.removeAttribute('src'); prevImg.style.display = 'none'; prevPh.style.display = 'block'; }
+          }
+        }
         if (document.getElementById('brand-mascot-url')) {
           document.getElementById('brand-mascot-url').value = b.mascot_url || '';
         }
@@ -3861,6 +3871,41 @@
         updateBrandingPreview();
       };
       reader.readAsDataURL(file);
+    });
+
+    document.getElementById('brand-app-icon-file')?.addEventListener('change', event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (file.size > 3 * 1024 * 1024) {
+        setMessage('branding-error', 'El icono de la aplicación debe pesar menos de 3 MB (PNG).');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const val = String(reader.result || '');
+        const urlEl = document.getElementById('brand-app-icon-url');
+        const prevImg = document.getElementById('brand-app-icon-preview');
+        const prevPh = document.getElementById('brand-app-icon-placeholder');
+        if (urlEl) urlEl.value = val;
+        if (prevImg && prevPh && val) {
+          prevImg.src = val;
+          prevImg.style.display = 'block';
+          prevPh.style.display = 'none';
+        }
+        setMessage('branding-error', '');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('brand-app-icon-clear')?.addEventListener('click', () => {
+      const urlEl = document.getElementById('brand-app-icon-url');
+      const fileEl = document.getElementById('brand-app-icon-file');
+      const prevImg = document.getElementById('brand-app-icon-preview');
+      const prevPh = document.getElementById('brand-app-icon-placeholder');
+      if (urlEl) urlEl.value = '';
+      if (fileEl) fileEl.value = '';
+      if (prevImg) { prevImg.removeAttribute('src'); prevImg.style.display = 'none'; }
+      if (prevPh) prevPh.style.display = 'block';
     });
 
     document.getElementById('brand-show-mascot')?.addEventListener('change', updateBrandingPreview);
@@ -4047,6 +4092,7 @@
             primary_color: document.getElementById('brand-primary').value,
             accent_color: document.getElementById('brand-accent').value,
             logo_url: document.getElementById('brand-logo-url').value.trim(),
+            app_icon_url: document.getElementById('brand-app-icon-url')?.value.trim() || '',
             mascot_url: document.getElementById('brand-mascot-url')?.value.trim() || '',
             show_mascot: document.getElementById('brand-show-mascot') ? document.getElementById('brand-show-mascot').checked : true,
             support_email: document.getElementById('brand-email').value.trim(),

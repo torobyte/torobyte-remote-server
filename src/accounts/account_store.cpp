@@ -360,6 +360,10 @@ void AccountStore::InitSchema() {
   sqlite3_exec(db_, "ALTER TABLE users ADD COLUMN notes TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN guest_session_limit_seconds INTEGER NOT NULL DEFAULT 60;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN mascot_url TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN app_icon_url TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_devices ADD COLUMN win_username TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_devices ADD COLUMN win_password_enc TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_devices ADD COLUMN win_auto_unlock INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN show_mascot INTEGER NOT NULL DEFAULT 1;", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN mascot_sprite_url TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
   sqlite3_exec(db_, "ALTER TABLE branding_settings ADD COLUMN mascot_sprite_frames INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
@@ -1479,7 +1483,7 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
     const char* dev_sql = R"SQL(
       SELECT id, folder_id, name, device_id, password_enc, notes, is_favorite,
              is_critical, alert_offline_minutes, last_alert_state, last_alert_at,
-             created_at, updated_at
+             created_at, updated_at, win_username, win_password_enc, win_auto_unlock
       FROM saved_devices
       WHERE folder_id = ?
       ORDER BY is_favorite DESC, is_critical DESC, LOWER(name) ASC, id ASC;
@@ -1502,6 +1506,9 @@ std::vector<AccountFolder> AccountStore::GetAddressBook(int64_t user_id) const {
         d.last_alert_at = sqlite3_column_int64(gd.stmt, 10);
         d.created_at = sqlite3_column_int64(gd.stmt, 11);
         d.updated_at = sqlite3_column_int64(gd.stmt, 12);
+        d.win_username = ColumnText(gd.stmt, 13);
+        d.win_password = DecryptSecret(ColumnText(gd.stmt, 14));
+        d.win_auto_unlock = sqlite3_column_int(gd.stmt, 15) != 0;
         folder.devices.push_back(std::move(d));
       }
     }
@@ -1939,7 +1946,9 @@ bool AccountStore::UnshareFolder(int64_t owner_user_id, int64_t folder_id,
 std::optional<int64_t> AccountStore::CreateDevice(
     int64_t user_id, int64_t folder_id, const std::string& raw_name,
     const std::string& raw_device_id, const std::string& password,
-    const std::string& raw_notes, std::string* error) {
+    const std::string& raw_notes, std::string* error,
+    const std::string& win_username, const std::string& win_password,
+    bool win_auto_unlock) {
   const std::string name = Trim(raw_name);
   const std::string device_id = NormalizeDeviceId(raw_device_id);
   const std::string notes = Trim(raw_notes);
@@ -2012,12 +2021,15 @@ std::optional<int64_t> AccountStore::CreateDevice(
   }
 
   const std::string enc_password = EncryptSecret(password);
+  const std::string clean_win_user = Trim(win_username).substr(0, 128);
+  const std::string enc_win_pass = win_password.empty() ? std::string{} : EncryptSecret(win_password.substr(0, 128));
   const int64_t now = NowSeconds();
   StmtGuard g;
   if (sqlite3_prepare_v2(
           db_,
-          "INSERT INTO saved_devices(folder_id, name, device_id, password_enc, notes, created_at, updated_at) "
-          "VALUES(?, ?, ?, ?, ?, ?, ?);",
+          "INSERT INTO saved_devices(folder_id, name, device_id, password_enc, notes, "
+          "win_username, win_password_enc, win_auto_unlock, created_at, updated_at) "
+          "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
     return std::nullopt;
@@ -2027,8 +2039,11 @@ std::optional<int64_t> AccountStore::CreateDevice(
   sqlite3_bind_text(g.stmt, 3, device_id.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 4, enc_password.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 5, notes.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int64(g.stmt, 6, now);
-  sqlite3_bind_int64(g.stmt, 7, now);
+  sqlite3_bind_text(g.stmt, 6, clean_win_user.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 7, enc_win_pass.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(g.stmt, 8, win_auto_unlock ? 1 : 0);
+  sqlite3_bind_int64(g.stmt, 9, now);
+  sqlite3_bind_int64(g.stmt, 10, now);
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return std::nullopt;
@@ -2042,7 +2057,12 @@ bool AccountStore::UpdateDevice(int64_t user_id, int64_t device_row_id,
                                 const std::string& raw_device_id,
                                 const std::string& password, bool keep_password,
                                 const std::string& raw_notes,
-                                std::string* error) {
+                                std::string* error,
+                                const std::string& win_username,
+                                const std::string& win_password,
+                                bool keep_win_password,
+                                bool win_auto_unlock,
+                                bool update_win_fields) {
   const std::string name = Trim(raw_name);
   const std::string device_id = NormalizeDeviceId(raw_device_id);
   const std::string notes = Trim(raw_notes);
@@ -2150,6 +2170,34 @@ bool AccountStore::UpdateDevice(int64_t user_id, int64_t device_row_id,
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return false;
+  }
+  if (update_win_fields) {
+    const std::string clean_win_user = Trim(win_username).substr(0, 128);
+    StmtGuard gw;
+    if (keep_win_password) {
+      if (sqlite3_prepare_v2(
+              db_,
+              "UPDATE saved_devices SET win_username = ?, win_auto_unlock = ? WHERE id = ?;",
+              -1, &gw.stmt, nullptr) == SQLITE_OK) {
+        sqlite3_bind_text(gw.stmt, 1, clean_win_user.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int(gw.stmt, 2, win_auto_unlock ? 1 : 0);
+        sqlite3_bind_int64(gw.stmt, 3, device_row_id);
+        sqlite3_step(gw.stmt);
+      }
+    } else {
+      const std::string enc_win_pass =
+          win_password.empty() ? std::string{} : EncryptSecret(win_password.substr(0, 128));
+      if (sqlite3_prepare_v2(
+              db_,
+              "UPDATE saved_devices SET win_username = ?, win_password_enc = ?, win_auto_unlock = ? WHERE id = ?;",
+              -1, &gw.stmt, nullptr) == SQLITE_OK) {
+        sqlite3_bind_text(gw.stmt, 1, clean_win_user.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(gw.stmt, 2, enc_win_pass.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int(gw.stmt, 3, win_auto_unlock ? 1 : 0);
+        sqlite3_bind_int64(gw.stmt, 4, device_row_id);
+        sqlite3_step(gw.stmt);
+      }
+    }
   }
   return true;
 }
@@ -2467,7 +2515,7 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
           "login_title, login_subtitle, login_bg_url, login_bg_opacity, "
           "turnstile_enabled, turnstile_site_key, turnstile_secret_key, admin_totp_enabled, admin_totp_secret, "
           "admin_login_title, admin_login_subtitle, admin_login_logo_url, admin_login_bg_url, admin_login_bg_opacity, "
-          "portal_login_title, portal_login_subtitle, portal_login_logo_url, portal_login_bg_url, portal_login_bg_opacity "
+          "portal_login_title, portal_login_subtitle, portal_login_logo_url, portal_login_bg_url, portal_login_bg_opacity, app_icon_url "
           "FROM branding_settings WHERE id = 1;",
           -1, &g.stmt, nullptr) == SQLITE_OK &&
       sqlite3_step(g.stmt) == SQLITE_ROW) {
@@ -2522,6 +2570,7 @@ BrandingConfig AccountStore::GetBrandingConfig() const {
     cfg.portal_login_logo_url = ColumnText(g.stmt, 43);
     cfg.portal_login_bg_url = ColumnText(g.stmt, 44);
     cfg.portal_login_bg_opacity = std::clamp(sqlite3_column_int(g.stmt, 45), 0, 100);
+    cfg.app_icon_url = ColumnText(g.stmt, 46);
   }
   return cfg;
 }
@@ -2536,6 +2585,7 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   const std::string primary = SanitizeColor(in.primary_color, "#0284c7");
   const std::string accent = SanitizeColor(in.accent_color, "#0b224b");
   const std::string logo = Trim(in.logo_url).substr(0, 2800000);
+  const std::string app_icon = Trim(in.app_icon_url).substr(0, 4000000);
   const std::string mascot = Trim(in.mascot_url).substr(0, 22000000);
   const int show_mascot = in.show_mascot ? 1 : 0;
   const std::string mascot_sprite = Trim(in.mascot_sprite_url).substr(0, 16000000);
@@ -2589,8 +2639,8 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
           "login_title, login_subtitle, login_bg_url, login_bg_opacity, "
           "turnstile_enabled, turnstile_site_key, turnstile_secret_key, "
           "admin_login_title, admin_login_subtitle, admin_login_logo_url, admin_login_bg_url, admin_login_bg_opacity, "
-          "portal_login_title, portal_login_subtitle, portal_login_logo_url, portal_login_bg_url, portal_login_bg_opacity, updated_at) "
-          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+          "portal_login_title, portal_login_subtitle, portal_login_logo_url, portal_login_bg_url, portal_login_bg_opacity, app_icon_url, updated_at) "
+          "VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
           "ON CONFLICT(id) DO UPDATE SET "
           "brand_name=excluded.brand_name, tagline=excluded.tagline, "
           "primary_color=excluded.primary_color, accent_color=excluded.accent_color, "
@@ -2627,6 +2677,7 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
           "portal_login_logo_url=excluded.portal_login_logo_url, "
           "portal_login_bg_url=excluded.portal_login_bg_url, "
           "portal_login_bg_opacity=excluded.portal_login_bg_opacity, "
+          "app_icon_url=excluded.app_icon_url, "
           "updated_at=excluded.updated_at;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
@@ -2675,7 +2726,8 @@ bool AccountStore::SaveBrandingConfig(const BrandingConfig& in, std::string* err
   sqlite3_bind_text(g.stmt, 41, por_l_logo.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 42, por_l_bg.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_int(g.stmt, 43, por_l_op);
-  sqlite3_bind_int64(g.stmt, 44, NowSeconds());
+  sqlite3_bind_text(g.stmt, 44, app_icon.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 45, NowSeconds());
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return false;

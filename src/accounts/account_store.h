@@ -45,6 +45,7 @@ struct BrandingConfig {
   std::string primary_color = "#0284c7";
   std::string accent_color = "#0b224b";
   std::string logo_url = "/assets/torobyte-logo.png";
+  std::string app_icon_url;
   std::string mascot_url;
   bool show_mascot = true;
   std::string mascot_sprite_url;
@@ -152,6 +153,9 @@ struct AccountSavedDevice {
   std::string name;
   std::string device_id;
   std::string password;
+  std::string win_username;
+  std::string win_password;
+  bool win_auto_unlock = false;
   std::string notes;
   bool is_favorite = false;
   bool is_critical = false;
@@ -552,11 +556,19 @@ class AccountStore {
                                       const std::string& device_id,
                                       const std::string& password,
                                       const std::string& notes,
-                                      std::string* error);
+                                      std::string* error,
+                                      const std::string& win_username = "",
+                                      const std::string& win_password = "",
+                                      bool win_auto_unlock = false);
   bool UpdateDevice(int64_t user_id, int64_t device_row_id, int64_t folder_id,
                     const std::string& name, const std::string& device_id,
                     const std::string& password, bool keep_password,
-                    const std::string& notes, std::string* error);
+                    const std::string& notes, std::string* error,
+                    const std::string& win_username = "",
+                    const std::string& win_password = "",
+                    bool keep_win_password = true,
+                    bool win_auto_unlock = false,
+                    bool update_win_fields = false);
   bool DeleteDevice(int64_t user_id, int64_t device_row_id, std::string* error);
   bool SetDeviceFavorite(int64_t user_id, int64_t device_row_id,
                          bool is_favorite, std::string* error);

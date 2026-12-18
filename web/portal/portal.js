@@ -922,6 +922,15 @@
       ? "Contraseña de acceso (dejar vacío para mantener la guardada)"
       : "Contraseña de acceso (opcional, 6–32 caracteres)";
     $("dev-notes").value = d.notes || "";
+    if ($("dev-win-user")) $("dev-win-user").value = d.win_username || "";
+    if ($("dev-win-pass")) $("dev-win-pass").value = "";
+    if ($("dev-had-win-pw")) $("dev-had-win-pw").value = d.has_win_password ? "1" : "0";
+    if ($("dev-win-pw-label")) {
+      $("dev-win-pw-label").textContent = d.has_win_password
+        ? "Contraseña Windows (vacío = mantener)"
+        : "Contraseña Windows";
+    }
+    if ($("dev-win-auto")) $("dev-win-auto").checked = !!d.win_auto_unlock;
     $("modal-device").classList.remove("hidden");
   }
 
@@ -1347,6 +1356,11 @@
     $("dev-password").value = "";
     $("dev-pw-label").textContent = "Contraseña de acceso (opcional, 6–32 caracteres)";
     $("dev-notes").value = "";
+    if ($("dev-win-user")) $("dev-win-user").value = "";
+    if ($("dev-win-pass")) $("dev-win-pass").value = "";
+    if ($("dev-had-win-pw")) $("dev-had-win-pw").value = "0";
+    if ($("dev-win-pw-label")) $("dev-win-pw-label").textContent = "Contraseña Windows";
+    if ($("dev-win-auto")) $("dev-win-auto").checked = false;
     $("modal-device").classList.remove("hidden");
     $("dev-name").focus();
   });
@@ -1357,6 +1371,8 @@
     const folderId = Number($("dev-folder").value);
     const pw = $("dev-password").value;
     const hadPw = $("dev-had-pw").value === "1";
+    const winPw = $("dev-win-pass") ? $("dev-win-pass").value : "";
+    const hadWinPw = $("dev-had-win-pw") && $("dev-had-win-pw").value === "1";
     const payload = {
       folder_id: folderId,
       name: $("dev-name").value.trim(),
@@ -1364,6 +1380,10 @@
       password: pw,
       keep_password: rowId > 0 && pw === "" && hadPw,
       notes: $("dev-notes").value.trim(),
+      win_username: $("dev-win-user") ? $("dev-win-user").value.trim() : "",
+      win_password: winPw,
+      keep_win_password: rowId > 0 && winPw === "" && hadWinPw,
+      win_auto_unlock: $("dev-win-auto") ? $("dev-win-auto").checked : false,
     };
     const normId = payload.device_id.replace(/\D/g, "");
     if (normId.length === 9) {
