@@ -973,9 +973,11 @@ std::optional<RemoteCommandRecord> AccountStore::CreateRemoteCommand(
     return std::nullopt;
   }
   const std::string cmd_type = Trim(raw_cmd_type);
-  static const std::array<const char*, 21> kAllowed = {
+  static const std::array<const char*, 25> kAllowed = {
       "remote_update", "diag_ping", "diag_net", "diag_sysinfo",
-      "diag_processes", "maint_full", "shell", "cmd", "terminal", "powershell", "bash", "script",
+      "diag_processes", "diag_disk", "diag_services",
+      "maint_full", "maint_clean", "maint_optimize",
+      "shell", "cmd", "terminal", "powershell", "bash", "script",
       "wake_on_lan", "fs_list", "fs_download", "fs_upload", "fs_upload_chunk",
       "fs_mkdir", "fs_delete", "fs_rename", "open_call"};
   if (std::find(kAllowed.begin(), kAllowed.end(), cmd_type) == kAllowed.end()) {
@@ -983,7 +985,7 @@ std::optional<RemoteCommandRecord> AccountStore::CreateRemoteCommand(
     return std::nullopt;
   }
   const size_t max_arg =
-      (cmd_type == "fs_upload" || cmd_type == "fs_upload_chunk") ? (18 * 1024 * 1024) : 4096;
+      (cmd_type == "fs_upload" || cmd_type == "fs_upload_chunk") ? (18 * 1024 * 1024) : 24576;
   const std::string arg = (cmd_type == "fs_upload" || cmd_type == "fs_upload_chunk")
                               ? raw_arg.substr(0, max_arg)
                               : Trim(raw_arg).substr(0, max_arg);

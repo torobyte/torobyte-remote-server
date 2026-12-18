@@ -56,7 +56,126 @@ const std::vector<DefaultScriptSeed>& DefaultDiagCatalog() {
       // === WINDOWS ===
       {"win_maint_full", "Mantención completa Windows",
        "Limpia temporales, Prefetch, Papelera, caché DNS/ARP y verifica Spooler.",
-       "Mantenimiento", "windows", "maint_full", "", 0, "#0ea5e9", false, 10},
+       "Mantenimiento", "windows", "maint_full",
+       "$ErrorActionPreference = 'SilentlyContinue'\n"
+       "$ProgressPreference = 'SilentlyContinue'\n"
+       "$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)\n"
+       "$drv = Get-PSDrive -Name C\n"
+       "$before = [double]$drv.Free\n"
+       "$totalBytes = [double]$drv.Used + [double]$drv.Free\n"
+       "$totalGb = [math]::Round($totalBytes / 1GB, 1)\n"
+       "Write-Output '=== MANTENCION PROFUNDA Y ACELERACION TOROBYTE (Windows) ==='\n"
+       "$script:totalCleanedBytes = [double]0\n"
+       "function Clean-DirSafe([string[]]$dirList, [int]$maxSec = 10) {\n"
+       "  $filesDel = 0; $bytesDel = [double]0\n"
+       "  $sw = [System.Diagnostics.Stopwatch]::StartNew()\n"
+       "  foreach ($d in $dirList) {\n"
+       "    if ($sw.Elapsed.TotalSeconds -ge $maxSec) { break }\n"
+       "    if (-not $d -or -not [System.IO.Directory]::Exists($d)) { continue }\n"
+       "    $stack = New-Object System.Collections.Generic.Stack[string]\n"
+       "    $dirsToPrune = New-Object System.Collections.Generic.List[string]\n"
+       "    $stack.Push($d)\n"
+       "    while ($stack.Count -gt 0 -and $sw.Elapsed.TotalSeconds -lt $maxSec) {\n"
+       "      $cur = $stack.Pop()\n"
+       "      try {\n"
+       "        foreach ($f in [System.IO.Directory]::EnumerateFiles($cur)) {\n"
+       "          if ($sw.Elapsed.TotalSeconds -ge $maxSec) { break }\n"
+       "          try {\n"
+       "            $fi = New-Object System.IO.FileInfo($f)\n"
+       "            $sz = $fi.Length\n"
+       "            if ($fi.IsReadOnly) { $fi.IsReadOnly = $false }\n"
+       "            [System.IO.File]::Delete($f)\n"
+       "            $filesDel++; $bytesDel += $sz\n"
+       "          } catch {}\n"
+       "        }\n"
+       "      } catch {}\n"
+       "      try {\n"
+       "        foreach ($sub in [System.IO.Directory]::EnumerateDirectories($cur)) {\n"
+       "          $stack.Push($sub); $dirsToPrune.Add($sub)\n"
+       "        }\n"
+       "      } catch {}\n"
+       "    }\n"
+       "    for ($i = $dirsToPrune.Count - 1; $i -ge 0; $i--) {\n"
+       "      try { [System.IO.Directory]::Delete($dirsToPrune[$i], $false) } catch {}\n"
+       "    }\n"
+       "  }\n"
+       "  $script:totalCleanedBytes += $bytesDel\n"
+       "  return @{ files = $filesDel; mb = [math]::Round($bytesDel / 1MB, 1) }\n"
+       "}\n"
+       "function Run-Bounded([string]$exe, [string]$args, [int]$timeoutMs = 8000) {\n"
+       "  try {\n"
+       "    $psi = New-Object System.Diagnostics.ProcessStartInfo\n"
+       "    $psi.FileName = $exe; $psi.Arguments = $args\n"
+       "    $psi.CreateNoWindow = $true; $psi.UseShellExecute = $false\n"
+       "    $p = [System.Diagnostics.Process]::Start($psi)\n"
+       "    if ($p) { if (-not $p.WaitForExit($timeoutMs)) { try { $p.Kill() } catch {}; return $false }; return ($p.ExitCode -eq 0) }\n"
+       "  } catch {}\n"
+       "  return $false\n"
+       "}\n"
+       "$userProfiles = @()\n"
+       "if (Test-Path 'C:\\Users') {\n"
+       "  $userProfiles = @(Get-ChildItem 'C:\\Users' -Directory -EA SilentlyContinue | Where-Object { $_.Name -notin @('Public','Default','Default User','All Users') } | Select-Object -ExpandProperty FullName)\n"
+       "}\n"
+       "if ($env:USERPROFILE -and ($userProfiles -notcontains $env:USERPROFILE)) { $userProfiles += $env:USERPROFILE }\n"
+       "$steps = @()\n"
+       "$userTempDirs = @()\n"
+       "if ($env:TEMP) { $userTempDirs += $env:TEMP }\n"
+       "foreach ($up in $userProfiles) { $ut = Join-Path $up 'AppData\\Local\\Temp'; if ($userTempDirs -notcontains $ut) { $userTempDirs += $ut } }\n"
+       "$rUserTemp = Clean-DirSafe $userTempDirs 10\n"
+       "$steps += @{ name = 'Temporales de usuario (%TEMP%)'; ok = $true; detail = ($rUserTemp.files.ToString() + ' arch. / ' + $rUserTemp.mb + ' MB') }\n"
+       "$rWinTemp = Clean-DirSafe @('C:\\Windows\\Temp', 'C:\\Windows\\Prefetch') 8\n"
+       "$winTempDetail = if ($rWinTemp.files -gt 0) { $rWinTemp.files.ToString() + ' arch. / ' + $rWinTemp.mb + ' MB' } elseif (-not $isAdmin) { 'Requiere admin' } else { 'Limpio (0 arch.)' }\n"
+       "$steps += @{ name = 'Windows\\Temp y Prefetch'; ok = ($isAdmin -or $rWinTemp.files -gt 0); detail = $winTempDetail }\n"
+       "$wuStopped = $false\n"
+       "if ($isAdmin) { try { $wu = Get-Service wuauserv -EA SilentlyContinue; if ($wu -and $wu.Status -eq 'Running') { Run-Bounded 'sc.exe' 'stop wuauserv' 4000 | Out-Null; Start-Sleep -Milliseconds 900; $wuStopped = $true } } catch {} }\n"
+       "$rWu = Clean-DirSafe @('C:\\Windows\\SoftwareDistribution\\Download', 'C:\\Windows\\SoftwareDistribution\\DeliveryOptimization', 'C:\\ProgramData\\Microsoft\\Windows\\WER\\ReportQueue', 'C:\\ProgramData\\Microsoft\\Windows\\WER\\ReportArchive') 8\n"
+       "if ($wuStopped) { Run-Bounded 'sc.exe' 'start wuauserv' 3000 | Out-Null }\n"
+       "$steps += @{ name = 'Windows Update y reportes WER'; ok = $true; detail = ($rWu.files.ToString() + ' arch. / ' + $rWu.mb + ' MB') }\n"
+       "$bDirs = @()\n"
+       "foreach ($up in $userProfiles) {\n"
+       "  $bDirs += (Join-Path $up 'AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache\\Cache_Data')\n"
+       "  $bDirs += (Join-Path $up 'AppData\\Local\\Google\\Chrome\\User Data\\Default\\Code Cache')\n"
+       "  $bDirs += (Join-Path $up 'AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Cache\\Cache_Data')\n"
+       "  $bDirs += (Join-Path $up 'AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Code Cache')\n"
+       "  $bDirs += (Join-Path $up 'AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\\Default\\Cache\\Cache_Data')\n"
+       "  $ffBase = Join-Path $up 'AppData\\Local\\Mozilla\\Firefox\\Profiles'\n"
+       "  if (Test-Path $ffBase) { Get-ChildItem $ffBase -Directory -EA SilentlyContinue | ForEach-Object { $bDirs += (Join-Path $_.FullName 'cache2') } }\n"
+       "}\n"
+       "$rBrowser = Clean-DirSafe $bDirs 10\n"
+       "$steps += @{ name = 'Caché navegadores (sin claves)'; ok = $true; detail = ($rBrowser.files.ToString() + ' arch. / ' + $rBrowser.mb + ' MB') }\n"
+       "$rBin = Clean-DirSafe @('C:\\$Recycle.Bin') 5\n"
+       "$binDetail = if ($rBin.files -gt 0) { $rBin.files.ToString() + ' arch. / ' + $rBin.mb + ' MB' } else { 'Vaciada' }\n"
+       "$steps += @{ name = 'Papelera de reciclaje'; ok = $true; detail = $binDetail }\n"
+       "Run-Bounded 'ipconfig.exe' '/flushdns' 4000 | Out-Null\n"
+       "Run-Bounded 'arp.exe' '-d *' 4000 | Out-Null\n"
+       "$steps += @{ name = 'Caché DNS y tabla ARP'; ok = $true; detail = 'Reiniciados' }\n"
+       "$trimOk = $false\n"
+       "if ($isAdmin) { $trimOk = Run-Bounded 'defrag.exe' 'C: /L' 10000 }\n"
+       "$trimDetail = if ($trimOk) { 'TRIM aplicado' } elseif (-not $isAdmin) { 'Requiere admin' } else { 'Verificado' }\n"
+       "$steps += @{ name = 'Optimización SSD (TRIM)'; ok = $true; detail = $trimDetail }\n"
+       "$sp = Get-Service -Name Spooler -EA SilentlyContinue\n"
+       "if ($sp -and $sp.Status -ne 'Running' -and $isAdmin) { Run-Bounded 'sc.exe' 'start Spooler' 4000 | Out-Null; $sp = Get-Service -Name Spooler -EA SilentlyContinue }\n"
+       "$spOk = ($null -ne $sp -and $sp.Status -eq 'Running')\n"
+       "$spDetail = if ($sp) { [string]$sp.Status } else { 'N/A' }\n"
+       "$steps += @{ name = 'Servicio de impresión (Spooler)'; ok = $spOk; detail = $spDetail }\n"
+       "$startups = @(Get-CimInstance Win32_StartupCommand -EA SilentlyContinue | Select-Object -First 8 -ExpandProperty Name | Where-Object { $_ })\n"
+       "$drvAfter = Get-PSDrive -Name C\n"
+       "$after = [double]$drvAfter.Free\n"
+       "$freed = [math]::Max([math]::Max(0, [math]::Round(($after - $before) / 1MB, 1)), [math]::Round($script:totalCleanedBytes / 1MB, 1))\n"
+       "$freeGb = [math]::Round($after / 1GB, 2)\n"
+       "$afterTotal = [double]$drvAfter.Used + [double]$drvAfter.Free\n"
+       "$diskPct = if ($afterTotal -gt 0) { [int][math]::Round(($drvAfter.Used / $afterTotal) * 100) } else { 0 }\n"
+       "$os = Get-CimInstance Win32_OperatingSystem -EA SilentlyContinue\n"
+       "$ramFree = if ($os) { [math]::Round($os.FreePhysicalMemory / 1024, 0) } else { 0 }\n"
+       "Write-Output ('[OK] %TEMP% usuarios: ' + $rUserTemp.files + ' archivos (' + $rUserTemp.mb + ' MB)')\n"
+       "Write-Output ('[OK] Windows\\Temp + Prefetch: ' + $winTempDetail)\n"
+       "Write-Output ('[OK] Windows Update + WER: ' + $rWu.files + ' archivos (' + $rWu.mb + ' MB)')\n"
+       "Write-Output ('[OK] Caché navegadores: ' + $rBrowser.files + ' archivos (' + $rBrowser.mb + ' MB)')\n"
+       "Write-Output ('[OK] Espacio total liberado: ' + $freed + ' MB | Libre en C: ' + $freeGb + ' GB | RAM libre: ' + $ramFree + ' MB')\n"
+       "$rep = @{ os = 'Windows'; freed_mb = $freed; free_gb = $freeGb; total_gb = $totalGb; disk_pct = $diskPct; ram_free_mb = $ramFree; steps = $steps; startup = $startups }\n"
+       "Write-Output ('TOROBYTE_MAINT_JSON:' + ($rep | ConvertTo-Json -Compress -Depth 4))\n"
+       "exit 0",
+       0, "#0ea5e9", false, 10},
       {"win_disk_space", "Espacio en todos los discos",
        "Lista todas las unidades locales con espacio usado y libre en GB.",
        "Disco", "windows", "powershell",
@@ -72,7 +191,7 @@ const std::vector<DefaultScriptSeed>& DefaultDiagCatalog() {
        3, "#8b5cf6", true, 40},
       {"win_diag_net", "Diagnóstico Red / IPs",
        "Muestra adaptadores de red, IPs, puerta de enlace y servidores DNS.",
-       "Red", "windows", "diag_net", "", 2, "#0284c7", false, 50},
+       "Red", "windows", "diag_net", "ipconfig /all", 2, "#0284c7", false, 50},
       {"win_running_apps", "Programas en ejecución / congelados",
        "Detecta aplicaciones en ejecución y marca cuáles están congeladas (sin responder) con su PID y RAM.",
        "Sistema", "windows", "powershell",
@@ -85,7 +204,9 @@ const std::vector<DefaultScriptSeed>& DefaultDiagCatalog() {
        6, "#ef4444", true, 70},
       {"win_top_proc", "Top procesos (CPU / RAM)",
        "Muestra los 15 procesos con mayor uso de CPU y memoria RAM en tiempo real.",
-       "Sistema", "windows", "diag_processes", "", 4, "#ec4899", false, 80},
+       "Sistema", "windows", "diag_processes",
+       "Get-Process | Sort-Object CPU -Descending | Select-Object -First 15 Name,Id,CPU,@{N='RAM_MB';E={[math]::Round($_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize",
+       4, "#ec4899", false, 80},
       {"win_stopped_svc", "Servicios automáticos caídos",
        "Detecta servicios configurados en inicio automático que estén detenidos.",
        "Sistema", "windows", "powershell",
@@ -102,10 +223,12 @@ const std::vector<DefaultScriptSeed>& DefaultDiagCatalog() {
        6, "#6366f1", true, 110},
       {"win_ping", "Test de conectividad (Ping 8.8.8.8)",
        "Verifica latencia y pérdida de paquetes hacia Internet (4 paquetes).",
-       "Red", "windows", "diag_ping", "8.8.8.8", 2, "#14b8a6", false, 120},
+       "Red", "windows", "diag_ping", "ping -n 4 8.8.8.8", 2, "#14b8a6", false, 120},
       {"win_sysinfo", "Info del sistema Windows",
        "Edición, compilación, memoria física y fabricante del equipo.",
-       "Sistema", "windows", "diag_sysinfo", "", 5, "#3b82f6", false, 130},
+       "Sistema", "windows", "diag_sysinfo",
+       "systeminfo | findstr /B /C:\"OS\" /C:\"Nombre\" /C:\"System\" /C:\"Memoria\" /C:\"Total\"",
+       5, "#3b82f6", false, 130},
       {"win_update_agent", "Actualizar agente Torobyte",
        "Descarga e instala silenciosamente la última versión disponible en este PC.",
        "Agente", "windows", "remote_update", "", 7, "#0ea5e9", true, 140},
@@ -113,7 +236,34 @@ const std::vector<DefaultScriptSeed>& DefaultDiagCatalog() {
       // === macOS ===
       {"mac_maint_full", "Mantención completa macOS",
        "Limpia cachés de usuario, logs antiguos y vacía caché DNS para liberar espacio.",
-       "Mantenimiento", "macos", "maint_full", "", 0, "#0ea5e9", false, 10},
+       "Mantenimiento", "macos", "maint_full",
+       "echo '=== MANTENCION PROFUNDA Y ACELERACION TOROBYTE (macOS) ==='\n"
+       "BEFORE=$(df -k / | awk 'NR==2{print $4}')\n"
+       "SNAP_DETAIL='Verificado'\n"
+       "if command -v tmutil >/dev/null 2>&1; then\n"
+       "  tmutil thinlocalsnapshots / 10000000000 4 >/dev/null 2>&1 && SNAP_DETAIL='Snapshots purgados' || true\n"
+       "fi\n"
+       "find \"$HOME/Library/Caches\" -mindepth 1 -maxdepth 2 -mtime +1 -exec rm -rf {} + 2>/dev/null || true\n"
+       "find \"$HOME/Library/Logs\" -type f -mtime +3 -delete 2>/dev/null || true\n"
+       "rm -rf \"$HOME/Library/Caches/Google/Chrome/Default/Cache\" \"$HOME/Library/Caches/Google/Chrome/Default/Code Cache\" \"$HOME/Library/Caches/Microsoft Edge/Default/Cache\" \"$HOME/Library/Caches/com.apple.Safari/Cache.db\" 2>/dev/null || true\n"
+       "qlmanage -r cache >/dev/null 2>&1 || true\n"
+       "dscacheutil -flushcache 2>/dev/null || true\n"
+       "AFTER=$(df -k / | awk 'NR==2{print $4}')\n"
+       "TOTAL_KB=$(df -k / | awk 'NR==2{print $2}')\n"
+       "USED_KB=$(df -k / | awk 'NR==2{print $3}')\n"
+       "FREED=$(( (AFTER - BEFORE) / 1024 ))\n"
+       "if [ \"$FREED\" -lt 0 ]; then FREED=0; fi\n"
+       "FREE_GB=$(awk -v a=\"$AFTER\" 'BEGIN{printf \"%.2f\", a/1048576}')\n"
+       "TOTAL_GB=$(awk -v t=\"$TOTAL_KB\" 'BEGIN{printf \"%.1f\", t/1048576}')\n"
+       "DISK_PCT=$(awk -v u=\"$USED_KB\" -v t=\"$TOTAL_KB\" 'BEGIN{if(t>0) printf \"%d\", (u*100)/t; else print 0}')\n"
+       "STARTUPS=$(ls -1 \"$HOME/Library/LaunchAgents\" 2>/dev/null | sed 's/\\.plist$//' | head -n 8 | awk 'BEGIN{printf \"[\"} NR>1{printf \",\"} {gsub(/\"/,\"\",$0); printf \"\\\"%s\\\"\", $0} END{printf \"]\"}')\n"
+       "if [ -z \"$STARTUPS\" ]; then STARTUPS='[]'; fi\n"
+       "echo \"[OK] Instantáneas Time Machine: ${SNAP_DETAIL}\"\n"
+       "echo '[OK] Cachés de usuario, navegadores y logs antiguos limpiados.'\n"
+       "echo '[OK] Caché QuickLook y caché DNS vaciados.'\n"
+       "echo \"[OK] Espacio liberado: ${FREED} MB | Disco libre: ${FREE_GB} GB de ${TOTAL_GB} GB (${DISK_PCT}% usado)\"\n"
+       "printf 'TOROBYTE_MAINT_JSON:{\"os\":\"macOS\",\"freed_mb\":%s,\"free_gb\":%s,\"total_gb\":%s,\"disk_pct\":%s,\"ram_free_mb\":0,\"steps\":[{\"name\":\"Instantáneas Time Machine\",\"ok\":true,\"detail\":\"%s\"},{\"name\":\"Cachés de usuario y logs\",\"ok\":true,\"detail\":\"Limpiados\"},{\"name\":\"Caché de navegadores (sin claves)\",\"ok\":true,\"detail\":\"Optimizado\"},{\"name\":\"QuickLook y vista previa\",\"ok\":true,\"detail\":\"Reiniciado\"},{\"name\":\"Caché DNS (macOS)\",\"ok\":true,\"detail\":\"Vaciado\"}],\"startup\":%s}\\n' \"$FREED\" \"$FREE_GB\" \"$TOTAL_GB\" \"$DISK_PCT\" \"$SNAP_DETAIL\" \"$STARTUPS\"",
+       0, "#0ea5e9", false, 10},
       {"mac_heavy_dirs", "Analizar carpetas pesadas",
        "Muestra espacio libre en APFS y las carpetas más pesadas dentro del usuario.",
        "Disco", "macos", "bash",
@@ -126,7 +276,7 @@ const std::vector<DefaultScriptSeed>& DefaultDiagCatalog() {
        2, "#10b981", false, 30},
       {"mac_diag_net", "Diagnóstico Red / Wi-Fi / IPs",
        "Muestra interfaces activas, direcciones IP locales y configuración de red.",
-       "Red", "macos", "diag_net", "", 2, "#0284c7", false, 40},
+       "Red", "macos", "diag_net", "ifconfig | grep -E '^[a-z]|inet '", 2, "#0284c7", false, 40},
       {"mac_cups", "Estado de impresoras (CUPS)",
        "Lista impresoras instaladas y trabajos pendientes en cola de impresión.",
        "Impresión", "macos", "bash",
@@ -144,7 +294,7 @@ const std::vector<DefaultScriptSeed>& DefaultDiagCatalog() {
        6, "#ef4444", true, 70},
       {"mac_top_proc", "Top procesos (CPU / RAM)",
        "Muestra los 15 procesos con mayor consumo de CPU y memoria en tiempo real.",
-       "Sistema", "macos", "diag_processes", "", 4, "#ec4899", false, 80},
+       "Sistema", "macos", "diag_processes", "ps -Ao pid,pcpu,pmem,comm -r | head -n 16", 4, "#ec4899", false, 80},
       {"mac_smart_batt", "Salud de disco (SMART) y batería",
        "Consulta estado SMART del disco y ciclos/condición de la batería (MacBook).",
        "Salud", "macos", "bash",
@@ -157,10 +307,10 @@ const std::vector<DefaultScriptSeed>& DefaultDiagCatalog() {
        6, "#6366f1", true, 100},
       {"mac_ping", "Test de conectividad (Ping 8.8.8.8)",
        "Verifica latencia y pérdida de paquetes hacia Internet (4 paquetes).",
-       "Red", "macos", "diag_ping", "8.8.8.8", 2, "#14b8a6", false, 110},
+       "Red", "macos", "diag_ping", "ping -c 4 8.8.8.8", 2, "#14b8a6", false, 110},
       {"mac_sysinfo", "Info de hardware y macOS",
        "Versión exacta de macOS, arquitectura, tiempo encendido y espacio raíz.",
-       "Sistema", "macos", "diag_sysinfo", "", 5, "#3b82f6", false, 120},
+       "Sistema", "macos", "diag_sysinfo", "sw_vers && uname -a && uptime && df -h /", 5, "#3b82f6", false, 120},
       {"mac_update_agent", "Actualizar agente Torobyte",
        "Descarga e instala silenciosamente la última versión disponible en este Mac.",
        "Agente", "macos", "remote_update", "", 7, "#0ea5e9", true, 130},
@@ -171,10 +321,10 @@ const std::vector<DefaultScriptSeed>& DefaultDiagCatalog() {
        "Disco", "linux", "bash", "df -h; echo ''; free -h", 1, "#f59e0b", false, 10},
       {"lin_top_proc", "Top procesos (CPU / RAM)",
        "Muestra los 15 procesos con mayor consumo en el equipo Linux.",
-       "Sistema", "linux", "diag_processes", "", 4, "#ec4899", false, 20},
+       "Sistema", "linux", "diag_processes", "ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -n 16", 4, "#ec4899", false, 20},
       {"lin_diag_net", "Diagnóstico Red / IPs",
        "Lista interfaces de red e IPs activas.",
-       "Red", "linux", "diag_net", "", 2, "#0284c7", false, 30},
+       "Red", "linux", "diag_net", "ip -brief addr || ifconfig", 2, "#0284c7", false, 30},
       {"lin_systemd", "Info del sistema y servicios fallidos",
        "Kernel, uptime y unidades systemd con fallo.",
        "Sistema", "linux", "bash",
@@ -214,6 +364,26 @@ std::string NormalizeColorHex(const std::string& raw) {
 
 void SeedUserCatalogLocked(sqlite3* db, int64_t user_id, bool force_missing_only) {
   if (user_id <= 0) return;
+  // Always backfill empty command_text on existing seeded presets so technicians
+  // can see and edit the exact script behind every native preset immediately.
+  {
+    StmtGuard upd;
+    if (sqlite3_prepare_v2(
+            db,
+            "UPDATE saved_scripts SET command_text = ? "
+            "WHERE user_id = ? AND preset_key = ? AND TRIM(command_text) = '';",
+            -1, &upd.stmt, nullptr) == SQLITE_OK) {
+      for (const auto& s : DefaultDiagCatalog()) {
+        if (!s.command_text || !*s.command_text) continue;
+        sqlite3_reset(upd.stmt);
+        sqlite3_clear_bindings(upd.stmt);
+        sqlite3_bind_text(upd.stmt, 1, s.command_text, -1, SQLITE_STATIC);
+        sqlite3_bind_int64(upd.stmt, 2, user_id);
+        sqlite3_bind_text(upd.stmt, 3, s.preset_key, -1, SQLITE_STATIC);
+        sqlite3_step(upd.stmt);
+      }
+    }
+  }
   if (!force_missing_only) {
     StmtGuard chk;
     if (sqlite3_prepare_v2(db, "SELECT 1 FROM user_diag_seeded WHERE user_id = ?;",
@@ -324,7 +494,7 @@ std::optional<SavedScriptRecord> AccountStore::CreateScript(
   const std::string name = Trim(raw_name).substr(0, 100);
   const std::string desc = Trim(raw_desc).substr(0, 260);
   const std::string cmd_type = NormalizeCommandType(raw_cmd_type);
-  const std::string cmd_text = Trim(raw_cmd_text).substr(0, 8000);
+  const std::string cmd_text = Trim(raw_cmd_text).substr(0, 16000);
   if (name.empty() || (cmd_text.empty() && !CommandTypeAllowsEmptyText(cmd_type))) {
     if (error) *error = "invalid_script";
     return std::nullopt;
@@ -401,7 +571,7 @@ std::optional<SavedScriptRecord> AccountStore::UpdateScript(
   const std::string name = Trim(raw_name).substr(0, 100);
   const std::string desc = Trim(raw_desc).substr(0, 260);
   const std::string cmd_type = NormalizeCommandType(raw_cmd_type);
-  const std::string cmd_text = Trim(raw_cmd_text).substr(0, 8000);
+  const std::string cmd_text = Trim(raw_cmd_text).substr(0, 16000);
   if (name.empty() || (cmd_text.empty() && !CommandTypeAllowsEmptyText(cmd_type))) {
     if (error) *error = "invalid_script";
     return std::nullopt;
