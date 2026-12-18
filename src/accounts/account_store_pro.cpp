@@ -37,50 +37,256 @@ struct StmtGuard {
   }
 };
 
-std::vector<SavedScriptRecord> BuiltinScripts() {
-  return {
-      {-1, 0, "Reiniciar Spooler de impresión",
-       "Reinicia la cola de impresión de Windows y muestra su estado actual.",
-       "windows", "powershell",
-       "Restart-Service Spooler -Force; Get-Service Spooler | Format-Table Name,Status,StartType -AutoSize",
-       true, 0},
-      {-2, 0, "Limpiar archivos temporales",
-       "Elimina archivos temporales antiguos del usuario y sistema para liberar espacio.",
-       "windows", "powershell",
-       "Remove-Item -Path \"$env:TEMP\\*\" -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Path 'C:\\Windows\\Temp\\*' -Recurse -Force -ErrorAction SilentlyContinue; Write-Output 'Temporales limpiados correctamente.'",
-       true, 0},
-      {-3, 0, "Vaciar caché DNS (Flush DNS)",
-       "Limpia la caché de resolución DNS para resolver problemas de red o navegación.",
-       "all", "shell", "ipconfig /flushdns", true, 0},
-      {-4, 0, "Revisar servicios automáticos caídos",
-       "Lista servicios de Windows configurados como Automáticos que están detenidos.",
-       "windows", "powershell",
-       "Get-Service | Where-Object {$_.StartType -eq 'Automatic' -and $_.Status -ne 'Running'} | Select-Object Name,DisplayName,Status | Format-Table -AutoSize",
-       true, 0},
-      {-5, 0, "Espacio libre en todos los discos",
-       "Muestra todas las unidades locales, tamaño total y espacio disponible.",
-       "windows", "powershell",
-       "Get-PSDrive -PSProvider FileSystem | Select-Object Name,@{N='Usado_GB';E={[math]::Round($_.Used/1GB,2)}},@{N='Libre_GB';E={[math]::Round($_.Free/1GB,2)}} | Format-Table -AutoSize",
-       true, 0},
-      {-6, 0, "Reiniciar equipo (15 seg)",
-       "Programa un reinicio seguro del equipo en 15 segundos con aviso al usuario.",
-       "windows", "shell",
-       "shutdown /r /t 15 /c \"Reinicio programado por Soporte Torobyte\"",
-       true, 0},
+struct DefaultScriptSeed {
+  const char* preset_key;
+  const char* name;
+  const char* description;
+  const char* category;
+  const char* os_target;
+  const char* command_type;
+  const char* command_text;
+  int icon_kind;
+  const char* color_hex;
+  bool warn_confirm;
+  int sort_order;
+};
+
+const std::vector<DefaultScriptSeed>& DefaultDiagCatalog() {
+  static const std::vector<DefaultScriptSeed> kCatalog = {
+      // === WINDOWS ===
+      {"win_maint_full", "Mantención completa Windows",
+       "Limpia temporales, Prefetch, Papelera, caché DNS/ARP y verifica Spooler.",
+       "Mantenimiento", "windows", "maint_full", "", 0, "#0ea5e9", false, 10},
+      {"win_disk_space", "Espacio en todos los discos",
+       "Lista todas las unidades locales con espacio usado y libre en GB.",
+       "Disco", "windows", "powershell",
+       "Get-PSDrive -PSProvider FileSystem | Where-Object {$_.Used -ne $null} | Select-Object Name,@{N='Usado_GB';E={[math]::Round($_.Used/1GB,1)}},@{N='Libre_GB';E={[math]::Round($_.Free/1GB,1)}} | Format-Table -AutoSize",
+       1, "#f59e0b", false, 20},
+      {"win_flush_dns", "Vaciar caché DNS (Flush DNS)",
+       "Limpia la caché de resolución de nombres con ipconfig /flushdns.",
+       "Red", "windows", "shell", "ipconfig /flushdns", 2, "#10b981", false, 30},
+      {"win_spooler", "Reiniciar Spooler de impresión",
+       "Reinicia la cola de impresión de Windows para destrabar documentos atascados.",
+       "Impresión", "windows", "powershell",
+       "Restart-Service -Name Spooler -Force; Get-Service Spooler | Format-Table Name,Status,StartType -AutoSize",
+       3, "#8b5cf6", true, 40},
+      {"win_diag_net", "Diagnóstico Red / IPs",
+       "Muestra adaptadores de red, IPs, puerta de enlace y servidores DNS.",
+       "Red", "windows", "diag_net", "", 2, "#0284c7", false, 50},
+      {"win_running_apps", "Programas en ejecución / congelados",
+       "Detecta aplicaciones en ejecución y marca cuáles están congeladas (sin responder) con su PID y RAM.",
+       "Sistema", "windows", "powershell",
+       "$ps=Get-Process | Where-Object {$_.MainWindowHandle -ne 0 -or $_.WS -gt 80MB} | Sort-Object @{E={$_.Responding}},@{E={$_.WS};Descending=$true} | Select-Object -First 20; $f=@($ps | Where-Object {-not $_.Responding}).Count; Write-Output \"=== PROGRAMAS EN EJECUCION ($($ps.Count) listados | $f congelados) ===\"; $ps | Select-Object @{N='PID';E={$_.Id}},@{N='Programa';E={$_.ProcessName}},@{N='Estado';E={if($_.Responding){'OK'}else{'CONGELADO'}}},@{N='RAM_MB';E={[math]::Round($_.WS/1MB,1)}},@{N='Ventana';E={$_.MainWindowTitle}} | Format-Table -AutoSize",
+       4, "#f43f5e", false, 60},
+      {"win_unstuck_apps", "Destrabar programas congelados",
+       "Detecta programas sin responder, fuerza su cierre y los vuelve a abrir automáticamente.",
+       "Sistema", "windows", "powershell",
+       "$hung=@(Get-Process | Where-Object {$_.MainWindowHandle -ne 0 -and -not $_.Responding}); if($hung.Count -eq 0){Write-Output '[OK] No se detectaron programas congelados o sin responder.'}else{foreach($p in $hung){$exe='';try{$exe=$p.Path}catch{}; Write-Output \"[!] Forzando cierre de $($p.ProcessName) (PID $($p.Id))...\"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; if($exe -and (Test-Path $exe)){Start-Process -FilePath $exe -ErrorAction SilentlyContinue; Write-Output \"[OK] $($p.ProcessName) reiniciado correctamente.\"}else{Write-Output \"[OK] $($p.ProcessName) cerrado correctamente.\"}}}",
+       6, "#ef4444", true, 70},
+      {"win_top_proc", "Top procesos (CPU / RAM)",
+       "Muestra los 15 procesos con mayor uso de CPU y memoria RAM en tiempo real.",
+       "Sistema", "windows", "diag_processes", "", 4, "#ec4899", false, 80},
+      {"win_stopped_svc", "Servicios automáticos caídos",
+       "Detecta servicios configurados en inicio automático que estén detenidos.",
+       "Sistema", "windows", "powershell",
+       "$s=Get-Service | Where-Object {$_.StartType -eq 'Automatic' -and $_.Status -ne 'Running'} | Select-Object -First 15 Name,DisplayName,Status; if($s){$s | Format-Table -AutoSize}else{Write-Output '[OK] Todos los servicios automáticos están activos.'}",
+       5, "#f97316", false, 90},
+      {"win_dism", "Verificar salud de Windows (DISM)",
+       "Ejecuta DISM /CheckHealth para detectar archivos de sistema dañados.",
+       "Salud", "windows", "powershell", "DISM /Online /Cleanup-Image /CheckHealth",
+       5, "#22c55e", false, 100},
+      {"win_explorer", "Reiniciar Explorador de Windows",
+       "Reinicia la barra de tareas y escritorio sin cerrar los programas abiertos.",
+       "Sistema", "windows", "powershell",
+       "Stop-Process -Name explorer -Force; Start-Process explorer; Write-Output '[OK] Explorador de Windows reiniciado.'",
+       6, "#6366f1", true, 110},
+      {"win_ping", "Test de conectividad (Ping 8.8.8.8)",
+       "Verifica latencia y pérdida de paquetes hacia Internet (4 paquetes).",
+       "Red", "windows", "diag_ping", "8.8.8.8", 2, "#14b8a6", false, 120},
+      {"win_sysinfo", "Info del sistema Windows",
+       "Edición, compilación, memoria física y fabricante del equipo.",
+       "Sistema", "windows", "diag_sysinfo", "", 5, "#3b82f6", false, 130},
+      {"win_update_agent", "Actualizar agente Torobyte",
+       "Descarga e instala silenciosamente la última versión disponible en este PC.",
+       "Agente", "windows", "remote_update", "", 7, "#0ea5e9", true, 140},
+
+      // === macOS ===
+      {"mac_maint_full", "Mantención completa macOS",
+       "Limpia cachés de usuario, logs antiguos y vacía caché DNS para liberar espacio.",
+       "Mantenimiento", "macos", "maint_full", "", 0, "#0ea5e9", false, 10},
+      {"mac_heavy_dirs", "Analizar carpetas pesadas",
+       "Muestra espacio libre en APFS y las carpetas más pesadas dentro del usuario.",
+       "Disco", "macos", "bash",
+       "echo '=== ESPACIO EN DISCOS ==='; df -h /; echo ''; echo '=== CARPETAS MAS PESADAS ($HOME) ==='; du -sh \"$HOME\"/* 2>/dev/null | sort -hr | head -n 12",
+       1, "#f59e0b", false, 20},
+      {"mac_flush_dns", "Vaciar caché DNS (macOS)",
+       "Refresca la resolución DNS del sistema usando dscacheutil.",
+       "Red", "macos", "bash",
+       "dscacheutil -flushcache 2>/dev/null; echo '[OK] Caché DNS vaciada en macOS.'",
+       2, "#10b981", false, 30},
+      {"mac_diag_net", "Diagnóstico Red / Wi-Fi / IPs",
+       "Muestra interfaces activas, direcciones IP locales y configuración de red.",
+       "Red", "macos", "diag_net", "", 2, "#0284c7", false, 40},
+      {"mac_cups", "Estado de impresoras (CUPS)",
+       "Lista impresoras instaladas y trabajos pendientes en cola de impresión.",
+       "Impresión", "macos", "bash",
+       "echo '=== IMPRESORAS ==='; lpstat -p 2>&1; echo ''; echo '=== COLA ACTIVA ==='; lpstat -o 2>&1 || echo 'Sin trabajos pendientes'",
+       3, "#8b5cf6", false, 50},
+      {"mac_running_apps", "Programas en ejecución / congelados",
+       "Detecta aplicaciones abiertas y congeladas en macOS (estado T/U o CPU bloqueada).",
+       "Sistema", "macos", "bash",
+       "echo '=== PROGRAMAS EN EJECUCION (macOS) ==='; ps -axo pid,stat,pcpu,pmem,comm | awk 'NR==1{printf \"%-7s %-9s %-6s %-6s %s\\n\",\"PID\",\"ESTADO\",\"CPU%\",\"RAM%\",\"PROGRAMA\"; next} $5 ~ /\\.app\\/Contents\\/MacOS\\// || $2 ~ /[TUZ]/ || $3+0 >= 25.0 { n=$5; sub(/^.*\\//,\"\",n); st=($2 ~ /[TUZ]/ || $3+0 >= 95.0)?\"CONGELADO\":\"OK\"; printf \"%-7s %-9s %-6s %-6s %s\\n\",$1,st,$3,$4,n }' | head -n 22",
+       4, "#f43f5e", false, 60},
+      {"mac_unstuck_apps", "Destrabar programas congelados",
+       "Fuerza el cierre y reinicia automáticamente cualquier aplicación congelada en macOS.",
+       "Sistema", "macos", "bash",
+       "HUNG=$(ps -axo pid,stat,comm | awk '$2 ~ /[TU]/ && $3 ~ /\\.app\\/Contents\\/MacOS\\// {print $1 \"|\" $3}'); if [ -z \"$HUNG\" ]; then echo '[OK] No se detectaron aplicaciones congeladas en macOS.'; else echo \"$HUNG\" | while IFS='|' read -r PID CMD; do NAME=$(basename \"$CMD\"); APP=$(echo \"$CMD\" | sed 's/\\.app\\/.*/.app/'); echo \"[!] Forzando cierre de $NAME (PID $PID)...\"; kill -9 \"$PID\" 2>/dev/null || true; sleep 1; if [ -d \"$APP\" ]; then open \"$APP\" 2>/dev/null && echo \"[OK] $NAME reiniciado correctamente.\"; else echo \"[OK] $NAME cerrado correctamente.\"; fi; done; fi",
+       6, "#ef4444", true, 70},
+      {"mac_top_proc", "Top procesos (CPU / RAM)",
+       "Muestra los 15 procesos con mayor consumo de CPU y memoria en tiempo real.",
+       "Sistema", "macos", "diag_processes", "", 4, "#ec4899", false, 80},
+      {"mac_smart_batt", "Salud de disco (SMART) y batería",
+       "Consulta estado SMART del disco y ciclos/condición de la batería (MacBook).",
+       "Salud", "macos", "bash",
+       "echo '=== SALUD DISCO (SMART) ==='; diskutil info / | grep -E 'Device / Media Name|File System|SMART Status|Disk Size|Container Free Space'; echo ''; echo '=== BATERIA ==='; pmset -g batt 2>/dev/null || true; system_profiler SPPowerDataType 2>/dev/null | grep -E 'Cycle Count|Condition|Maximum Capacity' || true",
+       1, "#22c55e", false, 90},
+      {"mac_finder_dock", "Reiniciar Finder y Dock",
+       "Reinicia Finder y el Dock sin cerrar aplicaciones abiertas ni reiniciar el Mac.",
+       "Sistema", "macos", "bash",
+       "killall Finder Dock 2>/dev/null; echo '[OK] Finder y Dock reiniciados correctamente.'",
+       6, "#6366f1", true, 100},
+      {"mac_ping", "Test de conectividad (Ping 8.8.8.8)",
+       "Verifica latencia y pérdida de paquetes hacia Internet (4 paquetes).",
+       "Red", "macos", "diag_ping", "8.8.8.8", 2, "#14b8a6", false, 110},
+      {"mac_sysinfo", "Info de hardware y macOS",
+       "Versión exacta de macOS, arquitectura, tiempo encendido y espacio raíz.",
+       "Sistema", "macos", "diag_sysinfo", "", 5, "#3b82f6", false, 120},
+      {"mac_update_agent", "Actualizar agente Torobyte",
+       "Descarga e instala silenciosamente la última versión disponible en este Mac.",
+       "Agente", "macos", "remote_update", "", 7, "#0ea5e9", true, 130},
+
+      // === LINUX ===
+      {"lin_disk_ram", "Espacio en discos y memoria",
+       "Muestra uso de particiones montadas y memoria RAM/Swap disponible.",
+       "Disco", "linux", "bash", "df -h; echo ''; free -h", 1, "#f59e0b", false, 10},
+      {"lin_top_proc", "Top procesos (CPU / RAM)",
+       "Muestra los 15 procesos con mayor consumo en el equipo Linux.",
+       "Sistema", "linux", "diag_processes", "", 4, "#ec4899", false, 20},
+      {"lin_diag_net", "Diagnóstico Red / IPs",
+       "Lista interfaces de red e IPs activas.",
+       "Red", "linux", "diag_net", "", 2, "#0284c7", false, 30},
+      {"lin_systemd", "Info del sistema y servicios fallidos",
+       "Kernel, uptime y unidades systemd con fallo.",
+       "Sistema", "linux", "bash",
+       "uname -a; uptime; systemctl --failed --no-pager 2>/dev/null || true",
+       5, "#3b82f6", false, 40},
   };
+  return kCatalog;
+}
+
+std::string NormalizeCommandType(const std::string& raw) {
+  const std::string t = Trim(raw);
+  static const std::set<std::string> kAllowed = {
+      "powershell", "bash", "shell", "cmd", "maint_full", "maint_clean",
+      "maint_optimize", "diag_net", "diag_processes", "diag_ping",
+      "diag_sysinfo", "diag_disk", "diag_services", "remote_update"};
+  if (kAllowed.count(t)) return t;
+  return "shell";
+}
+
+bool CommandTypeAllowsEmptyText(const std::string& t) {
+  return t == "maint_full" || t == "maint_clean" || t == "maint_optimize" ||
+         t == "diag_net" || t == "diag_processes" || t == "diag_sysinfo" ||
+         t == "diag_disk" || t == "diag_services" || t == "remote_update";
+}
+
+std::string NormalizeColorHex(const std::string& raw) {
+  const std::string c = Trim(raw);
+  if (c.size() == 7 && c[0] == '#') {
+    bool ok = true;
+    for (size_t i = 1; i < 7; ++i) {
+      if (!std::isxdigit(static_cast<unsigned char>(c[i]))) ok = false;
+    }
+    if (ok) return c;
+  }
+  return "#0ea5e9";
+}
+
+void SeedUserCatalogLocked(sqlite3* db, int64_t user_id, bool force_missing_only) {
+  if (user_id <= 0) return;
+  if (!force_missing_only) {
+    StmtGuard chk;
+    if (sqlite3_prepare_v2(db, "SELECT 1 FROM user_diag_seeded WHERE user_id = ?;",
+                           -1, &chk.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(chk.stmt, 1, user_id);
+      if (sqlite3_step(chk.stmt) == SQLITE_ROW) return;
+    }
+  }
+  std::set<std::string> existing_keys;
+  {
+    StmtGuard q;
+    if (sqlite3_prepare_v2(
+            db, "SELECT preset_key FROM saved_scripts WHERE user_id = ? AND preset_key != '';",
+            -1, &q.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(q.stmt, 1, user_id);
+      while (sqlite3_step(q.stmt) == SQLITE_ROW) {
+        existing_keys.insert(ColumnText(q.stmt, 0));
+      }
+    }
+  }
+  const int64_t now = NowSeconds();
+  StmtGuard ins;
+  if (sqlite3_prepare_v2(
+          db,
+          "INSERT INTO saved_scripts(user_id, name, description, category, os_target, "
+          "command_type, command_text, is_builtin, enabled, icon_kind, color_hex, "
+          "warn_confirm, sort_order, preset_key, created_at) "
+          "VALUES(?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?);",
+          -1, &ins.stmt, nullptr) == SQLITE_OK) {
+    for (const auto& s : DefaultDiagCatalog()) {
+      if (existing_keys.count(s.preset_key)) continue;
+      sqlite3_reset(ins.stmt);
+      sqlite3_clear_bindings(ins.stmt);
+      sqlite3_bind_int64(ins.stmt, 1, user_id);
+      sqlite3_bind_text(ins.stmt, 2, s.name, -1, SQLITE_STATIC);
+      sqlite3_bind_text(ins.stmt, 3, s.description, -1, SQLITE_STATIC);
+      sqlite3_bind_text(ins.stmt, 4, s.category, -1, SQLITE_STATIC);
+      sqlite3_bind_text(ins.stmt, 5, s.os_target, -1, SQLITE_STATIC);
+      sqlite3_bind_text(ins.stmt, 6, s.command_type, -1, SQLITE_STATIC);
+      sqlite3_bind_text(ins.stmt, 7, s.command_text, -1, SQLITE_STATIC);
+      sqlite3_bind_int(ins.stmt, 8, s.icon_kind);
+      sqlite3_bind_text(ins.stmt, 9, s.color_hex, -1, SQLITE_STATIC);
+      sqlite3_bind_int(ins.stmt, 10, s.warn_confirm ? 1 : 0);
+      sqlite3_bind_int(ins.stmt, 11, s.sort_order);
+      sqlite3_bind_text(ins.stmt, 12, s.preset_key, -1, SQLITE_STATIC);
+      sqlite3_bind_int64(ins.stmt, 13, now);
+      sqlite3_step(ins.stmt);
+    }
+  }
+  StmtGuard mark;
+  if (sqlite3_prepare_v2(
+          db,
+          "INSERT OR REPLACE INTO user_diag_seeded(user_id, seeded_at) VALUES(?, ?);",
+          -1, &mark.stmt, nullptr) == SQLITE_OK) {
+    sqlite3_bind_int64(mark.stmt, 1, user_id);
+    sqlite3_bind_int64(mark.stmt, 2, now);
+    sqlite3_step(mark.stmt);
+  }
 }
 
 }  // namespace
 
 std::vector<SavedScriptRecord> AccountStore::ListScripts(int64_t user_id) const {
-  auto out = BuiltinScripts();
+  std::vector<SavedScriptRecord> out;
   std::lock_guard<std::mutex> lock(mutex_);
+  SeedUserCatalogLocked(db_, user_id, false);
   StmtGuard g;
   if (sqlite3_prepare_v2(
           db_,
-          "SELECT id, user_id, name, description, os_target, command_type, "
-          "command_text, is_builtin, created_at FROM saved_scripts "
-          "WHERE user_id = ? OR user_id = 0 ORDER BY id DESC;",
+          "SELECT id, user_id, name, description, category, os_target, command_type, "
+          "command_text, is_builtin, enabled, icon_kind, color_hex, warn_confirm, "
+          "sort_order, preset_key, created_at FROM saved_scripts "
+          "WHERE user_id = ? ORDER BY sort_order ASC, id ASC;",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     return out;
   }
@@ -91,11 +297,19 @@ std::vector<SavedScriptRecord> AccountStore::ListScripts(int64_t user_id) const 
     r.user_id = sqlite3_column_int64(g.stmt, 1);
     r.name = ColumnText(g.stmt, 2);
     r.description = ColumnText(g.stmt, 3);
-    r.os_target = ColumnText(g.stmt, 4);
-    r.command_type = ColumnText(g.stmt, 5);
-    r.command_text = ColumnText(g.stmt, 6);
-    r.is_builtin = sqlite3_column_int(g.stmt, 7) != 0;
-    r.created_at = sqlite3_column_int64(g.stmt, 8);
+    r.category = ColumnText(g.stmt, 4);
+    if (r.category.empty()) r.category = "Personalizado";
+    r.os_target = ColumnText(g.stmt, 5);
+    r.command_type = ColumnText(g.stmt, 6);
+    r.command_text = ColumnText(g.stmt, 7);
+    r.is_builtin = sqlite3_column_int(g.stmt, 8) != 0;
+    r.enabled = sqlite3_column_int(g.stmt, 9) != 0;
+    r.icon_kind = sqlite3_column_int(g.stmt, 10);
+    r.color_hex = NormalizeColorHex(ColumnText(g.stmt, 11));
+    r.warn_confirm = sqlite3_column_int(g.stmt, 12) != 0;
+    r.sort_order = sqlite3_column_int(g.stmt, 13);
+    r.preset_key = ColumnText(g.stmt, 14);
+    r.created_at = sqlite3_column_int64(g.stmt, 15);
     out.push_back(std::move(r));
   }
   return out;
@@ -104,11 +318,14 @@ std::vector<SavedScriptRecord> AccountStore::ListScripts(int64_t user_id) const 
 std::optional<SavedScriptRecord> AccountStore::CreateScript(
     int64_t user_id, const std::string& raw_name, const std::string& raw_desc,
     const std::string& raw_os, const std::string& raw_cmd_type,
-    const std::string& raw_cmd_text, std::string* error) {
+    const std::string& raw_cmd_text, std::string* error,
+    const std::string& raw_category, bool enabled, int icon_kind,
+    const std::string& raw_color_hex, bool warn_confirm, int sort_order) {
   const std::string name = Trim(raw_name).substr(0, 100);
-  const std::string desc = Trim(raw_desc).substr(0, 240);
-  const std::string cmd_text = Trim(raw_cmd_text).substr(0, 4000);
-  if (name.empty() || cmd_text.empty()) {
+  const std::string desc = Trim(raw_desc).substr(0, 260);
+  const std::string cmd_type = NormalizeCommandType(raw_cmd_type);
+  const std::string cmd_text = Trim(raw_cmd_text).substr(0, 8000);
+  if (name.empty() || (cmd_text.empty() && !CommandTypeAllowsEmptyText(cmd_type))) {
     if (error) *error = "invalid_script";
     return std::nullopt;
   }
@@ -116,17 +333,21 @@ std::optional<SavedScriptRecord> AccountStore::CreateScript(
   if (os_target != "windows" && os_target != "macos" && os_target != "linux") {
     os_target = "all";
   }
-  std::string cmd_type = Trim(raw_cmd_type);
-  if (cmd_type != "powershell" && cmd_type != "bash") cmd_type = "shell";
+  std::string category = Trim(raw_category).substr(0, 48);
+  if (category.empty()) category = "Personalizado";
+  const std::string color_hex = NormalizeColorHex(raw_color_hex);
+  const int safe_icon = std::clamp(icon_kind, 0, 7);
   const int64_t now = NowSeconds();
 
   std::lock_guard<std::mutex> lock(mutex_);
+  SeedUserCatalogLocked(db_, user_id, false);
   StmtGuard g;
   if (sqlite3_prepare_v2(
           db_,
-          "INSERT INTO saved_scripts(user_id, name, description, os_target, "
-          "command_type, command_text, is_builtin, created_at) "
-          "VALUES(?, ?, ?, ?, ?, ?, 0, ?);",
+          "INSERT INTO saved_scripts(user_id, name, description, category, os_target, "
+          "command_type, command_text, is_builtin, enabled, icon_kind, color_hex, "
+          "warn_confirm, sort_order, preset_key, created_at) "
+          "VALUES(?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, '', ?);",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
     return std::nullopt;
@@ -134,10 +355,16 @@ std::optional<SavedScriptRecord> AccountStore::CreateScript(
   sqlite3_bind_int64(g.stmt, 1, user_id);
   sqlite3_bind_text(g.stmt, 2, name.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(g.stmt, 3, desc.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(g.stmt, 4, os_target.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(g.stmt, 5, cmd_type.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(g.stmt, 6, cmd_text.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int64(g.stmt, 7, now);
+  sqlite3_bind_text(g.stmt, 4, category.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 5, os_target.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 6, cmd_type.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 7, cmd_text.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(g.stmt, 8, enabled ? 1 : 0);
+  sqlite3_bind_int(g.stmt, 9, safe_icon);
+  sqlite3_bind_text(g.stmt, 10, color_hex.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(g.stmt, 11, warn_confirm ? 1 : 0);
+  sqlite3_bind_int(g.stmt, 12, sort_order);
+  sqlite3_bind_int64(g.stmt, 13, now);
   if (sqlite3_step(g.stmt) != SQLITE_DONE) {
     if (error) *error = "db_error";
     return std::nullopt;
@@ -147,17 +374,149 @@ std::optional<SavedScriptRecord> AccountStore::CreateScript(
   rec.user_id = user_id;
   rec.name = name;
   rec.description = desc;
+  rec.category = category;
   rec.os_target = os_target;
   rec.command_type = cmd_type;
   rec.command_text = cmd_text;
+  rec.enabled = enabled;
+  rec.icon_kind = safe_icon;
+  rec.color_hex = color_hex;
+  rec.warn_confirm = warn_confirm;
+  rec.sort_order = sort_order;
   rec.created_at = now;
   return rec;
+}
+
+std::optional<SavedScriptRecord> AccountStore::UpdateScript(
+    int64_t user_id, int64_t script_id, const std::string& raw_name,
+    const std::string& raw_desc, const std::string& raw_category,
+    const std::string& raw_os, const std::string& raw_cmd_type,
+    const std::string& raw_cmd_text, bool enabled, int icon_kind,
+    const std::string& raw_color_hex, bool warn_confirm, int sort_order,
+    std::string* error) {
+  if (script_id <= 0) {
+    if (error) *error = "invalid_id";
+    return std::nullopt;
+  }
+  const std::string name = Trim(raw_name).substr(0, 100);
+  const std::string desc = Trim(raw_desc).substr(0, 260);
+  const std::string cmd_type = NormalizeCommandType(raw_cmd_type);
+  const std::string cmd_text = Trim(raw_cmd_text).substr(0, 8000);
+  if (name.empty() || (cmd_text.empty() && !CommandTypeAllowsEmptyText(cmd_type))) {
+    if (error) *error = "invalid_script";
+    return std::nullopt;
+  }
+  std::string os_target = Trim(raw_os);
+  if (os_target != "windows" && os_target != "macos" && os_target != "linux") {
+    os_target = "all";
+  }
+  std::string category = Trim(raw_category).substr(0, 48);
+  if (category.empty()) category = "Personalizado";
+  const std::string color_hex = NormalizeColorHex(raw_color_hex);
+  const int safe_icon = std::clamp(icon_kind, 0, 7);
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "UPDATE saved_scripts SET name=?, description=?, category=?, os_target=?, "
+          "command_type=?, command_text=?, enabled=?, icon_kind=?, color_hex=?, "
+          "warn_confirm=?, sort_order=? WHERE id=? AND user_id=?;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return std::nullopt;
+  }
+  sqlite3_bind_text(g.stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 2, desc.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 3, category.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 4, os_target.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 5, cmd_type.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(g.stmt, 6, cmd_text.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(g.stmt, 7, enabled ? 1 : 0);
+  sqlite3_bind_int(g.stmt, 8, safe_icon);
+  sqlite3_bind_text(g.stmt, 9, color_hex.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(g.stmt, 10, warn_confirm ? 1 : 0);
+  sqlite3_bind_int(g.stmt, 11, sort_order);
+  sqlite3_bind_int64(g.stmt, 12, script_id);
+  sqlite3_bind_int64(g.stmt, 13, user_id);
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
+    return std::nullopt;
+  }
+  if (sqlite3_changes(db_) == 0) {
+    if (error) *error = "not_found";
+    return std::nullopt;
+  }
+  SavedScriptRecord rec;
+  rec.id = script_id;
+  rec.user_id = user_id;
+  rec.name = name;
+  rec.description = desc;
+  rec.category = category;
+  rec.os_target = os_target;
+  rec.command_type = cmd_type;
+  rec.command_text = cmd_text;
+  rec.enabled = enabled;
+  rec.icon_kind = safe_icon;
+  rec.color_hex = color_hex;
+  rec.warn_confirm = warn_confirm;
+  rec.sort_order = sort_order;
+  return rec;
+}
+
+bool AccountStore::SetScriptEnabled(int64_t user_id, int64_t script_id,
+                                    bool enabled, std::string* error) {
+  if (script_id <= 0) {
+    if (error) *error = "invalid_id";
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_, "UPDATE saved_scripts SET enabled=? WHERE id=? AND user_id=?;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  sqlite3_bind_int(g.stmt, 1, enabled ? 1 : 0);
+  sqlite3_bind_int64(g.stmt, 2, script_id);
+  sqlite3_bind_int64(g.stmt, 3, user_id);
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  if (sqlite3_changes(db_) == 0) {
+    if (error) *error = "not_found";
+    return false;
+  }
+  return true;
+}
+
+int AccountStore::ResetDefaultScripts(int64_t user_id, bool overwrite_existing,
+                                      std::string* error) {
+  if (user_id <= 0) {
+    if (error) *error = "invalid_user";
+    return 0;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (overwrite_existing) {
+    StmtGuard del;
+    if (sqlite3_prepare_v2(
+            db_,
+            "DELETE FROM saved_scripts WHERE user_id = ? AND preset_key != '';",
+            -1, &del.stmt, nullptr) == SQLITE_OK) {
+      sqlite3_bind_int64(del.stmt, 1, user_id);
+      sqlite3_step(del.stmt);
+    }
+  }
+  SeedUserCatalogLocked(db_, user_id, true);
+  return static_cast<int>(DefaultDiagCatalog().size());
 }
 
 bool AccountStore::DeleteScript(int64_t user_id, int64_t script_id,
                                 std::string* error) {
   if (script_id <= 0) {
-    if (error) *error = "cannot_delete_builtin";
+    if (error) *error = "invalid_id";
     return false;
   }
   std::lock_guard<std::mutex> lock(mutex_);

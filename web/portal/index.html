@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Portal Técnico — Torobyte Remoto</title>
   <link rel="icon" type="image/png" href="/assets/torobyte-icon.png">
-  <link rel="stylesheet" href="/portal/portal.css?v=12">
+  <link rel="stylesheet" href="/portal/portal.css?v=17">
 </head>
 <body>
   <!-- Login View (Glassmorphism + Custom BG/Opacity + Turnstile + 2FA Slider) -->
@@ -76,6 +76,9 @@
         <div class="sidebar-nav-main" style="margin-top:0;">
           <button id="nav-sr" type="button" class="folder-item">
             <div class="fmain"><span class="fic" style="color:#38bdf8;"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span><span class="fname">Soporte Rápido</span></div>
+          </button>
+          <button id="nav-diag-catalog" type="button" class="folder-item">
+            <div class="fmain"><span class="fic" style="color:#0ea5e9;"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg></span><span class="fname">Centro de Diagnóstico</span></div>
           </button>
           <button id="nav-reports" type="button" class="folder-item">
             <div class="fmain"><span class="fic" style="color:#a78bfa;"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span><span class="fname">Reportes y Sesiones</span></div>
@@ -740,6 +743,66 @@
       </div>
     </div>
   </section>
+          <!-- Embedded Page: Centro de Diagnóstico Sincronizado -->
+          <section id="page-diag-catalog" class="portal-page hidden">
+            <div class="portal-page-card dcat-shell">
+              <div class="dcat-header">
+                <div style="min-width:0;">
+                  <h3 style="margin:0;font-size:19px;font-weight:800;display:flex;align-items:center;gap:8px;">
+                    <span style="color:#0ea5e9;">&lt;/&gt;</span> Centro de Diagnóstico Sincronizado
+                  </h3>
+                  <small style="color:var(--muted);display:block;margin-top:3px;">
+                    Administra, edita, activa/desactiva, elimina o crea comandos por sistema operativo. Todos los cambios se sincronizan al instante con tu perfil web y tus apps de escritorio (Windows y macOS).
+                  </small>
+                </div>
+                <div class="dcat-header-actions">
+                  <button id="btn-dcat-reset" type="button" class="btn sm" title="Restaura los comandos predeterminados que hayan sido eliminados">↻ Restaurar predeterminados</button>
+                  <button id="btn-dcat-new" type="button" class="btn primary sm">+ Nuevo comando</button>
+                </div>
+              </div>
+
+              <div id="dcat-alert" class="alert hidden"></div>
+
+              <div class="dcat-stats-row" id="dcat-stats-row">
+                <div class="dcat-stat"><small>Total comandos</small><strong id="dcat-stat-total">0</strong></div>
+                <div class="dcat-stat"><small>Activos</small><strong id="dcat-stat-active" style="color:#10b981;">0</strong></div>
+                <div class="dcat-stat"><small>Windows</small><strong id="dcat-stat-win" style="color:#38bdf8;">0</strong></div>
+                <div class="dcat-stat"><small>macOS</small><strong id="dcat-stat-mac" style="color:#a78bfa;">0</strong></div>
+                <div class="dcat-stat"><small>Personalizados</small><strong id="dcat-stat-custom" style="color:#f59e0b;">0</strong></div>
+              </div>
+
+              <div class="dcat-toolbar">
+                <div class="dcat-os-pills" id="dcat-os-pills">
+                  <button type="button" class="dcat-pill active" data-dcat-os="all">Todos</button>
+                  <button type="button" class="dcat-pill" data-dcat-os="windows">⊞ Windows</button>
+                  <button type="button" class="dcat-pill" data-dcat-os="macos"> macOS</button>
+                  <button type="button" class="dcat-pill" data-dcat-os="linux">🐧 Linux</button>
+                </div>
+                <div class="dcat-filters-right">
+                  <select id="dcat-filter-cat" class="dcat-select" aria-label="Filtrar por categoría">
+                    <option value="">Todas las categorías</option>
+                    <option value="Mantenimiento">Mantenimiento</option>
+                    <option value="Disco">Disco</option>
+                    <option value="Red">Red</option>
+                    <option value="Impresión">Impresión</option>
+                    <option value="Sistema">Sistema</option>
+                    <option value="Salud">Salud</option>
+                    <option value="Agente">Agente</option>
+                    <option value="Personalizado">Personalizado</option>
+                  </select>
+                  <select id="dcat-filter-status" class="dcat-select" aria-label="Filtrar por estado">
+                    <option value="all">Todos los estados</option>
+                    <option value="enabled">Solo activos</option>
+                    <option value="disabled">Solo desactivados</option>
+                  </select>
+                  <input id="dcat-search" type="search" class="dcat-search" placeholder="Buscar comando, script o categoría…">
+                </div>
+              </div>
+
+              <div id="dcat-list" class="dcat-grid"></div>
+            </div>
+          </section>
+
                   <!-- Embedded Page: Mi Perfil y Seguridad -->
           <section id="page-profile" class="portal-page hidden">
             <div class="portal-page-card">
@@ -1338,6 +1401,107 @@
   <!-- Modal: Synced Technician Settings & Live Privacy Screen -->
   
 
+  <!-- Modal: Editor de Comando del Centro de Diagnóstico -->
+  <div id="modal-dcat-editor" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:640px;width:95vw;max-height:90vh;overflow:auto;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+        <h3 id="dcat-ed-title" style="margin:0;">Nuevo comando de diagnóstico</h3>
+        <button type="button" class="btn sm" data-close="modal-dcat-editor">✕</button>
+      </div>
+      <form id="form-dcat-editor" style="display:flex;flex-direction:column;gap:12px;margin-top:12px;">
+        <input type="hidden" id="dcat-ed-id" value="">
+        <div class="dcat-form-row">
+          <div class="field" style="margin:0;flex:1.4;min-width:0;">
+            <label for="dcat-ed-name">Nombre del comando *</label>
+            <input id="dcat-ed-name" maxlength="100" required placeholder="Ej: Limpiar caché de Teams">
+          </div>
+          <div class="field" style="margin:0;flex:1;min-width:0;">
+            <label for="dcat-ed-cat">Categoría</label>
+            <select id="dcat-ed-cat">
+              <option value="Mantenimiento">Mantenimiento</option>
+              <option value="Disco">Disco</option>
+              <option value="Red">Red</option>
+              <option value="Impresión">Impresión</option>
+              <option value="Sistema">Sistema</option>
+              <option value="Salud">Salud</option>
+              <option value="Agente">Agente</option>
+              <option value="Personalizado">Personalizado</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin:0;">
+          <label for="dcat-ed-desc">Descripción corta (se muestra en el tooltip del Centro de Diagnóstico)</label>
+          <input id="dcat-ed-desc" maxlength="260" placeholder="Explica brevemente qué hace este comando en el equipo remoto">
+        </div>
+        <div class="dcat-form-row">
+          <div class="field" style="margin:0;flex:1;min-width:0;">
+            <label for="dcat-ed-os">Sistema Operativo</label>
+            <select id="dcat-ed-os">
+              <option value="windows">Windows</option>
+              <option value="macos">macOS</option>
+              <option value="linux">Linux</option>
+              <option value="all">Todos los sistemas</option>
+            </select>
+          </div>
+          <div class="field" style="margin:0;flex:1;min-width:0;">
+            <label for="dcat-ed-type">Motor / Tipo de acción</label>
+            <select id="dcat-ed-type">
+              <option value="powershell">PowerShell (Windows)</option>
+              <option value="shell">CMD / Shell</option>
+              <option value="bash">Zsh / Bash (macOS / Linux)</option>
+              <option value="maint_full">Nativo: Mantención completa</option>
+              <option value="diag_net">Nativo: Diagnóstico Red / IPs</option>
+              <option value="diag_processes">Nativo: Top procesos (CPU/RAM)</option>
+              <option value="diag_ping">Nativo: Ping de conectividad</option>
+              <option value="diag_sysinfo">Nativo: Info del sistema</option>
+              <option value="remote_update">Nativo: Actualizar agente Torobyte</option>
+            </select>
+          </div>
+          <div class="field" style="margin:0;width:90px;">
+            <label for="dcat-ed-order">Orden</label>
+            <input id="dcat-ed-order" type="number" min="0" max="9999" value="100">
+          </div>
+        </div>
+        <div class="dcat-form-row">
+          <div class="field" style="margin:0;flex:1;min-width:0;">
+            <label for="dcat-ed-icon">Ícono</label>
+            <select id="dcat-ed-icon">
+              <option value="0">⚡ Mantenimiento / Optimización</option>
+              <option value="1">💾 Disco / Almacenamiento</option>
+              <option value="2">📡 Red / DNS / Ping</option>
+              <option value="3">🖨 Impresión / Spooler</option>
+              <option value="4">📊 Procesos / CPU / RAM</option>
+              <option value="5">🛡 Sistema / Salud / Servicios</option>
+              <option value="6">🔄 Reinicio / Destrabar apps</option>
+              <option value="7">⬆ Agente / Actualización</option>
+            </select>
+          </div>
+          <div class="field" style="margin:0;width:130px;">
+            <label for="dcat-ed-color">Color del ícono</label>
+            <input id="dcat-ed-color" type="color" value="#0ea5e9" style="height:36px;padding:3px;cursor:pointer;">
+          </div>
+        </div>
+        <div class="field" style="margin:0;">
+          <label for="dcat-ed-cmd">Script o parámetro del comando <small style="color:var(--muted);">(opcional solo para acciones nativas como Mantención o Info)</small></label>
+          <textarea id="dcat-ed-cmd" rows="5" class="dcat-code-input" placeholder="Ej: ipconfig /flushdns&#10;O pega aquí un script PowerShell / Bash…"></textarea>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:18px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-soft);">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;">
+            <input id="dcat-ed-enabled" type="checkbox" checked> Comando activo y visible en el Centro de Diagnóstico
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;">
+            <input id="dcat-ed-warn" type="checkbox"> Pedir confirmación antes de ejecutar
+          </label>
+        </div>
+        <div id="dcat-ed-alert" class="alert hidden"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" class="btn sm" data-close="modal-dcat-editor">Cancelar</button>
+          <button type="submit" class="btn primary sm">Guardar comando</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Right-Click Context Menu for Company Folders -->
   <div id="folder-ctx-menu" class="folder-ctx-menu hidden" role="menu">
     <div id="folder-ctx-title" class="folder-ctx-head">Empresa</div>
@@ -1349,6 +1513,6 @@
     <button type="button" class="folder-ctx-item danger" data-fctx="delete">🗑 Eliminar empresa</button>
   </div>
 
-  <script src="/portal/portal.js?v=16"></script>
+  <script src="/portal/portal.js?v=17"></script>
 </body>
 </html>

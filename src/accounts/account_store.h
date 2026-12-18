@@ -287,10 +287,17 @@ struct SavedScriptRecord {
   int64_t user_id = 0;
   std::string name;
   std::string description;
+  std::string category = "Personalizado";
   std::string os_target = "all";       // windows, macos, linux, all
-  std::string command_type = "shell";  // shell, powershell, bash
+  std::string command_type = "shell";  // maint_full, diag_*, powershell, bash, shell, cmd, remote_update
   std::string command_text;
   bool is_builtin = false;
+  bool enabled = true;
+  int icon_kind = 0;
+  std::string color_hex = "#0ea5e9";
+  bool warn_confirm = false;
+  int sort_order = 100;
+  std::string preset_key;
   int64_t created_at = 0;
 };
 
@@ -643,12 +650,26 @@ class AccountStore {
       int64_t since_id, int limit = 200);
   void PurgeExpiredChat();
 
-  // Feature #2: Script Library & Batch Folder Device Listing
+  // Feature #2: Synced Diagnostics Center Command Catalog & Batch Folder Listing
   std::vector<SavedScriptRecord> ListScripts(int64_t user_id) const;
   std::optional<SavedScriptRecord> CreateScript(
       int64_t user_id, const std::string& name, const std::string& description,
       const std::string& os_target, const std::string& command_type,
-      const std::string& command_text, std::string* error);
+      const std::string& command_text, std::string* error,
+      const std::string& category = "Personalizado", bool enabled = true,
+      int icon_kind = 0, const std::string& color_hex = "#0ea5e9",
+      bool warn_confirm = false, int sort_order = 100);
+  std::optional<SavedScriptRecord> UpdateScript(
+      int64_t user_id, int64_t script_id, const std::string& name,
+      const std::string& description, const std::string& category,
+      const std::string& os_target, const std::string& command_type,
+      const std::string& command_text, bool enabled, int icon_kind,
+      const std::string& color_hex, bool warn_confirm, int sort_order,
+      std::string* error);
+  bool SetScriptEnabled(int64_t user_id, int64_t script_id, bool enabled,
+                        std::string* error);
+  int ResetDefaultScripts(int64_t user_id, bool overwrite_existing,
+                          std::string* error);
   bool DeleteScript(int64_t user_id, int64_t script_id, std::string* error);
   std::vector<AccountSavedDevice> ListFolderDevicesForUser(
       int64_t user_id, int64_t folder_id, bool require_edit,

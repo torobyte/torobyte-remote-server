@@ -1471,19 +1471,29 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     return ErrorResponse(404, "not_found");
   }
 
-  // /api/account/scripts (saved IT script library)
+  // /api/account/scripts (Cloud-synced Diagnostics Center Command Catalog)
   if (parts[2] == "scripts") {
+    auto script_to_json = [](const SavedScriptRecord& s) {
+      return nlohmann::json{{"id", s.id},
+                            {"name", s.name},
+                            {"description", s.description},
+                            {"category", s.category},
+                            {"os_target", s.os_target},
+                            {"command_type", s.command_type},
+                            {"command_text", s.command_text},
+                            {"is_builtin", s.is_builtin},
+                            {"enabled", s.enabled},
+                            {"icon_kind", s.icon_kind},
+                            {"color_hex", s.color_hex},
+                            {"warn_confirm", s.warn_confirm},
+                            {"sort_order", s.sort_order},
+                            {"preset_key", s.preset_key},
+                            {"created_at", s.created_at}};
+    };
     if (parts.size() == 3 && request.method == "GET") {
       nlohmann::json arr = nlohmann::json::array();
       for (const auto& s : store_->ListScripts(user->id)) {
-        arr.push_back({{"id", s.id},
-                       {"name", s.name},
-                       {"description", s.description},
-                       {"os_target", s.os_target},
-                       {"command_type", s.command_type},
-                       {"command_text", s.command_text},
-                       {"is_builtin", s.is_builtin},
-                       {"created_at", s.created_at}});
+        arr.push_back(script_to_json(s));
       }
       return JsonResponse(200, {{"ok", true}, {"scripts", arr}});
     }
@@ -1495,12 +1505,63 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
       auto rec = store_->CreateScript(
           user->id, GetStr(body, "name"), GetStr(body, "description"),
           GetStr(body, "os_target"), GetStr(body, "command_type"),
-          GetStr(body, "command_text"), &err);
+          GetStr(body, "command_text"), &err,
+          body.contains("category") && body["category"].is_string() ? body["category"].get<std::string>() : "Personalizado",
+          body.value("enabled", true),
+          body.value("icon_kind", 0),
+          body.contains("color_hex") && body["color_hex"].is_string() ? body["color_hex"].get<std::string>() : "#0ea5e9",
+          body.value("warn_confirm", false),
+          body.value("sort_order", 100));
       if (!rec) return ErrorResponse(400, err.empty() ? "create_failed" : err);
-      return JsonResponse(201, {{"ok", true}, {"id", rec->id}});
+      return JsonResponse(201, {{"ok", true}, {"id", rec->id}, {"script", script_to_json(*rec)}});
+    }
+    if (parts.size() == 4 && parts[3] == "reset" && request.method == "POST") {
+      if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
+      nlohmann::json body = nlohmann::json::object();
+      if (!request.body.empty()) ParseJsonBody(request.body, &body);
+      std::string err;
+      const bool overwrite = body.value("overwrite", false);
+      store_->ResetDefaultScripts(user->id, overwrite, &err);
+      nlohmann::json arr = nlohmann::json::array();
+      for (const auto& s : store_->ListScripts(user->id)) {
+        arr.push_back(script_to_json(s));
+      }
+      return JsonResponse(200, {{"ok", true}, {"scripts", arr}});
+    }
+    if ((parts.size() == 4 && request.method == "PUT") ||
+        (parts.size() == 5 && parts[4] == "update" && request.method == "POST")) {
+      if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
+      int64_t sid = 0;
+      if (!ParseInt64(parts[3], &sid)) return ErrorResponse(400, "invalid_id");
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) return ErrorResponse(400, "invalid_json");
+      std::string err;
+      auto rec = store_->UpdateScript(
+          user->id, sid, GetStr(body, "name"), GetStr(body, "description"),
+          body.contains("category") && body["category"].is_string() ? body["category"].get<std::string>() : "Personalizado",
+          GetStr(body, "os_target"), GetStr(body, "command_type"),
+          GetStr(body, "command_text"), body.value("enabled", true),
+          body.value("icon_kind", 0),
+          body.contains("color_hex") && body["color_hex"].is_string() ? body["color_hex"].get<std::string>() : "#0ea5e9",
+          body.value("warn_confirm", false), body.value("sort_order", 100), &err);
+      if (!rec) return ErrorResponse(ErrorStatus(err), err.empty() ? "update_failed" : err);
+      return JsonResponse(200, {{"ok", true}, {"script", script_to_json(*rec)}});
+    }
+    if (parts.size() == 5 && parts[4] == "toggle" && request.method == "POST") {
+      if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
+      int64_t sid = 0;
+      if (!ParseInt64(parts[3], &sid)) return ErrorResponse(400, "invalid_id");
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body)) return ErrorResponse(400, "invalid_json");
+      std::string err;
+      if (!store_->SetScriptEnabled(user->id, sid, body.value("enabled", true), &err)) {
+        return ErrorResponse(ErrorStatus(err), err);
+      }
+      return JsonResponse(200, {{"ok", true}});
     }
     if ((parts.size() == 4 && request.method == "DELETE") ||
         (parts.size() == 5 && parts[4] == "delete" && request.method == "POST")) {
+      if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
       int64_t sid = 0;
       if (!ParseInt64(parts[3], &sid)) return ErrorResponse(400, "invalid_id");
       std::string err;

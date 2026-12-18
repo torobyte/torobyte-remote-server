@@ -608,6 +608,18 @@ void AccountStore::InitSchema() {
                "prefs_json TEXT NOT NULL DEFAULT '{}', "
                "updated_at INTEGER NOT NULL DEFAULT 0);",
                nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_scripts ADD COLUMN category TEXT NOT NULL DEFAULT 'Personalizado';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_scripts ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_scripts ADD COLUMN icon_kind INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_scripts ADD COLUMN color_hex TEXT NOT NULL DEFAULT '#0ea5e9';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_scripts ADD COLUMN warn_confirm INTEGER NOT NULL DEFAULT 0;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_scripts ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 100;", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_, "ALTER TABLE saved_scripts ADD COLUMN preset_key TEXT NOT NULL DEFAULT '';", nullptr, nullptr, nullptr);
+  sqlite3_exec(db_,
+               "CREATE TABLE IF NOT EXISTS user_diag_seeded ("
+               "user_id INTEGER PRIMARY KEY, "
+               "seeded_at INTEGER NOT NULL DEFAULT 0);",
+               nullptr, nullptr, nullptr);
   PurgeExpiredChatLocked();
 }
 

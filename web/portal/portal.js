@@ -1163,17 +1163,18 @@
   let activePortalPage = "page-devices";
   function showPortalPage(pageId) {
     activePortalPage = pageId;
-    const pages = ["page-devices", "modal-sr", "modal-reports", "modal-portal-settings", "page-profile"];
+    const pages = ["page-devices", "modal-sr", "page-diag-catalog", "modal-reports", "modal-portal-settings", "page-profile"];
     for (const id of pages) {
       $(id)?.classList.toggle("hidden", id !== pageId);
     }
     const navMap = {
       "modal-sr": "nav-sr",
+      "page-diag-catalog": "nav-diag-catalog",
       "modal-reports": "nav-reports",
       "modal-portal-settings": "nav-settings",
       "page-profile": "nav-profile",
     };
-    ["nav-sr", "nav-reports", "nav-settings", "nav-profile"].forEach((nid) => {
+    ["nav-sr", "nav-diag-catalog", "nav-reports", "nav-settings", "nav-profile"].forEach((nid) => {
       $(nid)?.classList.toggle("active", navMap[pageId] === nid);
     });
     if (pageId !== "page-devices") {
@@ -1184,6 +1185,7 @@
     const titles = {
       "page-devices": "Equipos y favoritos",
       "modal-sr": "Soporte Rápido — Diseñar y distribuir",
+      "page-diag-catalog": "Centro de Diagnóstico Sincronizado",
       "modal-reports": "Reportes de Horas y Sesiones",
       "modal-portal-settings": "Configuración sincronizada",
       "page-profile": "Mi Perfil y Seguridad",
@@ -2512,19 +2514,52 @@
   let diagSearchText = "";
   let lastParsedMaintReport = null;
 
+  function iconForKind(k) {
+    const map = ["⚡", "💾", "📡", "🖨", "📊", "🛡", "🔄", "⬆"];
+    return map[Number(k) || 0] || "⚡";
+  }
+
+  function engineLabelForType(ct) {
+    if (ct === "powershell") return "PowerShell";
+    if (ct === "bash") return "Zsh / Bash";
+    if (ct === "shell" || ct === "cmd") return "CMD / Shell";
+    if (ct === "remote_update") return "Agente";
+    return "Nativo";
+  }
+
   function renderDiagNativeActions(osKind) {
     const host = $("diag-native-grid");
     const customWrap = $("diag-custom-scripts-wrap");
     if (!host) return;
     host.replaceChildren();
     if (customWrap) {
-      customWrap.classList.toggle("hidden", diagActiveCategory !== "Personalizado" && !diagSearchText);
+      customWrap.classList.toggle("hidden", true);
     }
-    const groups = DIAG_NATIVE_CATALOG[osKind] || DIAG_NATIVE_CATALOG.windows;
     const allItems = [];
-    for (const g of groups) {
-      for (const item of g.items) {
-        allItems.push({ ...item, catGroup: g.category });
+    if (Array.isArray(savedScriptsCache) && savedScriptsCache.length > 0) {
+      for (const s of savedScriptsCache) {
+        if (s.enabled === false) continue;
+        const tgt = String(s.os_target || "all").toLowerCase();
+        if (tgt !== "all" && tgt !== osKind) continue;
+        allItems.push({
+          id: String(s.id),
+          icon: iconForKind(s.icon_kind),
+          color: s.color_hex || "#0ea5e9",
+          title: s.name,
+          desc: s.description || s.command_text || "",
+          engine: engineLabelForType(s.command_type),
+          cmdType: s.command_type || "shell",
+          cmdArg: s.command_text || "",
+          warn: !!s.warn_confirm,
+          catGroup: s.category || "Personalizado",
+        });
+      }
+    } else {
+      const groups = DIAG_NATIVE_CATALOG[osKind] || DIAG_NATIVE_CATALOG.windows;
+      for (const g of groups) {
+        for (const item of g.items) {
+          allItems.push({ ...item, catGroup: g.category });
+        }
       }
     }
     const q = diagSearchText.trim().toLowerCase();
@@ -2533,18 +2568,18 @@
         return `${item.title} ${item.desc} ${item.catGroup} ${item.engine}`.toLowerCase().includes(q);
       }
       if (diagActiveCategory === "Mantenimiento") return true;
-      if (diagActiveCategory === "Personalizado") return false;
       const g = `${item.catGroup} ${item.title} ${item.desc}`.toLowerCase();
-      if (diagActiveCategory === "Sistema") return g.includes("sistema") || g.includes("procesos") || g.includes("hardware") || g.includes("finder") || g.includes("explorador") || g.includes("servicios");
-      if (diagActiveCategory === "Red") return g.includes("red") || g.includes("dns") || g.includes("ping") || g.includes("wi-fi") || g.includes("ip");
-      if (diagActiveCategory === "Impresión") return g.includes("impres") || g.includes("spooler") || g.includes("cups");
-      if (diagActiveCategory === "Disco") return g.includes("disco") || g.includes("carpeta") || g.includes("espacio") || g.includes("smart");
-      if (diagActiveCategory === "Seguridad") return g.includes("salud") || g.includes("dism") || g.includes("errores") || g.includes("actualizar");
+      if (diagActiveCategory === "Personalizado") return item.catGroup === "Personalizado";
+      if (diagActiveCategory === "Sistema") return item.catGroup === "Sistema" || g.includes("sistema") || g.includes("procesos") || g.includes("hardware") || g.includes("finder") || g.includes("explorador") || g.includes("servicios");
+      if (diagActiveCategory === "Red") return item.catGroup === "Red" || g.includes("red") || g.includes("dns") || g.includes("ping") || g.includes("wi-fi") || g.includes("ip");
+      if (diagActiveCategory === "Impresión") return item.catGroup === "Impresión" || g.includes("impres") || g.includes("spooler") || g.includes("cups");
+      if (diagActiveCategory === "Disco") return item.catGroup === "Disco" || g.includes("disco") || g.includes("carpeta") || g.includes("espacio") || g.includes("smart");
+      if (diagActiveCategory === "Seguridad") return item.catGroup === "Salud" || item.catGroup === "Agente" || g.includes("salud") || g.includes("dism") || g.includes("errores") || g.includes("actualizar");
       return true;
     };
     const filtered = allItems.filter(matchCategory);
-    if (!filtered.length && diagActiveCategory !== "Personalizado") {
-      host.innerHTML = `<div style="font-size:11.5px;color:#64748b;padding:8px;">No se encontraron comandos para este filtro.</div>`;
+    if (!filtered.length) {
+      host.innerHTML = `<div style="font-size:11.5px;color:#64748b;padding:8px;">No se encontraron comandos activos para este filtro.</div>`;
       return;
     }
     for (const item of filtered) {
@@ -3070,44 +3105,224 @@
     await queueDiagCommand(mode, arg);
   });
 
-  // === Feature #2: Saved IT Script Library & Batch Execution ===
+  // === Feature #2: Synced Diagnostics Center Command Catalog & Batch Execution ===
   let savedScriptsCache = [];
+  let dcatFilterOs = "all";
+
+  function dcatEsc(v) {
+    return String(v ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function renderDiagCatalogPage() {
+    const list = $("dcat-list");
+    if (!list) return;
+    const all = Array.isArray(savedScriptsCache) ? savedScriptsCache : [];
+    const activeCount = all.filter((s) => s.enabled !== false).length;
+    const winCount = all.filter((s) => s.os_target === "windows" || s.os_target === "all").length;
+    const macCount = all.filter((s) => s.os_target === "macos" || s.os_target === "all").length;
+    const customCount = all.filter((s) => !s.preset_key).length;
+    if ($("dcat-stat-total")) $("dcat-stat-total").textContent = String(all.length);
+    if ($("dcat-stat-active")) $("dcat-stat-active").textContent = String(activeCount);
+    if ($("dcat-stat-win")) $("dcat-stat-win").textContent = String(winCount);
+    if ($("dcat-stat-mac")) $("dcat-stat-mac").textContent = String(macCount);
+    if ($("dcat-stat-custom")) $("dcat-stat-custom").textContent = String(customCount);
+
+    const catF = $("dcat-filter-cat")?.value || "";
+    const statusF = $("dcat-filter-status")?.value || "all";
+    const q = ($("dcat-search")?.value || "").trim().toLowerCase();
+
+    const filtered = all.filter((s) => {
+      if (dcatFilterOs !== "all" && s.os_target !== dcatFilterOs && s.os_target !== "all") return false;
+      if (catF && (s.category || "Personalizado") !== catF) return false;
+      if (statusF === "enabled" && s.enabled === false) return false;
+      if (statusF === "disabled" && s.enabled !== false) return false;
+      if (q) {
+        const hay = `${s.name} ${s.description || ""} ${s.category || ""} ${s.command_type || ""} ${s.command_text || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    list.replaceChildren();
+    if (!filtered.length) {
+      list.innerHTML = `<div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:12px;">No hay comandos que coincidan con este filtro.</div>`;
+      return;
+    }
+
+    for (const s of filtered) {
+      const enabled = s.enabled !== false;
+      const osClass = s.os_target === "windows" ? "os-win" : (s.os_target === "macos" ? "os-mac" : (s.os_target === "linux" ? "os-lin" : ""));
+      const osText = s.os_target === "windows" ? "⊞ Windows" : (s.os_target === "macos" ? " macOS" : (s.os_target === "linux" ? "🐧 Linux" : "🌐 Todos"));
+      const color = s.color_hex || "#0ea5e9";
+      const card = document.createElement("div");
+      card.className = `dcat-card${enabled ? "" : " is-disabled"}`;
+      card.innerHTML = `
+        <div class="dcat-card-top">
+          <div class="dcat-ico" style="background:${color}22;color:${color};">${iconForKind(s.icon_kind)}</div>
+          <div class="dcat-title-wrap">
+            <div class="dcat-title" title="${dcatEsc(s.name)}">${dcatEsc(s.name)}</div>
+            <div class="dcat-desc" title="${dcatEsc(s.description || "")}">${dcatEsc(s.description || "Sin descripción")}</div>
+          </div>
+        </div>
+        <div class="dcat-meta">
+          <span class="dcat-chip ${osClass}">${osText}</span>
+          <span class="dcat-chip">${dcatEsc(s.category || "Personalizado")}</span>
+          <span class="dcat-chip">${dcatEsc(engineLabelForType(s.command_type))}</span>
+          ${s.warn_confirm ? `<span class="dcat-chip warn">⚠ Confirmar</span>` : ""}
+        </div>
+        <div class="dcat-code-preview" title="${dcatEsc(s.command_text || s.command_type)}">${dcatEsc(s.command_text ? s.command_text : `[Acción nativa: ${s.command_type}]`)}</div>
+        <div class="dcat-card-foot">
+          <label class="dcat-switch">
+            <input type="checkbox" class="dcat-toggle-cb" ${enabled ? "checked" : ""}>
+            <span>${enabled ? "Activo" : "Desactivado"}</span>
+          </label>
+          <div class="dcat-card-btns">
+            <button type="button" class="btn sm dcat-edit-btn">✎ Editar</button>
+            <button type="button" class="btn sm dcat-dup-btn" title="Duplicar comando">⧉</button>
+            <button type="button" class="btn sm danger dcat-del-btn" title="Eliminar comando">🗑</button>
+          </div>
+        </div>
+      `;
+      card.querySelector(".dcat-toggle-cb")?.addEventListener("change", async (ev) => {
+        const nextVal = ev.target.checked;
+        try {
+          await api(`/api/account/scripts/${s.id}/toggle`, {
+            method: "POST",
+            body: JSON.stringify({ enabled: nextVal }),
+          });
+          s.enabled = nextVal;
+          renderDiagCatalogPage();
+          if (diagDetectedOs) renderDiagNativeActions(diagDetectedOs);
+        } catch (err) {
+          ev.target.checked = !nextVal;
+          if ($("dcat-alert")) {
+            $("dcat-alert").textContent = translateError(err.message);
+            $("dcat-alert").className = "alert error";
+          }
+        }
+      });
+      card.querySelector(".dcat-edit-btn")?.addEventListener("click", () => openDiagCmdEditor(s, false));
+      card.querySelector(".dcat-dup-btn")?.addEventListener("click", () => openDiagCmdEditor(s, true));
+      card.querySelector(".dcat-del-btn")?.addEventListener("click", async () => {
+        if (!window.confirm(`¿Eliminar el comando «${s.name}» de tu Centro de Diagnóstico?`)) return;
+        try {
+          await api(`/api/account/scripts/${s.id}/delete`, { method: "POST", body: "{}" });
+          await loadSavedScripts();
+        } catch (err) {
+          if ($("dcat-alert")) {
+            $("dcat-alert").textContent = translateError(err.message);
+            $("dcat-alert").className = "alert error";
+          }
+        }
+      });
+      list.append(card);
+    }
+  }
+
+  function openDiagCmdEditor(scriptObj, duplicate) {
+    if ($("dcat-ed-alert")) $("dcat-ed-alert").className = "alert hidden";
+    const isEdit = !!(scriptObj && !duplicate);
+    $("dcat-ed-title").textContent = isEdit ? "Editar comando de diagnóstico" : (duplicate ? "Duplicar comando" : "Nuevo comando de diagnóstico");
+    $("dcat-ed-id").value = isEdit ? String(scriptObj.id) : "";
+    $("dcat-ed-name").value = scriptObj ? (duplicate ? `${scriptObj.name} (copia)` : scriptObj.name) : "";
+    $("dcat-ed-desc").value = scriptObj?.description || "";
+    $("dcat-ed-cat").value = scriptObj?.category || "Personalizado";
+    $("dcat-ed-os").value = scriptObj?.os_target || "windows";
+    $("dcat-ed-type").value = scriptObj?.command_type || "powershell";
+    $("dcat-ed-order").value = String(scriptObj?.sort_order ?? 100);
+    $("dcat-ed-icon").value = String(scriptObj?.icon_kind ?? 0);
+    $("dcat-ed-color").value = scriptObj?.color_hex || "#0ea5e9";
+    $("dcat-ed-cmd").value = scriptObj?.command_text || "";
+    $("dcat-ed-enabled").checked = scriptObj ? scriptObj.enabled !== false : true;
+    $("dcat-ed-warn").checked = !!(scriptObj?.warn_confirm);
+    $("modal-dcat-editor")?.classList.remove("hidden");
+  }
+
+  $("nav-diag-catalog")?.addEventListener("click", async () => {
+    showPortalPage("page-diag-catalog");
+    if ($("dcat-alert")) $("dcat-alert").className = "alert hidden";
+    await loadSavedScripts();
+    renderDiagCatalogPage();
+  });
+
+  $("btn-dcat-new")?.addEventListener("click", () => openDiagCmdEditor(null, false));
+  $("btn-dcat-reset")?.addEventListener("click", async () => {
+    if (!window.confirm("¿Restaurar los comandos predeterminados que falten en tu perfil? Tus comandos personalizados se conservarán.")) return;
+    try {
+      await api("/api/account/scripts/reset", { method: "POST", body: JSON.stringify({ overwrite: false }) });
+      await loadSavedScripts();
+      if ($("dcat-alert")) {
+        $("dcat-alert").textContent = "✓ Comandos predeterminados restaurados y sincronizados.";
+        $("dcat-alert").className = "alert success";
+      }
+    } catch (err) {
+      if ($("dcat-alert")) {
+        $("dcat-alert").textContent = translateError(err.message);
+        $("dcat-alert").className = "alert error";
+      }
+    }
+  });
+
+  $("dcat-os-pills")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-dcat-os]");
+    if (!btn) return;
+    dcatFilterOs = btn.dataset.dcatOs || "all";
+    $("dcat-os-pills").querySelectorAll(".dcat-pill").forEach((b) => b.classList.toggle("active", b === btn));
+    renderDiagCatalogPage();
+  });
+  $("dcat-filter-cat")?.addEventListener("change", renderDiagCatalogPage);
+  $("dcat-filter-status")?.addEventListener("change", renderDiagCatalogPage);
+  $("dcat-search")?.addEventListener("input", renderDiagCatalogPage);
+
+  $("form-dcat-editor")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const al = $("dcat-ed-alert");
+    if (al) al.className = "alert hidden";
+    const sid = $("dcat-ed-id").value.trim();
+    const payload = {
+      name: $("dcat-ed-name").value.trim(),
+      description: $("dcat-ed-desc").value.trim(),
+      category: $("dcat-ed-cat").value,
+      os_target: $("dcat-ed-os").value,
+      command_type: $("dcat-ed-type").value,
+      command_text: $("dcat-ed-cmd").value.trim(),
+      sort_order: Number($("dcat-ed-order").value) || 100,
+      icon_kind: Number($("dcat-ed-icon").value) || 0,
+      color_hex: $("dcat-ed-color").value || "#0ea5e9",
+      enabled: $("dcat-ed-enabled").checked,
+      warn_confirm: $("dcat-ed-warn").checked,
+    };
+    try {
+      if (sid) {
+        await api(`/api/account/scripts/${sid}/update`, { method: "POST", body: JSON.stringify(payload) });
+      } else {
+        await api("/api/account/scripts", { method: "POST", body: JSON.stringify(payload) });
+      }
+      $("modal-dcat-editor")?.classList.add("hidden");
+      await loadSavedScripts();
+      if ($("dcat-alert")) {
+        $("dcat-alert").textContent = sid ? "✓ Comando actualizado y sincronizado." : "✓ Comando creado y sincronizado.";
+        $("dcat-alert").className = "alert success";
+      }
+    } catch (err) {
+      if (al) {
+        al.textContent = translateError(err.message);
+        al.className = "alert error";
+      }
+    }
+  });
+
   async function loadSavedScripts() {
     try {
       const data = await api("/api/account/scripts");
       savedScriptsCache = data.scripts || [];
-      const grid = $("diag-scripts-grid");
-      if (grid) {
-        grid.replaceChildren();
-        for (const s of savedScriptsCache) {
-          const wrap = document.createElement("span");
-          wrap.style.cssText = "display:inline-flex;align-items:center;gap:2px;";
-          const run = document.createElement("button");
-          run.type = "button";
-          run.className = "btn sm";
-          run.textContent = `▶ ${s.name}`;
-          run.title = `${s.description || s.command_text}\n[${s.command_type}]`;
-          run.addEventListener("click", () => {
-            if (/reiniciar|shutdown|restart-computer/i.test(s.name + s.command_text) &&
-                !window.confirm(`¿Ejecutar «${s.name}» en ${diagDeviceName}?`)) return;
-            queueDiagCommand(s.command_type || "shell", s.command_text);
-          });
-          wrap.append(run);
-          if (!s.is_builtin) {
-            const del = document.createElement("button");
-            del.type = "button";
-            del.className = "btn sm";
-            del.textContent = "×";
-            del.title = "Eliminar script";
-            del.addEventListener("click", async () => {
-              await api(`/api/account/scripts/${s.id}/delete`, { method: "POST", body: "{}" });
-              loadSavedScripts();
-            });
-            wrap.append(del);
-          }
-          grid.append(wrap);
-        }
-      }
+      renderDiagCatalogPage();
+      if (diagDetectedOs) renderDiagNativeActions(diagDetectedOs);
       const sel = $("batch-script-select");
       if (sel) {
         sel.replaceChildren();
@@ -3116,9 +3331,10 @@
         customOpt.textContent = "— Comando personalizado —";
         sel.append(customOpt);
         for (const s of savedScriptsCache) {
+          if (s.enabled === false) continue;
           const opt = document.createElement("option");
           opt.value = String(s.id);
-          opt.textContent = `${s.name} (${s.command_type})`;
+          opt.textContent = `${s.name} (${s.os_target} · ${s.command_type})`;
           sel.append(opt);
         }
       }
