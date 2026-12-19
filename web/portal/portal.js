@@ -2817,6 +2817,128 @@
     container.querySelector(".js-dl-maint-report")?.addEventListener("click", () => downloadMaintHtmlReport(rep));
   }
 
+  let diagShowRawConsole = false;
+  $("diag-toggle-raw-btn")?.addEventListener("click", () => {
+    diagShowRawConsole = !diagShowRawConsole;
+    const vis = $("diag-prog-visual");
+    const prev = $("diag-prog-preview");
+    const btn = $("diag-toggle-raw-btn");
+    if (vis && prev) {
+      vis.classList.toggle("hidden", diagShowRawConsole);
+      prev.classList.toggle("hidden", !diagShowRawConsole);
+    }
+    if (btn) btn.innerHTML = diagShowRawConsole ? "<span>✦ Vista visual</span>" : "<span>&gt;_ Consola</span>";
+  });
+
+  function renderStructuredDiagVisual(container, rawOutput) {
+    if (!container || !rawOutput) return false;
+    const text = String(rawOutput);
+    const sysM = text.match(/TOROBYTE_SYS_JSON:(\{[^\r\n]*\})/);
+    if (sysM) {
+      try {
+        const d = JSON.parse(sysM[1]);
+        const disks = Array.isArray(d.disks) ? d.disks : [];
+        const disksHtml = disks.map((dk) => {
+          const pct = Math.max(0, Math.min(100, Number(dk.pct || 0)));
+          const cls = pct >= 90 ? "crit" : (pct >= 75 ? "warn" : "");
+          return `<div class="dv-disk-row">
+            <div class="dv-disk-top"><span>${dcatEsc(dk.name || "Disco")}</span><span>${dk.free_gb ?? 0} GB libres de ${dk.total_gb ?? 0} GB (${pct}% usado)</span></div>
+            <div class="dv-bar-track"><div class="dv-bar-fill ${cls}" style="width:${pct}%;"></div></div>
+          </div>`;
+        }).join("");
+        container.innerHTML = `<div class="dv-wrap">
+          <div class="dv-cards">
+            <div class="dv-card"><small>Sistema Operativo</small><strong title="${dcatEsc(d.os)}">${dcatEsc(d.os || "—")}</strong></div>
+            <div class="dv-card"><small>Equipo / Modelo</small><strong title="${dcatEsc(d.model || d.hostname)}">${dcatEsc(d.model || d.hostname || "—")}</strong></div>
+            <div class="dv-card"><small>Procesador (CPU)</small><strong title="${dcatEsc(d.cpu)}">${dcatEsc(d.cpu || "—")}</strong></div>
+            <div class="dv-card"><small>Memoria RAM</small><strong>${d.ram_used_gb ? `${d.ram_used_gb} / ` : ""}${d.ram_total_gb ?? 0} GB</strong></div>
+            <div class="dv-card"><small>Tiempo encendido</small><strong>${dcatEsc(d.uptime || "—")}</strong></div>
+          </div>
+          ${disksHtml ? `<div class="dv-section-title">Almacenamiento</div>${disksHtml}` : ""}
+        </div>`;
+        return true;
+      } catch (_) {}
+    }
+    const procM = text.match(/TOROBYTE_PROC_JSON:(\{[^\r\n]*\})/);
+    if (procM) {
+      try {
+        const d = JSON.parse(procM[1]);
+        const items = Array.isArray(d.items) ? d.items : [];
+        const isWin = String(d.os || "").toLowerCase().includes("win");
+        const rowsHtml = items.map((p) => {
+          const frozen = String(p.status || "").toUpperCase() === "CONGELADO";
+          return `<tr>
+            <td style="font-family:monospace;">${Number(p.pid || 0)}</td>
+            <td><strong>${dcatEsc(p.name || "proceso")}</strong></td>
+            <td>${Number(p.cpu || 0).toFixed(1)}</td>
+            <td>${Number(p.ram_mb || 0).toFixed(1)} MB</td>
+            <td><span class="diag-proc-badge ${frozen ? "frozen" : "ok"}">${frozen ? "CONGELADO" : "OK"}</span></td>
+            <td style="text-align:right;"><button type="button" class="dv-kill-btn" data-dv-kill-pid="${Number(p.pid || 0)}" data-dv-kill-name="${dcatEsc(p.name || "")}" data-dv-kill-win="${isWin ? "1" : "0"}">✕ Finalizar</button></td>
+          </tr>`;
+        }).join("");
+        container.innerHTML = `<div class="dv-wrap">
+          <div style="overflow-x:auto;">
+            <table class="dv-proc-table">
+              <thead><tr><th>PID</th><th>Proceso</th><th>CPU</th><th>RAM</th><th>Estado</th><th style="text-align:right;">Acción</th></tr></thead>
+              <tbody>${rowsHtml || '<tr><td colspan="6" style="text-align:center;color:var(--muted);">Sin procesos listados</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>`;
+        container.querySelectorAll("[data-dv-kill-pid]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const pid = Number(b.getAttribute("data-dv-kill-pid") || 0);
+            const pname = b.getAttribute("data-dv-kill-name") || "proceso";
+            const win = b.getAttribute("data-dv-kill-win") === "1";
+            if (!pid) return;
+            if (!window.confirm(`¿Finalizar el proceso «${pname}» (PID ${pid}) en ${diagDeviceName}?`)) return;
+            queueDiagCommand(
+              win ? "powershell" : "bash",
+              win ? `Stop-Process -Id ${pid} -Force; Write-Output '[OK] Proceso ${pname.replace(/'/g, "")} (PID ${pid}) finalizado.'`
+                  : `kill -9 ${pid} && echo '[OK] Proceso ${pname.replace(/'/g, "")} (PID ${pid}) finalizado.'`,
+              { icon: "✕", title: `Finalizar ${pname} (PID ${pid})` }
+            );
+          });
+        });
+        return true;
+      } catch (_) {}
+    }
+    const netM = text.match(/TOROBYTE_NET_JSON:(\{[^\r\n]*\})/);
+    if (netM) {
+      try {
+        const d = JSON.parse(netM[1]);
+        const adapters = Array.isArray(d.adapters) ? d.adapters : [];
+        const cardsHtml = adapters.map((a) => `
+          <div class="dv-net-card">
+            <div class="dv-net-head">
+              <strong>${dcatEsc(a.name || "Adaptador")}</strong>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span class="diag-status-badge ok">${dcatEsc(a.status || "Up")}</span>
+                ${a.ip ? `<button type="button" class="dv-copy-mini" data-dv-copy="${dcatEsc(a.ip)}">Copiar IP</button>` : ""}
+              </div>
+            </div>
+            <div class="dv-net-grid">
+              <div><small>Dirección IP</small><strong>${dcatEsc(a.ip || "—")}</strong></div>
+              <div><small>Puerta de enlace</small><strong>${dcatEsc(a.gw || "—")}</strong></div>
+              <div><small>DNS</small><strong>${dcatEsc(a.dns || "—")}</strong></div>
+              <div><small>MAC</small><strong style="font-family:monospace;">${dcatEsc(a.mac || "—")}</strong></div>
+            </div>
+          </div>`).join("");
+        container.innerHTML = `<div class="dv-wrap">${cardsHtml || '<div style="font-size:12px;color:var(--muted);">No se detectaron adaptadores activos.</div>'}</div>`;
+        container.querySelectorAll("[data-dv-copy]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(b.getAttribute("data-dv-copy") || "");
+              b.textContent = "✓ Copiada";
+              setTimeout(() => { b.textContent = "Copiar IP"; }, 1500);
+            } catch (_) {}
+          });
+        });
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
   function updateDiagProgressPanel(cmds) {
     const panel = $("diag-exec-progress");
     if (!panel || !activeDiagCmdId) return;
@@ -2844,18 +2966,35 @@
       if (badge) { badge.className = "diag-status-badge ok"; badge.textContent = `✓ Completado (${elapsed}s)`; }
       if (sub) sub.textContent = "Finalizado correctamente en el equipo remoto.";
       const rep = parseMaintReport(match.output);
+      const rawClean = (match.output || "(Sin salida de texto)")
+        .replace(/TOROBYTE_(MAINT|SYS|PROC|NET)_JSON:[^\r\n]*/g, "")
+        .trim();
+      const rawBtn = $("diag-toggle-raw-btn");
       if (rep && vis) {
         lastParsedMaintReport = rep;
         $("diag-dl-report-btn")?.classList.remove("hidden");
         renderMaintVisualCard(vis, rep);
+        diagShowRawConsole = false;
         vis.classList.remove("hidden");
+        rawBtn?.classList.remove("hidden");
+        if (rawBtn) rawBtn.innerHTML = "<span>&gt;_ Consola</span>";
         if (prev) {
-          prev.textContent = (match.output || "").replace(/TOROBYTE_MAINT_JSON:[^\r\n]*/g, "").trim();
-          prev.classList.remove("hidden");
+          prev.textContent = rawClean;
+          prev.classList.add("hidden");
+        }
+      } else if (vis && renderStructuredDiagVisual(vis, match.output)) {
+        diagShowRawConsole = false;
+        vis.classList.remove("hidden");
+        rawBtn?.classList.remove("hidden");
+        if (rawBtn) rawBtn.innerHTML = "<span>&gt;_ Consola</span>";
+        if (prev) {
+          prev.textContent = rawClean;
+          prev.classList.add("hidden");
         }
       } else if (prev) {
         if (vis) vis.classList.add("hidden");
-        prev.textContent = (match.output || "(Sin salida de texto)").replace(/TOROBYTE_MAINT_JSON:[^\r\n]*/g, "").trim();
+        rawBtn?.classList.add("hidden");
+        prev.textContent = rawClean;
         prev.classList.remove("hidden");
       }
       copyBtn?.classList.remove("hidden");

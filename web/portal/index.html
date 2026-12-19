@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Portal Técnico — Torobyte Remoto</title>
   <link rel="icon" type="image/png" href="/assets/torobyte-icon.png">
-  <link rel="stylesheet" href="/portal/portal.css?v=18">
+  <link rel="stylesheet" href="/portal/portal.css?v=19">
 </head>
 <body>
   <!-- Login View (Glassmorphism + Custom BG/Opacity + Turnstile + 2FA Slider) -->
@@ -1200,6 +1200,9 @@
               <small>Resultado en tiempo real, registros, estado y archivos generados.</small>
             </div>
             <div class="dm-head-btns">
+              <button id="diag-toggle-raw-btn" type="button" class="btn sm dm-ghost-btn hidden" title="Alternar vista Visual / Consola">
+                <span>&gt;_ Consola</span>
+              </button>
               <button id="diag-dl-report-btn" type="button" class="btn sm dm-ghost-btn" title="Descargar reporte">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 <span>Descargar</span>
@@ -1547,6 +1550,6 @@
     <button type="button" class="folder-ctx-item danger" data-fctx="delete">🗑 Eliminar empresa</button>
   </div>
 
-  <script src="/portal/portal.js?v=18"></script>
+  <script src="/portal/portal.js?v=19"></script>
 </body>
 </html>
