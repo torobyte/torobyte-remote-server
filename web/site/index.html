@@ -627,7 +627,169 @@
       font-weight: 700;
       flex-shrink: 0;
     }
+    .dp-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .dp-tab {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: #101b30;
+      border: 1px solid #1e3354;
+      color: #94a3b8;
+    }
+    .dp-tab.active {
+      background: rgba(14, 165, 233, 0.18);
+      border-color: #0284c7;
+      color: #38bdf8;
+    }
     .dp-run.warn { background: #dc2626; }
+
+    /* B2B White-Label / Partners Section */
+    .wl-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      margin-bottom: 26px;
+    }
+    .wl-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      min-width: 0;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .wl-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--primary-light);
+      box-shadow: var(--shadow-md);
+    }
+    .wl-card-body { min-width: 0; flex: 1; }
+    .wl-card h3 {
+      font-size: 16.5px;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 6px;
+      line-height: 1.25;
+    }
+    .wl-card p {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .wl-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 26px;
+    }
+    .wl-step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+      min-width: 0;
+    }
+    .wl-step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 12.5px;
+      font-weight: 900;
+      margin-bottom: 10px;
+    }
+    .wl-step strong {
+      display: block;
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .wl-step span {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .wl-cta {
+      background: linear-gradient(135deg, #0b84e3 0%, #035388 100%);
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 28px 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 22px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow-lg);
+    }
+    .wl-cta-copy { min-width: 0; flex: 1 1 380px; }
+    .wl-cta-kicker {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #e0f2fe;
+      margin-bottom: 8px;
+    }
+    .wl-cta h3 {
+      font-size: clamp(1.25rem, 2.3vw, 1.55rem);
+      font-weight: 900;
+      line-height: 1.2;
+      margin-bottom: 6px;
+      color: #ffffff;
+    }
+    .wl-cta p {
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.9);
+      max-width: 640px;
+    }
+    .wl-cta-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .wl-cta .btn-white {
+      background: #ffffff;
+      color: #035388;
+      border-color: transparent;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+    }
+    .wl-cta .btn-white:hover {
+      background: #f0f9ff;
+      color: #004578;
+      transform: translateY(-1px);
+    }
+    .wl-cta .btn-ghost {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.34);
+    }
+    .wl-cta .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: #ffffff;
+      color: #ffffff;
+    }
 
     /* Security Grid */
     .sec-grid {
@@ -887,9 +1049,10 @@
       .features-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .spotlight-grid { grid-template-columns: 1fr; }
       .sec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .wl-grid, .wl-steps { grid-template-columns: 1fr; }
     }
     @media (max-width: 680px) {
-      .trust-strip, .features-grid, .sec-grid, .os-grid { grid-template-columns: 1fr; }
+      .trust-strip, .features-grid, .sec-grid, .os-grid, .wl-grid, .wl-steps { grid-template-columns: 1fr; }
       .dp-kpis { grid-template-columns: 1fr; }
       .nav { padding: 10px 16px; }
       .container { padding: 0 16px; }
@@ -906,6 +1069,7 @@
         <a href="#caracteristicas">Características</a>
         <a href="#diagnostico">Diagnóstico</a>
         <a href="#seguridad">Seguridad</a>
+        <a href="#empresas">Empresas</a>
         <a href="#descargas">Descargas</a>
       </div>
       <div class="nav-actions">
@@ -926,9 +1090,9 @@
             <span class="dot"></span>
             <span id="version-badge">Cargando última versión…</span>
           </div>
-          <h1>Control remoto, diagnóstico y mantención TI <span>en una sola plataforma</span></h1>
+          <h1>Control remoto, diagnóstico visual y mantención TI <span>en una sola plataforma</span></h1>
           <p class="hero-sub">
-            Asiste equipos Windows, macOS y Android con baja latencia, mantención silenciosa en segundo plano, modo privacidad profesional, llamadas HD y gestión centralizada 100% bajo tu propio servidor.
+            Asiste equipos Windows, macOS y Android con conexión LAN-First automática, desbloqueo de sesión, Centro de Diagnóstico sincronizado y visual, mantención profunda interactiva, modo privacidad profesional y videollamadas WebRTC HD 100% bajo tu propio servidor.
           </p>
           <div class="hero-cta">
             <a id="auto-download-btn" class="btn primary lg disabled" href="#descargas">
@@ -936,6 +1100,7 @@
               <span id="auto-download-label">Detectando tu sistema…</span>
             </a>
             <a class="btn lg" href="/portal">Abrir Portal Técnicos</a>
+            <a class="btn lg" href="#empresas">Tu propia Marca Blanca</a>
           </div>
           <div id="detected-note" class="detected-note"></div>
         </div>
@@ -955,8 +1120,8 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </div>
           <div>
-            <strong>Cifrado E2EE (DTLS-SRTP)</strong>
-            <span>Sesiones, audio y archivos cifrados</span>
+            <strong>LAN-First y E2EE</strong>
+            <span>Red local automática + cifrado DTLS-SRTP</span>
           </div>
         </div>
         <div class="trust-card">
@@ -964,8 +1129,8 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           </div>
           <div>
-            <strong>Diagnóstico silencioso</strong>
-            <span>Mantención sin interrumpir al usuario</span>
+            <strong>Diagnóstico Visual en Vivo</strong>
+            <span>Equipo, procesos y red interactivos</span>
           </div>
         </div>
         <div class="trust-card">
@@ -973,7 +1138,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
           </div>
           <div>
-            <strong>Multi-monitor y Alta Calidad</strong>
+            <strong>Multi-monitor y 48 kHz Opus</strong>
             <span>Windows, macOS Silicon/Intel y Android</span>
           </div>
         </div>
@@ -982,8 +1147,8 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
           </div>
           <div>
-            <strong>Marca Blanca y 100% Propio</strong>
-            <span>Tu dominio, tu logo y tus datos</span>
+            <strong>Marca Blanca para Empresas</strong>
+            <span>Tu dominio, tus apps y tus clientes</span>
           </div>
         </div>
       </div>
@@ -1003,25 +1168,64 @@
             <div class="feat-ico blue">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             </div>
-            <h3>Control Remoto Multi-Monitor</h3>
-            <p>Conexión fluida con adaptación automática de resolución en pantalla completa, cambio instantáneo entre monitores extendidos, portapapeles sincronizado, grabación de sesiones y explorador de archivos en segundo plano.</p>
+            <h3>Control Remoto LAN-First y Multi-Monitor</h3>
+            <p>Detecta automáticamente equipos en la misma red local (LAN directa) o conecta vía P2P/Nube con indicador Ethernet o Nube en el topbar. Cambia entre pantallas o visualízalas todas juntas, con auto-minimizado al conectar, archivos en segundo plano, impresión remota y grabación.</p>
             <div class="feat-tags">
+              <span class="feat-tag">LAN-First UDP</span>
               <span class="feat-tag">Multi-pantalla</span>
-              <span class="feat-tag">Archivos en vivo</span>
-              <span class="feat-tag">Grabación</span>
+              <span class="feat-tag">Impresión y archivos</span>
             </div>
           </article>
 
           <article class="feat-card">
             <div class="feat-ico green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+            </div>
+            <h3>Desbloqueo de Sesión y Acceso Desatendido</h3>
+            <p>Inicia sesión remotamente en equipos Windows y macOS bloqueados con credenciales guardadas y auto-desbloqueo para servidores. Incluye servicio desatendido persistente, encendido remoto Wake-on-LAN y gestión de sesiones activas.</p>
+            <div class="feat-tags">
+              <span class="feat-tag">Login remoto</span>
+              <span class="feat-tag">Auto-desbloqueo</span>
+              <span class="feat-tag">Wake-on-LAN</span>
+            </div>
+          </article>
+
+          <article class="feat-card">
+            <div class="feat-ico blue">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
             </div>
-            <h3>Centro de Diagnóstico y Mantención</h3>
-            <p>Consulta CPU, RAM y disco en tiempo real, ejecuta mantención profunda 1-clic (temporales, Prefetch, Papelera, DNS/ARP, snapshots macOS), genera reportes ejecutivos visuales y destraba programas congelados.</p>
+            <h3>Centro de Diagnóstico Sincronizado</h3>
+            <p>Catálogo de comandos y categorías sincronizados en tu nube. Activa o desactiva comandos predeterminados por sistema operativo, crea tus propios scripts y categorías con íconos minimalistas y ejecútalos desde el Portal Web o la app de escritorio.</p>
             <div class="feat-tags">
-              <span class="feat-tag">PowerShell / Zsh</span>
+              <span class="feat-tag">Sync en la nube</span>
+              <span class="feat-tag">Scripts propios</span>
+              <span class="feat-tag">Categorías custom</span>
+            </div>
+          </article>
+
+          <article class="feat-card">
+            <div class="feat-ico purple">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            </div>
+            <h3>Detalle Técnico Visual e Interactivo</h3>
+            <p>Inspecciona el equipo sin leer salidas interminables de terminal: tarjetas de hardware y barras de discos, tabla de procesos con cierre remoto en 1 clic y tarjetas de red con copiar IP, además de vista Consola cuando la necesites.</p>
+            <div class="feat-tags">
+              <span class="feat-tag">Tarjetas Equipo</span>
+              <span class="feat-tag">Kill procesos 1-clic</span>
+              <span class="feat-tag">Red interactiva</span>
+            </div>
+          </article>
+
+          <article class="feat-card">
+            <div class="feat-ico green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            </div>
+            <h3>Mantención Profunda Interactiva</h3>
+            <p>Limpia temporales de todos los perfiles, cachés de navegadores, Prefetch, Papelera, DNS/ARP y logs en Windows y macOS. Avisa antes al usuario para cerrar navegadores (sin borrar contraseñas), muestra un popup corporativo sin ventanas CMD/Terminal y genera reporte visual HTML.</p>
+            <div class="feat-tags">
+              <span class="feat-tag">Aviso previo 15 s</span>
+              <span class="feat-tag">Sin CMD/Terminal</span>
               <span class="feat-tag">Reporte HTML</span>
-              <span class="feat-tag">Auto-reinicio apps</span>
             </div>
           </article>
 
@@ -1029,12 +1233,12 @@
             <div class="feat-ico purple">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             </div>
-            <h3>Modo Privacidad y Fondo de Soporte</h3>
-            <p>Oculta la pantalla del equipo remoto en Windows y macOS (Apple Silicon e Intel) con 3 diseños seleccionables, contador de tiempo, nombre del técnico en vivo, imagen corporativa con opacidad y fondo personalizado durante el soporte.</p>
+            <h3>Modo Privacidad y Fondo Corporativo</h3>
+            <p>Oculta la pantalla remota en Windows y macOS (Apple Silicon e Intel) con 3 fondos seleccionables, contador en vivo y nombre del técnico. Configura hasta 3 fondos de escritorio corporativos al conectar para avisar que el equipo está en soporte.</p>
             <div class="feat-tags">
               <span class="feat-tag">Windows &amp; macOS</span>
-              <span class="feat-tag">Sync en tiempo real</span>
-              <span class="feat-tag">3 diseños</span>
+              <span class="feat-tag">3 fondos privacidad</span>
+              <span class="feat-tag">3 fondos escritorio</span>
             </div>
           </article>
 
@@ -1042,24 +1246,24 @@
             <div class="feat-ico amber">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
             </div>
-            <h3>Llamadas HD y Chat Persistente</h3>
-            <p>Realiza llamadas de voz (24 kHz) y videollamadas HD independientes directamente con el cliente —sin abrir el escritorio remoto— con desenfoque o fondo corporativo y chat con historial sincronizado de 15 días.</p>
+            <h3>Videollamadas WebRTC HD y Chat</h3>
+            <p>Comunicación directa por voz (48 kHz Opus con medidor visual de micrófono) y videollamadas HD nativas sin abrir el escritorio remoto. Incluye hasta 3 fondos virtuales seleccionables y chat persistente con historial de 15 días.</p>
             <div class="feat-tags">
-              <span class="feat-tag">Video HD 24-bit</span>
-              <span class="feat-tag">Audio 24 kHz</span>
-              <span class="feat-tag">Sin abrir escritorio</span>
+              <span class="feat-tag">WebRTC 48 kHz</span>
+              <span class="feat-tag">3 fondos virtuales</span>
+              <span class="feat-tag">Chat 15 días</span>
             </div>
           </article>
 
           <article class="feat-card">
             <div class="feat-ico blue">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             </div>
-            <h3>Portal Web y Nube del Técnico</h3>
-            <p>Organiza empresas en carpetas con <em>Drag &amp; Drop</em>, comparte carpetas entre técnicos, guarda contraseñas en bóveda cifrada, consulta reportes de horas/sesiones y sincroniza automáticamente toda tu configuración al iniciar sesión.</p>
+            <h3>Portal Web, Empresas y Reportes</h3>
+            <p>Organiza clientes en carpetas de empresas con colores, menú contextual, carpeta de desconectados y <em>Drag &amp; Drop</em>. Comparte carpetas entre técnicos, consulta reportes ejecutivos de horas y sesiones para facturar y sincroniza todas tus preferencias.</p>
             <div class="feat-tags">
               <span class="feat-tag">Drag &amp; Drop</span>
-              <span class="feat-tag">Carpetas compartidas</span>
+              <span class="feat-tag">Reportes ejecutivos</span>
               <span class="feat-tag">Sync total</span>
             </div>
           </article>
@@ -1068,12 +1272,12 @@
             <div class="feat-ico rose">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </div>
-            <h3>Marca Blanca y Personalización</h3>
-            <p>Personaliza logos, colores, mascota animada (GIF/WebM/APNG) y pantallas de login desde el panel Admin. Genera enlaces personalizados por técnico e instala el agente Host o Full remotamente desde la sesión.</p>
+            <h3>Marca Blanca y Actualización Remota</h3>
+            <p>Personaliza logos, colores, íconos nativos de aplicación (Windows/macOS), mascota animada (GIF, WebM/MOV con alfa o APNG) y pantallas de login independientes con fondo y opacidad. Actualiza el agente remotamente en cualquier equipo online.</p>
             <div class="feat-tags">
               <span class="feat-tag">White-Label</span>
-              <span class="feat-tag">Branding en vivo</span>
-              <span class="feat-tag">Instalación remota</span>
+              <span class="feat-tag">Íconos y mascota</span>
+              <span class="feat-tag">Update silencioso</span>
             </div>
           </article>
         </div>
@@ -1088,13 +1292,13 @@
             <span class="sec-kicker">Soporte proactivo sin interrupciones</span>
             <h2 style="font-size: clamp(1.6rem, 2.8vw, 2.15rem); font-weight: 900; letter-spacing: -0.025em; margin-bottom: 12px;">Resuelve incidencias en segundo plano sin quitarle la pantalla al usuario</h2>
             <p style="font-size: 14.5px; color: var(--muted);">
-              Tanto desde la aplicación de escritorio como desde el <strong>Portal Web</strong>, el Centro de Diagnóstico detecta automáticamente el sistema operativo (Windows, macOS o Linux) y presenta comandos nativos listos con confirmación y barra de progreso.
+              Disponible tanto desde el <strong>Portal Web</strong> como en la app de escritorio (incluso superpuesto dentro de una sesión remota), detecta automáticamente Windows, macOS o Linux y sincroniza tus comandos y categorías desde la nube.
             </p>
             <ul class="check-list">
-              <li><span class="check-dot">✓</span><span><strong>Mantención completa 1-clic:</strong> limpia temporales de todos los perfiles, Prefetch, Papelera, caché DNS/ARP, verifica Spooler y genera un reporte visual ejecutivo.</span></li>
-              <li><span class="check-dot">✓</span><span><strong>Programas congelados:</strong> detecta aplicaciones sin responder y permite forzar cierre o reiniciar cada programa en 1 clic.</span></li>
-              <li><span class="check-dot">✓</span><span><strong>Salud e impresión:</strong> reinicia cola de impresión, Explorador de Windows, Finder/Dock, revisa disco SMART, batería y errores críticos.</span></li>
-              <li><span class="check-dot">✓</span><span><strong>Actualización remota silenciosa:</strong> actualiza el agente Torobyte en cualquier equipo online sin intervención del usuario.</span></li>
+              <li><span class="check-dot">✓</span><span><strong>Detalle técnico visual e interactivo:</strong> vistas de <em>Equipo</em> (hardware y barras de discos), <em>Procesos</em> (cierre remoto en 1 clic) y <em>Red</em> (tarjetas de adaptadores con copiar IP), silenciosas para el cliente.</span></li>
+              <li><span class="check-dot">✓</span><span><strong>Mantención profunda con aviso previo:</strong> solicita al usuario cerrar navegadores (cuenta regresiva automática de 15 s, sin borrar contraseñas) y muestra un popup corporativo sin ventanas CMD ni Terminal.</span></li>
+              <li><span class="check-dot">✓</span><span><strong>Programas congelados y servicios:</strong> detecta apps sin responder para destrabarlas en 1 clic, reinicia Spooler de impresión, Explorador o Finder/Dock y revisa salud SMART/batería.</span></li>
+              <li><span class="check-dot">✓</span><span><strong>Catálogo sincronizado y actualización remota:</strong> agrega scripts y categorías personalizadas con íconos y actualiza el agente Torobyte silenciosamente en cualquier equipo online.</span></li>
             </ul>
             <a class="btn primary" href="/portal">Explorar en el Portal Web →</a>
           </div>
@@ -1105,7 +1309,13 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
                 <span>Centro de Diagnóstico · Equipo Corporativo (Windows 11)</span>
               </div>
-              <span class="dp-online">● En línea · Telemetría en vivo</span>
+              <span class="dp-online">● En línea · LAN Directa</span>
+            </div>
+            <div class="dp-tabs">
+              <span class="dp-tab active">Equipo</span>
+              <span class="dp-tab">Procesos</span>
+              <span class="dp-tab">Red</span>
+              <span class="dp-tab">Consola</span>
             </div>
             <div class="dp-kpis">
               <div class="dp-kpi">
@@ -1128,14 +1338,14 @@
               <div class="dp-cmd">
                 <div class="dp-cmd-left">
                   <span class="dp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span>
-                  <div><strong>Mantención completa Windows</strong><br><span>Temporales, Prefetch, Papelera, DNS y reporte visual</span></div>
+                  <div><strong>Mantención completa Windows / macOS</strong><br><span>Aviso previo navegadores, temporales, DNS y reporte HTML</span></div>
                 </div>
                 <span class="dp-run">▶ Ejecutar</span>
               </div>
               <div class="dp-cmd">
                 <div class="dp-cmd-left">
                   <span class="dp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg></span>
-                  <div><strong>Programas en ejecución / congelados</strong><br><span>Detecta apps sin responder y permite reiniciar en 1 clic</span></div>
+                  <div><strong>Procesos interactivos en tiempo real</strong><br><span>Inspecciona CPU/RAM y cierra procesos en 1 clic sin terminal</span></div>
                 </div>
                 <span class="dp-run">▶ Revisar</span>
               </div>
@@ -1149,7 +1359,7 @@
               <div class="dp-cmd">
                 <div class="dp-cmd-left">
                   <span class="dp-ico" style="background:rgba(167,139,250,0.16);color:#c4b5fd;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span>
-                  <div><strong>Reiniciar Spooler de impresión</strong><br><span>Libera trabajos atascados en la cola sin reiniciar el PC</span></div>
+                  <div><strong>Reiniciar Spooler / Red / Agente</strong><br><span>Libera colas de impresión o actualiza el agente en silencio</span></div>
                 </div>
                 <span class="dp-run">▶ Ejecutar</span>
               </div>
@@ -1193,8 +1403,94 @@
       </div>
     </section>
 
+    <!-- B2B White-Label & Monetization -->
+    <section id="empresas" class="section section-alt">
+      <div class="container">
+        <div class="sec-header">
+          <span class="sec-kicker">Empresas, MSPs y Partners TI</span>
+          <h2>Implementa esta plataforma con tu propia marca y genera ingresos recurrentes</h2>
+          <p>Lleva tu empresa de soporte técnico al siguiente nivel: deja de pagar licencias costosas por técnico a terceros y ofrece tu propio sistema de acceso remoto y mantención bajo tu marca corporativa.</p>
+        </div>
+
+        <div class="wl-grid">
+          <article class="wl-card">
+            <div class="feat-ico blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            </div>
+            <div class="wl-card-body">
+              <h3>100% tu marca e identidad corporativa</h3>
+              <p>Despliega en tu propio dominio (<code>soporte.tuempresa.com</code>) con tu logo, colores, íconos de aplicación en Windows y macOS, mascota animada y pantallas de inicio de sesión personalizadas para administradores y técnicos.</p>
+            </div>
+          </article>
+
+          <article class="wl-card">
+            <div class="feat-ico green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            </div>
+            <div class="wl-card-body">
+              <h3>Monetiza planes de soporte y mantención</h3>
+              <p>Crea una fuente de ingresos mensual vendiendo soporte remoto, mantención preventiva automatizada y respaldo a tus clientes. Mide horas y sesiones por empresa con reportes ejecutivos listos para facturar.</p>
+            </div>
+          </article>
+
+          <article class="wl-card">
+            <div class="feat-ico purple">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+            </div>
+            <div class="wl-card-body">
+              <h3>Infraestructura propia sin límites de terceros</h3>
+              <p>Tu servidor privado en Docker controla cuentas, bóveda AES-256, señalización y tráfico relay. Sin bloqueos arbitrarios, sin cobros por cada técnico adicional y con soberanía total sobre los datos de tus clientes.</p>
+            </div>
+          </article>
+
+          <article class="wl-card">
+            <div class="feat-ico amber">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <div class="wl-card-body">
+              <h3>Implementación llave en mano por Torobyte</h3>
+              <p>Nosotros nos encargamos de todo: personalizamos tu branding, configuramos tu servidor con SSL y 2FA, compilamos tus instaladores propios para Windows, macOS (Silicon/Intel) y Android y capacitamos a tu equipo.</p>
+            </div>
+          </article>
+        </div>
+
+        <div class="wl-steps">
+          <div class="wl-step">
+            <span class="wl-step-num">01</span>
+            <strong>Diseñamos tu Marca Blanca</strong>
+            <span>Adaptamos dominio, logos, paleta de colores, mascota animada, fondos de privacidad y accesos.</span>
+          </div>
+          <div class="wl-step">
+            <span class="wl-step-num">02</span>
+            <strong>Desplegamos tu servidor y apps</strong>
+            <span>Instalamos tu infraestructura privada y compilamos los instaladores propios para tus clientes.</span>
+          </div>
+          <div class="wl-step">
+            <span class="wl-step-num">03</span>
+            <strong>Soporta y factura desde el día uno</strong>
+            <span>Organiza tus empresas cliente, ofrece planes recurrentes y controla tu negocio desde un solo portal.</span>
+          </div>
+        </div>
+
+        <div class="wl-cta">
+          <div class="wl-cta-copy">
+            <span class="wl-cta-kicker">Servicio de implementación para empresas</span>
+            <h3>¿Quieres lanzar tu propia plataforma de soporte remoto con tu marca?</h3>
+            <p>Contáctanos para cotizar la implementación llave en mano para tu empresa de soporte TI o departamento de sistemas y empieza a rentabilizar tu servicio hoy mismo.</p>
+          </div>
+          <div class="wl-cta-actions">
+            <a class="btn lg btn-white" href="mailto:contacto@torobyte.com?subject=Implementaci%C3%B3n%20Marca%20Blanca%20Torobyte%20Remoto&amp;body=Hola%2C%20me%20interesa%20implementar%20la%20plataforma%20de%20soporte%20remoto%20con%20la%20marca%20de%20mi%20empresa.">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+              <span>Cotizar mi Marca Blanca</span>
+            </a>
+            <a class="btn lg btn-ghost" href="/portal">Ver Portal en acción →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Downloads -->
-    <section id="descargas" class="section section-alt">
+    <section id="descargas" class="section">
       <div class="container">
         <div class="section-head-row">
           <h2>Descargas oficiales</h2>
@@ -1306,8 +1602,10 @@
     <div class="footer-inner">
       <div><strong>Torobyte Remoto</strong> · Plataforma corporativa de soporte remoto y gestión TI.</div>
       <div class="footer-links">
+        <a href="#empresas">Empresas y Marca Blanca</a>
         <a href="/portal">Portal Técnicos</a>
         <a href="/admin">Administración</a>
+        <a href="mailto:contacto@torobyte.com">Contacto</a>
         <a href="https://github.com/torobyte/torobyte-remote/releases" target="_blank" rel="noopener noreferrer">Versiones</a>
       </div>
     </div>
