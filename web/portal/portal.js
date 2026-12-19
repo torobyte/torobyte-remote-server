@@ -2202,6 +2202,26 @@
       `;
     }
     const osKind = detectDiagOsKind(tel.os_name);
+    const osIconEl = $("diag-dev-os-icon");
+    if (osIconEl) {
+      if (osKind === "macos") {
+        osIconEl.innerHTML = `<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" style="color:#a78bfa;"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.79-.96 2.84 1.04.08 2.09-.52 2.72-1.3z"/></svg>`;
+      } else if (osKind === "linux") {
+        osIconEl.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`;
+      } else {
+        osIconEl.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" style="color:#0ea5e9;"><path d="M3 5.55 10.35 4.5v7.1H3V5.55zm8.25-1.18L21 3v8.6h-9.75V4.37zM3 12.45h7.35v7.05L3 18.45v-6zm8.25 0H21V21l-9.75-1.38v-7.17z"/></svg>`;
+      }
+    }
+    const subEl = $("diag-subtitle");
+    if (subEl && tel) {
+      const chips = [];
+      if (diagDeviceId) chips.push(`<span class="dm-meta-chip">ID ${formatId(diagDeviceId)}</span>`);
+      if (tel.hostname) chips.push(`<span class="dm-meta-chip">${String(tel.hostname).replace(/</g, "&lt;")}</span>`);
+      if (tel.logged_user) chips.push(`<span class="dm-meta-chip">${String(tel.logged_user).replace(/</g, "&lt;")}</span>`);
+      if (tel.ip_local) chips.push(`<span class="dm-meta-chip">IP ${String(tel.ip_local).replace(/</g, "&lt;")}</span>`);
+      if (tel.app_version) chips.push(`<span class="dm-meta-chip">v${String(tel.app_version).replace(/^v/i, "").replace(/</g, "&lt;")}</span>`);
+      subEl.innerHTML = `<div class="dm-meta-pills">${chips.join("")}</div>`;
+    }
     if (diagDetectedOs !== osKind) {
       diagDetectedOs = osKind;
       renderDiagNativeActions(osKind);
@@ -2514,9 +2534,24 @@
   let diagSearchText = "";
   let lastParsedMaintReport = null;
 
+  const MINIMAL_CAT_SVGS = {
+    wrench: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+    disk: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>`,
+    net: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>`,
+    print: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`,
+    cpu: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg>`,
+    shield: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+    refresh: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
+    upload: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+    code: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`,
+    bolt: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+    folder: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+    star: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  };
+
   function iconForKind(k) {
-    const map = ["⚡", "💾", "📡", "🖨", "📊", "🛡", "🔄", "⬆"];
-    return map[Number(k) || 0] || "⚡";
+    const keys = ["bolt", "disk", "net", "print", "cpu", "shield", "refresh", "upload"];
+    return MINIMAL_CAT_SVGS[keys[Number(k) || 0] || "bolt"];
   }
 
   function engineLabelForType(ct) {
@@ -2651,26 +2686,15 @@
   document.querySelectorAll("[data-dm-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const tab = btn.getAttribute("data-dm-tab");
+      if (tab === "sysinfo" || tab === "processes" || tab === "services") {
+        const label = tab === "sysinfo" ? "Información del equipo" : (tab === "processes" ? "Procesos en ejecución" : "Servicios / Red");
+        if (!window.confirm(`¿Consultar «${label}» en ${diagDeviceName}? (Se ejecutará en segundo plano sin mostrar ventana al cliente)`)) return;
+      }
       document.querySelectorAll("[data-dm-tab]").forEach((b) => b.classList.toggle("active", b === btn));
       $("form-diag-shell")?.classList.toggle("hidden", tab !== "shell");
       if (tab === "sysinfo") queueDiagCommand("diag_sysinfo", "", { icon: "💻", title: "Información del equipo" });
-      if (tab === "processes") {
-        const osKey = diagDetectedOs || "windows";
-        const cat = (DIAG_NATIVE_CATALOG[osKey] || DIAG_NATIVE_CATALOG.windows).find((c) => /Sistema/i.test(c.category));
-        const frozenCmd = cat?.items?.find((it) => it.id === "win_frozen" || it.id === "mac_frozen");
-        if (frozenCmd) {
-          queueDiagCommand(frozenCmd.cmdType, frozenCmd.cmdArg, { icon: frozenCmd.icon, title: frozenCmd.title });
-        } else {
-          queueDiagCommand("diag_processes", "", { icon: "📊", title: "Top procesos (CPU / RAM)" });
-        }
-      }
-      if (tab === "services") {
-        if (diagDetectedOs === "macos") {
-          queueDiagCommand("bash", "launchctl list | head -n 25", { icon: "⚙️", title: "Servicios activos (macOS)" });
-        } else {
-          queueDiagCommand("powershell", "Get-Service | Where-Object {$_.StartType -eq 'Automatic'} | Select-Object -First 20 Name,Status,DisplayName | Format-Table -AutoSize", { icon: "⚙️", title: "Servicios de Windows" });
-        }
-      }
+      if (tab === "processes") queueDiagCommand("diag_processes", "", { icon: "📊", title: "Top procesos (CPU / RAM)" });
+      if (tab === "services") queueDiagCommand("diag_net", "", { icon: "📡", title: "Diagnóstico Red / IPs" });
     });
   });
 
@@ -3033,6 +3057,7 @@
     diagDetectedOs = "";
     renderDiagNativeActions(detectDiagOsKind(cachedDev?.telemetry?.os_name || ""));
     $("modal-diag").classList.remove("hidden");
+    loadDiagCategories();
     loadSavedScripts();
     refreshDiagnostics();
     if (diagPollTimer) clearInterval(diagPollTimer);
@@ -3105,9 +3130,20 @@
     await queueDiagCommand(mode, arg);
   });
 
-  // === Feature #2: Synced Diagnostics Center Command Catalog & Batch Execution ===
+  // === Feature #2: Synced Diagnostics Center Command Catalog & Categories ===
   let savedScriptsCache = [];
   let dcatFilterOs = "all";
+  const DEFAULT_DIAG_CATS = [
+    { name: "Mantenimiento", icon: "wrench", visible: true, custom: false },
+    { name: "Sistema", icon: "cpu", visible: true, custom: false },
+    { name: "Red", icon: "net", visible: true, custom: false },
+    { name: "Impresión", icon: "print", visible: true, custom: false },
+    { name: "Disco", icon: "disk", visible: true, custom: false },
+    { name: "Salud", icon: "shield", visible: true, custom: false },
+    { name: "Agente", icon: "upload", visible: true, custom: false },
+    { name: "Personalizado", icon: "code", visible: true, custom: false },
+  ];
+  let diagCatsCache = DEFAULT_DIAG_CATS.map((c) => ({ ...c }));
 
   function dcatEsc(v) {
     return String(v ?? "")
@@ -3118,6 +3154,157 @@
       .replace(/'/g, "&#39;");
   }
 
+  function syncCategorySelectsAndNav() {
+    const filterSel = $("dcat-filter-cat");
+    if (filterSel) {
+      const cur = filterSel.value;
+      filterSel.replaceChildren();
+      const allOpt = document.createElement("option");
+      allOpt.value = "";
+      allOpt.textContent = "Todas las categorías";
+      filterSel.append(allOpt);
+      for (const c of diagCatsCache) {
+        const o = document.createElement("option");
+        o.value = c.name;
+        o.textContent = c.visible ? c.name : `${c.name} (oculta)`;
+        filterSel.append(o);
+      }
+      filterSel.value = cur;
+    }
+    const edSel = $("dcat-ed-cat");
+    if (edSel) {
+      const cur = edSel.value;
+      edSel.replaceChildren();
+      for (const c of diagCatsCache) {
+        const o = document.createElement("option");
+        o.value = c.name;
+        o.textContent = c.name;
+        edSel.append(o);
+      }
+      if (cur) edSel.value = cur;
+    }
+    const nav = $("diag-cat-nav");
+    if (nav) {
+      nav.replaceChildren();
+      const visibleCats = diagCatsCache.filter((c) => c.visible !== false);
+      for (const c of visibleCats) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `dm-cat-btn${diagActiveCategory === c.name ? " active" : ""}`;
+        b.dataset.diagCat = c.name;
+        b.innerHTML = `${MINIMAL_CAT_SVGS[c.icon] || MINIMAL_CAT_SVGS.code}<span>${dcatEsc(c.name)}</span>`;
+        b.addEventListener("click", () => {
+          diagActiveCategory = c.name;
+          nav.querySelectorAll(".dm-cat-btn").forEach((x) => x.classList.toggle("active", x === b));
+          renderDiagNativeActions(diagDetectedOs || "windows");
+        });
+        nav.append(b);
+      }
+    }
+    // Sync visibility of the 3 informative quick tabs (Equipo / Procesos / Red) with enabled presets
+    const hasEnabledType = (t) => savedScriptsCache.some((s) => s.command_type === t && s.enabled !== false);
+    if (savedScriptsCache.length > 0) {
+      document.querySelector('[data-dm-tab="sysinfo"]')?.classList.toggle("hidden", !hasEnabledType("diag_sysinfo"));
+      document.querySelector('[data-dm-tab="processes"]')?.classList.toggle("hidden", !hasEnabledType("diag_processes"));
+      document.querySelector('[data-dm-tab="services"]')?.classList.toggle("hidden", !hasEnabledType("diag_net"));
+    }
+  }
+
+  function renderDiagCategoriesBar() {
+    const bar = $("dcat-cats-bar");
+    if (!bar) return;
+    bar.replaceChildren();
+    const eyeOn = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+    const eyeOff = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+    for (const c of diagCatsCache) {
+      const pill = document.createElement("span");
+      pill.className = `dcat-cat-pill${c.visible === false ? " is-hidden" : ""}`;
+      pill.innerHTML = `${MINIMAL_CAT_SVGS[c.icon] || MINIMAL_CAT_SVGS.code}<span>${dcatEsc(c.name)}</span>`;
+      const tog = document.createElement("button");
+      tog.type = "button";
+      tog.title = c.visible === false ? "Mostrar categoría" : "Ocultar categoría";
+      tog.innerHTML = c.visible === false ? eyeOff : eyeOn;
+      tog.addEventListener("click", async () => {
+        c.visible = c.visible === false;
+        await saveDiagCategories();
+        renderDiagCategoriesBar();
+        syncCategorySelectsAndNav();
+      });
+      pill.append(tog);
+      if (c.custom) {
+        const del = document.createElement("button");
+        del.type = "button";
+        del.title = "Eliminar categoría";
+        del.textContent = "×";
+        del.addEventListener("click", async () => {
+          diagCatsCache = diagCatsCache.filter((x) => x !== c);
+          await saveDiagCategories();
+          renderDiagCategoriesBar();
+          syncCategorySelectsAndNav();
+        });
+        pill.append(del);
+      }
+      bar.append(pill);
+    }
+  }
+
+  async function loadDiagCategories() {
+    try {
+      const data = await api("/api/account/diag-categories");
+      if (Array.isArray(data.categories) && data.categories.length > 0) {
+        diagCatsCache = data.categories;
+      } else {
+        diagCatsCache = DEFAULT_DIAG_CATS.map((c) => ({ ...c }));
+      }
+    } catch (_) {}
+    renderDiagCategoriesBar();
+    syncCategorySelectsAndNav();
+  }
+
+  async function saveDiagCategories() {
+    try {
+      await api("/api/account/diag-categories", {
+        method: "POST",
+        body: JSON.stringify({ categories: diagCatsCache }),
+      });
+    } catch (_) {}
+  }
+
+  $("btn-dcat-new-cat")?.addEventListener("click", () => {
+    $("dcat-cat-name").value = "";
+    $("dcat-cat-icon").value = "code";
+    const grid = $("dcat-cat-icon-grid");
+    if (grid) {
+      grid.replaceChildren();
+      for (const [key, svg] of Object.entries(MINIMAL_CAT_SVGS)) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `dcat-icon-opt${key === "code" ? " active" : ""}`;
+        b.innerHTML = svg;
+        b.addEventListener("click", () => {
+          $("dcat-cat-icon").value = key;
+          grid.querySelectorAll(".dcat-icon-opt").forEach((x) => x.classList.toggle("active", x === b));
+        });
+        grid.append(b);
+      }
+    }
+    $("modal-dcat-cat")?.classList.remove("hidden");
+  });
+
+  $("form-dcat-cat")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("dcat-cat-name").value.trim();
+    const icon = $("dcat-cat-icon").value || "code";
+    if (!name) return;
+    if (!diagCatsCache.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      diagCatsCache.push({ name, icon, visible: true, custom: true });
+      await saveDiagCategories();
+      renderDiagCategoriesBar();
+      syncCategorySelectsAndNav();
+    }
+    $("modal-dcat-cat")?.classList.add("hidden");
+  });
+
   function renderDiagCatalogPage() {
     const list = $("dcat-list");
     if (!list) return;
@@ -3125,7 +3312,7 @@
     const activeCount = all.filter((s) => s.enabled !== false).length;
     const winCount = all.filter((s) => s.os_target === "windows" || s.os_target === "all").length;
     const macCount = all.filter((s) => s.os_target === "macos" || s.os_target === "all").length;
-    const customCount = all.filter((s) => !s.preset_key).length;
+    const customCount = all.filter((s) => !s.is_builtin && !s.preset_key).length;
     if ($("dcat-stat-total")) $("dcat-stat-total").textContent = String(all.length);
     if ($("dcat-stat-active")) $("dcat-stat-active").textContent = String(activeCount);
     if ($("dcat-stat-win")) $("dcat-stat-win").textContent = String(winCount);
@@ -3142,7 +3329,7 @@
       if (statusF === "enabled" && s.enabled === false) return false;
       if (statusF === "disabled" && s.enabled !== false) return false;
       if (q) {
-        const hay = `${s.name} ${s.description || ""} ${s.category || ""} ${s.command_type || ""} ${s.command_text || ""}`.toLowerCase();
+        const hay = `${s.name} ${s.description || ""} ${s.category || ""} ${s.command_type || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -3150,20 +3337,25 @@
 
     list.replaceChildren();
     if (!filtered.length) {
-      list.innerHTML = `<div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:12px;">No hay comandos que coincidan con este filtro.</div>`;
+      list.innerHTML = `<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:10px;font-size:12px;">No hay comandos que coincidan con este filtro.</div>`;
       return;
     }
 
+    const editSvg = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
+    const delSvg = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`;
+    const lockSvg = `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+
     for (const s of filtered) {
       const enabled = s.enabled !== false;
+      const isPreset = !!(s.is_builtin || s.preset_key);
       const osClass = s.os_target === "windows" ? "os-win" : (s.os_target === "macos" ? "os-mac" : (s.os_target === "linux" ? "os-lin" : ""));
-      const osText = s.os_target === "windows" ? "⊞ Windows" : (s.os_target === "macos" ? " macOS" : (s.os_target === "linux" ? "🐧 Linux" : "🌐 Todos"));
+      const osText = s.os_target === "windows" ? "Windows" : (s.os_target === "macos" ? "macOS" : (s.os_target === "linux" ? "Linux" : "Todos"));
       const color = s.color_hex || "#0ea5e9";
       const card = document.createElement("div");
       card.className = `dcat-card${enabled ? "" : " is-disabled"}`;
       card.innerHTML = `
         <div class="dcat-card-top">
-          <div class="dcat-ico" style="background:${color}22;color:${color};">${iconForKind(s.icon_kind)}</div>
+          <div class="dcat-ico" style="background:${color}1f;color:${color};">${iconForKind(s.icon_kind)}</div>
           <div class="dcat-title-wrap">
             <div class="dcat-title" title="${dcatEsc(s.name)}">${dcatEsc(s.name)}</div>
             <div class="dcat-desc" title="${dcatEsc(s.description || "")}">${dcatEsc(s.description || "Sin descripción")}</div>
@@ -3173,19 +3365,19 @@
           <span class="dcat-chip ${osClass}">${osText}</span>
           <span class="dcat-chip">${dcatEsc(s.category || "Personalizado")}</span>
           <span class="dcat-chip">${dcatEsc(engineLabelForType(s.command_type))}</span>
-          ${s.warn_confirm ? `<span class="dcat-chip warn">⚠ Confirmar</span>` : ""}
+          ${s.warn_confirm ? `<span class="dcat-chip warn">Confirmar</span>` : ""}
         </div>
-        <div class="dcat-code-preview" title="${dcatEsc(s.command_text || s.command_type)}">${dcatEsc(s.command_text ? s.command_text : `[Acción nativa: ${s.command_type}]`)}</div>
         <div class="dcat-card-foot">
           <label class="dcat-switch">
             <input type="checkbox" class="dcat-toggle-cb" ${enabled ? "checked" : ""}>
-            <span>${enabled ? "Activo" : "Desactivado"}</span>
+            <span>${enabled ? "Activo" : "Inactivo"}</span>
           </label>
-          <div class="dcat-card-btns">
-            <button type="button" class="btn sm dcat-edit-btn">✎ Editar</button>
-            <button type="button" class="btn sm dcat-dup-btn" title="Duplicar comando">⧉</button>
-            <button type="button" class="btn sm danger dcat-del-btn" title="Eliminar comando">🗑</button>
-          </div>
+          ${isPreset
+            ? `<span class="dcat-lock-tag" title="Comando predeterminado (solo activar o desactivar)">${lockSvg} Predeterminado</span>`
+            : `<div class="dcat-card-btns">
+                 <button type="button" class="dcat-icon-btn dcat-edit-btn" title="Editar">${editSvg}</button>
+                 <button type="button" class="dcat-icon-btn danger dcat-del-btn" title="Eliminar">${delSvg}</button>
+               </div>`}
         </div>
       `;
       card.querySelector(".dcat-toggle-cb")?.addEventListener("change", async (ev) => {
@@ -3197,6 +3389,7 @@
           });
           s.enabled = nextVal;
           renderDiagCatalogPage();
+          syncCategorySelectsAndNav();
           if (diagDetectedOs) renderDiagNativeActions(diagDetectedOs);
         } catch (err) {
           ev.target.checked = !nextVal;
@@ -3206,20 +3399,21 @@
           }
         }
       });
-      card.querySelector(".dcat-edit-btn")?.addEventListener("click", () => openDiagCmdEditor(s, false));
-      card.querySelector(".dcat-dup-btn")?.addEventListener("click", () => openDiagCmdEditor(s, true));
-      card.querySelector(".dcat-del-btn")?.addEventListener("click", async () => {
-        if (!window.confirm(`¿Eliminar el comando «${s.name}» de tu Centro de Diagnóstico?`)) return;
-        try {
-          await api(`/api/account/scripts/${s.id}/delete`, { method: "POST", body: "{}" });
-          await loadSavedScripts();
-        } catch (err) {
-          if ($("dcat-alert")) {
-            $("dcat-alert").textContent = translateError(err.message);
-            $("dcat-alert").className = "alert error";
+      if (!isPreset) {
+        card.querySelector(".dcat-edit-btn")?.addEventListener("click", () => openDiagCmdEditor(s, false));
+        card.querySelector(".dcat-del-btn")?.addEventListener("click", async () => {
+          if (!window.confirm(`¿Eliminar el comando personalizado «${s.name}»?`)) return;
+          try {
+            await api(`/api/account/scripts/${s.id}/delete`, { method: "POST", body: "{}" });
+            await loadSavedScripts();
+          } catch (err) {
+            if ($("dcat-alert")) {
+              $("dcat-alert").textContent = translateError(err.message);
+              $("dcat-alert").className = "alert error";
+            }
           }
-        }
-      });
+        });
+      }
       list.append(card);
     }
   }
@@ -3246,7 +3440,7 @@
   $("nav-diag-catalog")?.addEventListener("click", async () => {
     showPortalPage("page-diag-catalog");
     if ($("dcat-alert")) $("dcat-alert").className = "alert hidden";
-    await loadSavedScripts();
+    await Promise.all([loadDiagCategories(), loadSavedScripts()]);
     renderDiagCatalogPage();
   });
 
@@ -3322,6 +3516,7 @@
       const data = await api("/api/account/scripts");
       savedScriptsCache = data.scripts || [];
       renderDiagCatalogPage();
+      syncCategorySelectsAndNav();
       if (diagDetectedOs) renderDiagNativeActions(diagDetectedOs);
       const sel = $("batch-script-select");
       if (sel) {

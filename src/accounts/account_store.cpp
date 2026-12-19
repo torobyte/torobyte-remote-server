@@ -620,6 +620,12 @@ void AccountStore::InitSchema() {
                "user_id INTEGER PRIMARY KEY, "
                "seeded_at INTEGER NOT NULL DEFAULT 0);",
                nullptr, nullptr, nullptr);
+  sqlite3_exec(db_,
+               "CREATE TABLE IF NOT EXISTS user_diag_categories ("
+               "user_id INTEGER PRIMARY KEY, "
+               "categories_json TEXT NOT NULL DEFAULT '[]', "
+               "updated_at INTEGER NOT NULL DEFAULT 0);",
+               nullptr, nullptr, nullptr);
   PurgeExpiredChatLocked();
 }
 

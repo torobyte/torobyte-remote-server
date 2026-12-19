@@ -671,6 +671,9 @@ class AccountStore {
   int ResetDefaultScripts(int64_t user_id, bool overwrite_existing,
                           std::string* error);
   bool DeleteScript(int64_t user_id, int64_t script_id, std::string* error);
+  std::string GetDiagCategoriesJson(int64_t user_id) const;
+  bool SaveDiagCategoriesJson(int64_t user_id, const std::string& json_str,
+                              std::string* error);
   std::vector<AccountSavedDevice> ListFolderDevicesForUser(
       int64_t user_id, int64_t folder_id, bool require_edit,
       std::string* error) const;

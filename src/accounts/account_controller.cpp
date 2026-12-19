@@ -1573,6 +1573,29 @@ AdminHttpResponse AccountController::Handle(const AdminHttpRequest& request) {
     return ErrorResponse(404, "not_found");
   }
 
+  // /api/account/diag-categories (Sync custom & hidden Diagnostics Center categories)
+  if (parts[2] == "diag-categories") {
+    if (parts.size() == 3 && request.method == "GET") {
+      auto parsed = nlohmann::json::parse(store_->GetDiagCategoriesJson(user->id), nullptr, false);
+      if (!parsed.is_array()) parsed = nlohmann::json::array();
+      return JsonResponse(200, {{"ok", true}, {"categories", parsed}});
+    }
+    if (parts.size() == 3 && (request.method == "POST" || request.method == "PUT")) {
+      if (user->role == "viewer") return ErrorResponse(403, "viewer_readonly");
+      nlohmann::json body;
+      if (!ParseJsonBody(request.body, &body) || !body.contains("categories") ||
+          !body["categories"].is_array()) {
+        return ErrorResponse(400, "invalid_json");
+      }
+      std::string err;
+      if (!store_->SaveDiagCategoriesJson(user->id, body["categories"].dump(), &err)) {
+        return ErrorResponse(400, err.empty() ? "save_failed" : err);
+      }
+      return JsonResponse(200, {{"ok", true}});
+    }
+    return ErrorResponse(404, "not_found");
+  }
+
   // /api/account/sr-queue (Soporte Rápido waiting queue for logged-in technician)
   if (parts[2] == "sr-queue") {
     if (parts.size() == 3 && request.method == "GET") {

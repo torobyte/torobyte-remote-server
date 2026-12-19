@@ -591,7 +591,7 @@ std::optional<SavedScriptRecord> AccountStore::UpdateScript(
           db_,
           "UPDATE saved_scripts SET name=?, description=?, category=?, os_target=?, "
           "command_type=?, command_text=?, enabled=?, icon_kind=?, color_hex=?, "
-          "warn_confirm=?, sort_order=? WHERE id=? AND user_id=?;",
+          "warn_confirm=?, sort_order=? WHERE id=? AND user_id=? AND is_builtin=0 AND preset_key='';",
           -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
     return std::nullopt;
@@ -692,8 +692,9 @@ bool AccountStore::DeleteScript(int64_t user_id, int64_t script_id,
   std::lock_guard<std::mutex> lock(mutex_);
   StmtGuard g;
   if (sqlite3_prepare_v2(
-          db_, "DELETE FROM saved_scripts WHERE id = ? AND user_id = ?;", -1,
-          &g.stmt, nullptr) != SQLITE_OK) {
+          db_,
+          "DELETE FROM saved_scripts WHERE id = ? AND user_id = ? AND is_builtin = 0 AND preset_key = '';",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
     if (error) *error = "db_error";
     return false;
   }
@@ -704,7 +705,51 @@ bool AccountStore::DeleteScript(int64_t user_id, int64_t script_id,
     return false;
   }
   if (sqlite3_changes(db_) == 0) {
-    if (error) *error = "not_found";
+    if (error) *error = "cannot_delete_builtin";
+    return false;
+  }
+  return true;
+}
+
+std::string AccountStore::GetDiagCategoriesJson(int64_t user_id) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_, "SELECT categories_json FROM user_diag_categories WHERE user_id = ?;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    return "[]";
+  }
+  sqlite3_bind_int64(g.stmt, 1, user_id);
+  if (sqlite3_step(g.stmt) == SQLITE_ROW) {
+    std::string out = ColumnText(g.stmt, 0);
+    if (!out.empty()) return out;
+  }
+  return "[]";
+}
+
+bool AccountStore::SaveDiagCategoriesJson(int64_t user_id,
+                                          const std::string& json_str,
+                                          std::string* error) {
+  if (user_id <= 0 || json_str.size() > 16384) {
+    if (error) *error = "invalid_categories";
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  StmtGuard g;
+  if (sqlite3_prepare_v2(
+          db_,
+          "INSERT INTO user_diag_categories(user_id, categories_json, updated_at) "
+          "VALUES(?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET "
+          "categories_json = excluded.categories_json, updated_at = excluded.updated_at;",
+          -1, &g.stmt, nullptr) != SQLITE_OK) {
+    if (error) *error = "db_error";
+    return false;
+  }
+  sqlite3_bind_int64(g.stmt, 1, user_id);
+  sqlite3_bind_text(g.stmt, 2, json_str.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(g.stmt, 3, NowSeconds());
+  if (sqlite3_step(g.stmt) != SQLITE_DONE) {
+    if (error) *error = "db_error";
     return false;
   }
   return true;
